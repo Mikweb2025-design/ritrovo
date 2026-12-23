@@ -82,7 +82,7 @@ _, us = req('GET', '/ocs/v2.php/apps/user_status/api/v1/statuses/anna?format=jso
 ok('files listing stays at home', api('GET', '/files?path=/../../marco/files', None, 'anna')[0] in (404, 200) and 'marco' not in json.dumps(api('GET', '/files?path=/../../marco/files', None, 'anna')[1]))
 s, sl = api('POST', '/slots', {'members': ['marco'], 'minutes': 30, 'tz': 'Europe/Berlin'}, 'anna'); ok('free slots', s == 200 and len(sl) > 0, sl)
 ok('cancel', api('POST', f'/r/{T}/cancel', {}, 'anna')[0] == 200); c = ics('marco', T); ok('invitee sees the cancellation', c == '' or 'CANCELLED' in c, c[:600])
-ok('unsigned media request refused', api('POST', '/signaling/backend', {'type': 'auth'})[1].get('type') == 'error')
+ok('unsigned media request refused', api('POST', '/signaling/backend/ocs/v2.php/apps/spreed/api/v1/signaling/backend', {'type': 'auth'})[1]['ocs']['data'].get('type') == 'error')
 ok('search', T in json.dumps(req('GET', '/ocs/v2.php/search/providers/ritrovo/search?term=Launch&format=json', None, 'anna')[1])); ok('search is private', T not in json.dumps(req('GET', '/ocs/v2.php/search/providers/ritrovo/search?term=Launch&format=json', None, 'jonas')[1]))
 ok('delete', api('DELETE', f'/r/{T}', None, 'anna')[0] == 200 and api('GET', f'/r/{T}/info', None, 'anna')[0] == 404)
 print('failures:', fails); sys.exit(1 if fails else 0)
