@@ -88,7 +88,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 						<input type="datetime-local" aria-label={t('When')} value={local(at)} onChange={(e) => { const d = new Date(e.currentTarget.value); if (+d) setAt(Math.floor(+d / 1000)) }} />
 						{slots && slots.length > 0 && <div class="slots"><small>{t('Everyone is free')}</small>{slots.map((s) => <button type="button" class={s.start === at ? 'on' : ''} key={s.start} onClick={() => setAt(s.start)}>{when(s.start)}</button>)}</div>}
 					</div>
-					<label class="f"><span>{t('Points')}</span>
+					<label class="f"><span>{t('Topics')}</span>
 						<input ref={lineRef} value={line} placeholder={t('For example: Budget 20')} onInput={(e) => setLine(e.currentTarget.value)}
 							onPaste={(e) => { const s = e.clipboardData?.getData('text') ?? ''; if (s.includes('\n')) { e.preventDefault(); addLine(s) } }}
 							onKeyDown={(e) => { if (e.key === 'Enter' && line.trim()) { e.preventDefault(); addLine(line) } }} />
@@ -103,13 +103,13 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 				</div>}
 				{mode === 'meeting' && <>
 					<Switch on={cal} set={setCal} label={t('Put it into the calendar and invite everyone')} />
-					<Switch on={shrink} set={setShrink} label={t('Shorten the meeting when points are settled')} hint={t('The calendar entry gets shorter for everybody.')} />
+					<Switch on={shrink} set={setShrink} label={t('Shorten the meeting when topics are settled')} hint={t('The calendar entry gets shorter for everybody.')} />
 				</>}
 			</div>
 			{mode === 'meeting' && <aside>
 				<div class="len"><strong>{points.length ? minutes : 30}</strong><span>{t('minutes')}</span></div>
 				{points.length ? <Bubbles points={points.map((p, i) => ({ ...p, id: i, state: 'open' }))} height={300} onPick={(i) => { setPoints(points.filter((_, k) => k !== i)) }} />
-					: <p>{t('Every point becomes a drop. The bigger the drop, the more time it takes.')}</p>}
+					: <p>{t('Every topic becomes a drop. The bigger the drop, the more time it takes.')}</p>}
 				{points.length > 0 && <small>{t('Click a drop to remove it.')}</small>}
 			</aside>}
 			<footer><button type="button" class="rtv-btn" onClick={onClose}>{t('Cancel')}</button><button class="rtv-btn go" disabled={busy}>{mode === 'meeting' ? t('Plan it') : t('Create room')}</button></footer>

@@ -30,6 +30,12 @@ class SpeechService {
 	private const GRACE = 12;
 	/** What speech recognition tends to "hear" in silence. */
 	private const GHOSTS = '/amara\.org|untertitel(ung)? (der|des|von|im)|sottotitoli (creati|a cura|e revisione)|subtitles by|sous-titr/iu';
+	/** Nobody has to click: who begins a sentence like this has it in the minutes. */
+	private const SPOKEN = [
+		'decision' => 'decision|entscheidung|beschluss|decisione|décision|decisión|decisão|besluit',
+		'task' => 'task|to-?do|action item|aufgabe|compito|da fare|tâche|tarea|tarefa|taak',
+		'question' => 'open question|offene frage|domanda aperta|question ouverte|pregunta abierta',
+	];
 	/** @var array<string,bool> */
 	private array $can = [];
 
@@ -70,8 +76,9 @@ class SpeechService {
 		}
 	}
 
-	/** One stretch of speech of one person. */
-	public function hear(array $room, Actor $actor, int $callId, int $at, int $seconds, array $up): void {
+	/** One stretch of speech of one person, in the language this person says to speak. */
+	public function hear(array $room, Actor $actor, int $callId, int $at, int $seconds, array $up, string $lang = ''): void {
+		$lang = preg_match('/^[a-z]{2,3}$/', $lang) ? $lang : '';
 		$call = $this->db->one('rtv_calls', ['id' => $callId, 'room_id' => $room['id']]);
 		if ($call === null || $call['transcript'] === 0 || $call['transcript_file'] !== 0 || ($call['ended_at'] > 0 && $call['ended_at'] < time() - self::GRACE)) {
 			throw new Refused('not_found', 404);
@@ -93,20 +100,35 @@ class SpeechService {
 		$uid = $actor->isMember() ? $actor->uid : $room['owner'];
 		$point = $this->db->one('rtv_points', ['room_id' => $room['id'], 'state' => 'active']);
 		$line = $this->db->insert('rtv_lines', ['room_id' => $room['id'], 'call_id' => $call['id'], 'point_id' => $point['id'] ?? 0, 'actor' => $actor->id,
-			'actor_name' => $actor->name, 'at' => max($call['started_at'], min(time(), $at)), 'seconds' => max(0, min(120, $seconds)), 'body' => '', 'state' => 'wait', 'uid' => $uid, 'file_id' => 0]);
+			'actor_name' => $actor->name, 'at' => max($call['started_at'], min(time(), $at)), 'seconds' => max(0, min(120, $seconds)), 'body' => '', 'state' => 'wait', 'uid' => $uid, 'file_id' => 0, 'lang' => $lang]);
+		$this->db->bump($room['id']);
 		try {
 			$file = $this->minutes->as($uid, fn () => $this->folder($uid)->newFile($line . '.' . $ext, (string)file_get_contents($up['tmp_name'])));
 			$this->db->update('rtv_lines', ['file_id' => $file->getId()], ['id' => $line]);
-			$this->run(new Task(AudioToText::ID, ['input' => $file->getId()], Application::APP_ID, $uid, 'line:' . $line));
+			$this->run(new Task(AudioToText::ID, ['input' => $file->getId()] + $this->language($lang), Application::APP_ID, $uid, 'line:' . $line), $this->db->count('rtv_lines', ['room_id' => $room['id'], 'state' => 'wait']) > 3);
 		} catch (\Throwable $e) {
 			$this->logger->warning('Ritrovo could not have speech written down', ['app' => 'ritrovo', 'exception' => $e]);
 			$this->close($line, '', false);
 		}
 	}
 
-	private function run(Task $task): void {
+	/** A wrong language turns every sentence into nonsense, so services that take one are always told. */
+	private function language(string $lang): array {
+		$known = array_map(fn ($v) => (string)$v->getValue(), $this->tasks->getAvailableTaskTypes()[AudioToText::ID]['optionalInputShapeEnumValues']['language'] ?? []);
+		foreach ([$lang, 'detect_language'] as $l) {
+			if ($l !== '' && in_array($l, $known, true)) {
+				return ['language' => $l];
+			}
+		}
+		return [];
+	}
+
+	private function run(Task $task, bool $busy = false): void {
+		// The browser may give up waiting; what was said must still be written down.
+		ignore_user_abort(true);
+		@set_time_limit(600);
 		// Services that answer at once give captions during the call; the others report back later.
-		if ($this->tasks->getPreferredProvider($task->getTaskTypeId()) instanceof ISynchronousProvider) {
+		if (!$busy && $this->tasks->getPreferredProvider($task->getTaskTypeId()) instanceof ISynchronousProvider) {
 			$this->tasks->runTask($task);
 		} else {
 			$this->tasks->scheduleTask($task);
@@ -139,11 +161,51 @@ class SpeechService {
 		}
 		$this->db->update('rtv_lines', ['state' => $ok ? 'ok' : 'failed', 'body' => $text, 'file_id' => 0], ['id' => $id]);
 		$this->forget($line);
+		$this->spoken($line, $text);
 		$this->db->bump($line['room_id']);
 		$room = $this->db->one('rtv_rooms', ['id' => $line['room_id']]);
 		if ($room !== null) {
 			$this->settle($room);
 		}
+	}
+
+	/** “Decision: we ship on Friday.” goes into the minutes as it was said. */
+	private function spoken(array $line, string $text): void {
+		$all = preg_split('/(?<=[.!?…])\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+		foreach ($all as $i => $sentence) {
+			foreach (self::SPOKEN as $kind => $words) {
+				if (!preg_match('/^(?:' . $words . ')\s*([:,.–—-])\s*(.*)$/iu', trim($sentence), $m)) {
+					continue;
+				}
+				// “Decision.” alone: the next sentence is what was decided.
+				$body = trim($m[2]) !== '' ? trim($m[2]) : trim($all[$i + 1] ?? '');
+				if (mb_strlen($body) > 3) {
+					$this->db->insert('rtv_moments', ['room_id' => $line['room_id'], 'call_id' => $line['call_id'], 'point_id' => $line['point_id'], 'kind' => $kind,
+						'body' => mb_strtoupper(mb_substr($body, 0, 1)) . mb_substr($body, 1), 'assignee' => '', 'due' => '', 'actor' => $line['actor'], 'actor_name' => $line['actor_name'], 'created_at' => max(1, $line['at']), 'task_uri' => '']);
+				}
+			}
+		}
+	}
+
+	/** Who spoke, or a moderator, puts right what was misheard. The transcript file follows. */
+	public function correct(array $room, Actor $actor, array $line, string $body): void {
+		if ($line['actor'] !== $actor->id && !$actor->isModerator()) {
+			throw new Refused('not_yours');
+		}
+		$this->db->update('rtv_lines', ['body' => RoomService::clean($body, 8000)], ['id' => $line['id'], 'state' => 'ok']);
+		$call = $this->db->one('rtv_calls', ['id' => $line['call_id']]);
+		if ($call !== null && $call['transcript_file'] > 0) {
+			$this->minutes->rewriteTranscript($room, $call, $this->lines($call['id']));
+		}
+		$this->db->bump($room['id']);
+	}
+
+	/** Everything that belongs to one past call, to walk through its recording. */
+	public function replay(array $room, int $callId): array {
+		$call = $this->db->one('rtv_calls', ['id' => $callId, 'room_id' => $room['id']]) ?? throw new Refused('not_found', 404);
+		return ['startedAt' => $call['started_at'], 'endedAt' => $call['ended_at'],
+			'lines' => array_map(fn ($l) => ['id' => $l['id'], 'actor' => $l['actor'], 'name' => $l['actor_name'], 'at' => $l['at'], 'seconds' => $l['seconds'], 'body' => $l['body'], 'lang' => (string)($l['lang'] ?? '')], $this->lines($callId)),
+			'moments' => array_map(fn ($m) => ['id' => $m['id'], 'kind' => $m['kind'], 'body' => $m['body'], 'name' => $m['actor_name'], 'at' => $m['created_at']], $this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $callId], 'created_at'))];
 	}
 
 	/** Sound is only kept until it is written down, and never lands in the trash bin. */

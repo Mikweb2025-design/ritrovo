@@ -96,3 +96,21 @@ export function columns(count: number, w: number, h: number, ratio = 16 / 9): nu
 
 export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?'
 export const hueOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 6
+
+/** One lane per voice, in the order they first spoke. */
+export function lanes<T extends { actor: string, name: string, from: number }>(parts: T[]): { actor: string, name: string, parts: T[] }[] {
+	const m = new Map<string, { actor: string, name: string, parts: T[] }>()
+	for (const p of [...parts].sort((a, b) => a.from - b.from)) { const r = m.get(p.actor); if (r) r.parts.push(p); else m.set(p.actor, { actor: p.actor, name: p.name, parts: [p] }) }
+	return [...m.values()]
+}
+
+/** Places on a wall that bends around whoever looks at it: the outer ones turn inwards and come closer. */
+export function wall(n: number, w: number, h: number): { width: number, spots: { x: number, y: number, z: number, turn: number }[] } {
+	const rows = n <= 4 ? 1 : n <= 10 ? 2 : 3, per = Math.ceil(n / rows), gap = 26
+	const width = Math.floor(Math.min((w * (per < 4 ? 0.8 : 0.9) - gap * (per - 1)) / per, ((h * (rows === 1 ? 0.74 : 0.9) - gap * (rows - 1)) / rows) * 16 / 9))
+	const high = width * 9 / 16, step = per > 1 ? Math.min(19, 62 / (per - 1)) : 0
+	return { width, spots: Array.from({ length: n }, (_, i) => {
+		const r = Math.floor(i / per), inRow = Math.min(per, n - r * per), a = (i % per) - (inRow - 1) / 2, turn = -a * step
+		return { x: a * (width + gap) * (1 - Math.abs(a) * 0.035), y: (r - (rows - 1) / 2) * (high + gap), z: Math.abs(a) ** 1.6 * width * 0.16, turn }
+	}) }
+}

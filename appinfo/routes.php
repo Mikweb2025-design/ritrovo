@@ -50,8 +50,16 @@ return ['routes' => [
 	['name' => 'meeting#sendMinutes', 'url' => $r . '/minutes', 'verb' => 'POST'],
 	['name' => 'meeting#cancel', 'url' => $r . '/cancel', 'verb' => 'POST'],
 
+	['name' => 'group#open', 'url' => $r . '/groups', 'verb' => 'POST'],
+	['name' => 'group#close', 'url' => $r . '/groups', 'verb' => 'DELETE'],
+	['name' => 'group#move', 'url' => $r . '/groups/move', 'verb' => 'POST'],
+	['name' => 'group#result', 'url' => $r . '/groups/result', 'verb' => 'POST'],
+	['name' => 'group#help', 'url' => $r . '/groups/help', 'verb' => 'POST'],
+
 	['name' => 'speech#turn', 'url' => $r . '/transcript', 'verb' => 'POST'],
 	['name' => 'speech#hear', 'url' => $r . '/speech', 'verb' => 'POST'],
+	['name' => 'speech#correct', 'url' => $r . '/lines/{id}', 'verb' => 'PUT'],
+	['name' => 'speech#replay', 'url' => $r . '/calls/{id}/replay', 'verb' => 'GET'],
 	['name' => 'speech#summary', 'url' => $r . '/calls/{id}/summary', 'verb' => 'POST'],
 
 	['name' => 'media#config', 'url' => $r . '/media', 'verb' => 'POST'],

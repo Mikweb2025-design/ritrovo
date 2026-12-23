@@ -24,6 +24,7 @@ class MeetingService {
 		private CalendarService $calendar,
 		private Notifier $notifier,
 		private MinutesService $minutes,
+		private GroupService $groups,
 		private IStatusManager $status,
 		private LoggerInterface $logger,
 	) {
@@ -120,6 +121,7 @@ class MeetingService {
 	}
 
 	public function endCall(array $room, array $call): void {
+		$this->groups->close($room, $call);
 		// Only one request may close a call, even if several clients notice at once.
 		if ($this->db->update('rtv_calls', ['ended_at' => time()], ['id' => $call['id'], 'ended_at' => 0]) !== 1) {
 			return;

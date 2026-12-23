@@ -45,7 +45,7 @@ class MediaController extends Base {
 				'url' => preg_replace('#^http#', 'ws', $server['url']) . '/spreed',
 				'backend' => $this->media->backendUrl(),
 				'ticket' => $this->media->ticket($s['sid'], $room['token'], $server['secret'], time()),
-				'room' => 'ritrovo-' . $room['token'],
+				'room' => $this->media->place($room['token'], $s['grp']),
 			] : null];
 		});
 	}
@@ -59,7 +59,7 @@ class MediaController extends Base {
 			[$room, $me] = $this->access->enter($token);
 			$s = $me->session ?? throw new Refused('join_first', 401);
 			try {
-				$this->media->entered($room['token'], $s['sid']);
+				$this->media->entered($this->media->place($room['token'], $s['grp']), $s['sid']);
 			} catch (\Exception $e) {
 				$this->logger->warning('Ritrovo: the media server did not accept a participant', ['app' => 'ritrovo', 'exception' => $e]);
 				throw new Refused('media_server', 502);
@@ -94,10 +94,10 @@ class MediaController extends Base {
 				if (($q['action'] ?? 'join') === 'leave') {
 					return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'] ?? '']]);
 				}
-				$token = preg_replace('/^ritrovo-/', '', (string)($q['roomid'] ?? ''));
+				$token = preg_replace('/^ritrovo-|-g\d+$/', '', (string)($q['roomid'] ?? ''));
 				$room = $this->db->one('rtv_rooms', ['token' => $token]);
 				$s = $room ? $this->db->one('rtv_sessions', ['sid' => (string)($q['sessionid'] ?? ''), 'room_id' => $room['id'], 'admitted' => 1, 'seen_at' => ['>', time() - RoomService::SESSION_TTL]]) : null;
-				if ($s === null || ($q['userid'] ?? '') !== 'ritrovo:' . $s['sid']) {
+				if ($s === null || ($q['userid'] ?? '') !== 'ritrovo:' . $s['sid'] || $q['roomid'] !== $this->media->place($token, $s['grp'])) {
 					return $no('no_such_room');
 				}
 				return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'], 'properties' => ['name' => ''],

@@ -31,10 +31,10 @@ function Hero({ r, open }: { r: HomeRoom, open: (token: string, join?: boolean) 
 			<p class="when">{r.live ? t('Live now') : when(r.startsAt)}</p>
 			<h2>{r.name}</h2>
 			<p class="len"><strong><Count to={min} /></strong> {t('minutes')}{r.savedMin > 0 && <s>{planned}</s>}</p>
-			<p class="say">{r.points.length === 0 ? t('No points yet. Add some and people can settle them beforehand.')
+			<p class="say">{r.points.length === 0 ? t('No topics yet. Add some and people can settle them beforehand.')
 				: openMinutes(r.points) === 0 ? t('Everything is settled. This meeting may not be needed.')
-					: todo ? n('%n point waits for your answer. Agree now and the meeting gets shorter.', '%n points wait for your answer. Agree now and the meeting gets shorter.', todo) : t('You have answered every point. Thank you.')}</p>
-			<div class="acts"><button class="rtv-btn go" onClick={() => open(r.token, !!soon)}>{soon ? t('Join') : t('Settle points')}</button>{soon && <button class="rtv-btn clear" onClick={() => open(r.token)}>{t('Open')}</button>}</div>
+					: todo ? n('%n topic waits for your answer. Agree now and the meeting gets shorter.', '%n topics wait for your answer. Agree now and the meeting gets shorter.', todo) : t('You have answered every topic. Thank you.')}</p>
+			<div class="acts"><button class="rtv-btn go" onClick={() => open(r.token, !!soon)}>{soon ? t('Join') : t('Settle topics')}</button>{soon && <button class="rtv-btn clear" onClick={() => open(r.token)}>{t('Open')}</button>}</div>
 		</div>
 		<Bubbles points={r.points} height={360} onPick={() => open(r.token)} />
 	</section>
@@ -61,7 +61,7 @@ export function HomeView({ home, open, plan, reload }: { home: HomeData | null, 
 			<div class="acts"><button class="rtv-btn" onClick={start}><Icon name="cam" />{t('Start now')}</button><button class="rtv-btn go" onClick={plan}><Icon name="plus" />{t('Plan a meeting')}</button></div>
 		</header>
 		{live.map((r) => <button class="rtv-livebar" key={r.token} onClick={() => open(r.token, true)}><i />{t('{room} is live', { room: r.name })}<span>{r.live!.people.join(', ')}</span><b>{t('Join')}</b></button>)}
-		{next ? <Hero r={next} open={open} /> : <section class="rtv-hero empty"><Air mood={{ phase: 0.45, late: 0, ring: -1 }} /><div class="txt"><h2>{t('Nothing planned')}</h2><p class="say">{t('Plan a meeting with points. Whatever people settle beforehand disappears from it, and from the calendar.')}</p><div class="acts"><button class="rtv-btn go" onClick={plan}>{t('Plan a meeting')}</button></div></div>
+		{next ? <Hero r={next} open={open} /> : <section class="rtv-hero empty"><Air mood={{ phase: 0.45, late: 0, ring: -1 }} /><div class="txt"><h2>{t('Nothing planned')}</h2><p class="say">{t('Plan a meeting with topics. Whatever people settle beforehand disappears from it, and from the calendar.')}</p><div class="acts"><button class="rtv-btn go" onClick={plan}>{t('Plan a meeting')}</button></div></div>
 			<Bubbles points={[{ id: 1, title: t('Budget'), minutes: 20, state: 'open' }, { id: 2, title: t('Date'), minutes: 10, state: 'open' }, { id: 3, title: t('Name'), minutes: 6, state: 'open' }]} height={330} /></section>}
 		<div class="cols">
 			<section class="rtv-day"><h3>{t('Rest of the day')}</h3>
@@ -70,7 +70,7 @@ export function HomeView({ home, open, plan, reload }: { home: HomeData | null, 
 					{e.token ? <button class="rtv-btn s" onClick={() => open(e.token, e.start - now < 600)}>{t('Open')}</button> : /^https:\/\//.test(e.location) ? <a class="rtv-btn s" href={e.location} target="_blank" rel="noopener noreferrer">{t('Link')}</a> : null}</li>)}</ol>
 			</section>
 			<section class="rtv-side">
-				<div class="saved"><strong><Count to={saved} /></strong><p>{saved ? n('minute your meetings gave back', 'minutes your meetings gave back', saved) : t('Minutes given back will appear here once a point is settled beforehand.')}</p></div>
+				<div class="saved"><strong><Count to={saved} /></strong><p>{saved ? n('minute your meetings gave back', 'minutes your meetings gave back', saved) : t('Minutes given back will appear here once a topic is settled beforehand.')}</p></div>
 				{meetings.length > 1 && <><h3>{t('Coming up')}</h3><ul class="up">{meetings.slice(1, 6).map((r) => <li key={r.token}><button onClick={() => open(r.token)}><b>{r.name}</b><small>{when(r.startsAt)} · {t('{n} min', { n: Math.round((r.endsAt - r.startsAt) / 60) })}</small></button></li>)}</ul></>}
 				{home.tasks.length > 0 && <><h3>{t('Tasks for you')}</h3><ul class="tasks">{home.tasks.map((x) => <li key={x.id}><div><b>{x.title}</b><small>{x.room}{x.due ? ` · ${x.due}` : ''}</small></div><button class="rtv-btn s" onClick={() => attempt(async () => { const r = await call('POST', `/tasks/${x.id}`); toast(r.added ? t('Added to your tasks') : t('You have no task list yet. Open the Tasks app once to create one.')); reload() })}>{t('Add')}</button></li>)}</ul></>}
 			</section>

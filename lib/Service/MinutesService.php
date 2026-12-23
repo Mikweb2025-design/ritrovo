@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Ritrovo\Service;
 
+use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IConfig;
@@ -154,7 +155,12 @@ class MinutesService {
 	}
 
 	/** @param list<array> $lines @return array{fileId:int,uid:string,name:string,mime:string,size:int}|null */
-	public function storeTranscript(array $room, array $call, array $lines): ?array {
+	/** Somebody corrected a sentence after the file was written. */
+	public function rewriteTranscript(array $room, array $call, array $lines): void {
+		$this->storeTranscript($room, $call, $lines, $call['transcript_file']);
+	}
+
+	public function storeTranscript(array $room, array $call, array $lines, int $into = 0): ?array {
 		if (!$lines) {
 			return null;
 		}
@@ -185,6 +191,15 @@ class MinutesService {
 				$who = $x['actor'];
 			}
 			$body .= "\n" . implode("\n\n", $blocks) . "\n";
+			if ($into > 0) {
+				foreach ($this->root->getUserFolder($uid)->getById($into) as $f) {
+					if ($f instanceof File && $f->isUpdateable()) {
+						$this->as($uid, fn () => $f->putContent($body));
+						break;
+					}
+				}
+				return null;
+			}
 			$folder = $this->folder($uid, $room['name']);
 			$name = $folder->getNonExistingName($clock($call['started_at'], 'Y-m-d H.i') . ' ' . $l->t('Transcript') . '.md');
 			$file = $this->as($uid, fn () => $folder->newFile($name, $body));

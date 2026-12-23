@@ -87,8 +87,13 @@ class MediaService {
 		return $this->urls->getAbsoluteURL('/index.php/apps/ritrovo/api/signaling/backend');
 	}
 
+	/** Every group of a call is a room of its own there. */
+	public function place(string $token, int $group): string {
+		return 'ritrovo-' . $token . ($group > 0 ? '-g' . $group : '');
+	}
+
 	/** Only who is known to be in the call may hear the others; the media server learns it from here. */
-	public function entered(string $token, string $sid): void {
+	public function entered(string $place, string $sid): void {
 		$server = $this->server();
 		if ($server === null) {
 			return;
@@ -96,7 +101,7 @@ class MediaService {
 		$one = [['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 7, 'lastPing' => time()]];
 		$body = json_encode(['type' => 'incall', 'incall' => ['incall' => 7, 'changed' => $one, 'users' => $one]], JSON_THROW_ON_ERROR);
 		$random = bin2hex(random_bytes(32));
-		$this->http->newClient()->post($server['url'] . '/api/v1/room/ritrovo-' . $token, [
+		$this->http->newClient()->post($server['url'] . '/api/v1/room/' . $place, [
 			'body' => $body,
 			'headers' => ['Content-Type' => 'application/json', 'Spreed-Signaling-Random' => $random, 'Spreed-Signaling-Checksum' => hash_hmac('sha256', $random . $body, $server['secret']), 'Spreed-Signaling-Backend' => $this->backendUrl()],
 			'verify' => $server['verify'],

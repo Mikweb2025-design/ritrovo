@@ -2,11 +2,13 @@
 
 Rooms, chat and video calls for Nextcloud, built around one idea: **the best meeting is the shorter one.**
 
-[![Five people at the round table](docs/screenshots/hero.jpg)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.1.0/ritrovo.mp4)
+[![Five people at the round table](docs/screenshots/hero.jpg)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.2.0/ritrovo.mp4)
 
-**[Watch the film (1:45)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.1.0/ritrovo.mp4)**, recorded in the running app.
+**[Watch the film (1:45)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.2.0/ritrovo.mp4)**, recorded in the running app.
 
-- **Points are drops.** Agree on one beforehand and it evaporates. The calendar entry gets shorter for everybody.
+- **Groups.** Split the call, let each group work apart, and see what they all found when they come back.
+- **Recordings one can read, and a poster of every meeting.** A ribbon per voice, decisions as pins, translation inside the browser.
+- **Topics are drops.** Agree on one beforehand and it evaporates. The calendar entry gets shorter for everybody.
 - **Call me when this starts.** Stay out until your topic comes up; Ritrovo rings you on any Nextcloud page.
 - **Round table** with voices placed where people sit, light taken from the faces, and a sky that turns from night to dawn as time runs out.
 - **Fair hands, silent round, catch-up for latecomers,** “nothing left needs you”.

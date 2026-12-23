@@ -3,30 +3,35 @@
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>ritrovo</id>
 	<name>Ritrovo – Meetings that shrink</name>
-	<summary>Rooms, chat and video calls. Settle points beforehand and the meeting shrinks, or get called only for your topic</summary>
-	<summary lang="de">Räume, Chat, Videoanrufe. Punkte vorab klären, dann schrumpft das Treffen. Oder nur zum eigenen Thema gerufen werden</summary>
-	<summary lang="it">Stanze, chat e videochiamate. Risolvi i punti prima e la riunione si accorcia, o fatti chiamare solo per il tuo tema</summary>
+	<summary>Rooms, chat and video calls. Settle topics beforehand and the meeting shrinks, or get called only for your topic</summary>
+	<summary lang="de">Räume, Chat, Videoanrufe. Themen vorab klären, dann schrumpft das Treffen. Oder nur fürs eigene Thema gerufen werden</summary>
+	<summary lang="it">Stanze, chat e videochiamate. Risolvi gli argomenti prima e la riunione si accorcia, o fatti chiamare solo per il tuo</summary>
 	<description><![CDATA[**Video calls, chat and rooms for Nextcloud, built around one idea: the best meeting is the shorter one.**
 
 **Before the meeting**
 
-* **Points as drops.** Plan with points and minutes; each becomes a drop of liquid. People say “Fine with me” or “Let's talk”. When everyone agrees, the drop evaporates and the calendar entry gets shorter for all.
+* **Topics as drops.** Plan with topics and minutes; each becomes a drop of liquid. People say “Fine with me” or “Let's talk”. When everyone agrees, the drop evaporates and the calendar entry gets shorter for all.
 * **Call me when this starts.** Only one topic concerns you? Stay out. Ritrovo rings you, on any page of Nextcloud, when it comes up.
 * Shows whether everyone is free, writes the event into the calendar and sends the invitations.
 
 **In the meeting**
 
+* **Groups:** split the call for a while, at random or by choice. Groups can not hear each other, may ask for help, and what they found is shown to everyone when they come back.
+* **Surroundings:** northern lights, the sea, the stars or rain on the window, drawn live and brighter while people talk. **Panorama** bends all faces around you.
 * Everyone, speaker and **round table** view, where voices come from where people sit and faces are reflected in the wood.
 * The room takes its light from the faces, and **night turns to dawn** as the time runs out.
 * **Fair hands:** whoever spoke least comes first. **Silent round:** all answers are turned over at once.
 * Decisions, tasks and open questions with one key; latecomers see what they missed; “nothing left needs you” tells you when you may go.
 * Screen sharing, reactions, guests by link with a lobby, push to talk, keyboard control.
 * **Recording** into your own files.
-* **Transcript with the right names:** every microphone is written down on its own, so nobody has to guess who spoke. Everyone sees that it is on and can leave their own voice out.
+* **Transcript with the right names:** every microphone is written down on its own, so nobody has to guess who spoke. Everyone sees that it is on and can leave their own voice out, and put a wrong line right.
+* **Read along in your own language:** captions are translated inside the browser (Chrome and Edge on a computer), nothing is sent anywhere for it.
 
 **After the meeting**
 
 * Minutes that wrote themselves, saved as Markdown in Files and mailed with one click. No AI needed. A summary of the transcript exists only if you ask for it.
+* **Recordings one can read:** a ribbon per voice, decisions as pins, click a sentence to jump there, hear only one person, skip the silence.
+* **A poster of the meeting:** every voice a ring, every decision a lamp, shared with one click.
 * Tasks go into the Tasks app.
 
 **Part of Nextcloud:** Calendar, Tasks, Files, Mail invitations, Contacts menu, Dashboard, unified search, Smart Picker, user status, notifications, light and dark, German and Italian.
@@ -34,7 +39,7 @@
 **Connections.** Ritrovo uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, and goes wherever that provider runs. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.1.1</version>
+	<version>0.2.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Ritrovo contributors</author>
 	<namespace>Ritrovo</namespace>
@@ -50,6 +55,10 @@
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/transcript.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/late.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/home.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/groups.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/panorama.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/replay.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/poster.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>

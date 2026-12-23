@@ -1,6 +1,6 @@
 import { remote, tune, type Remote, type Tracks, type Transport } from './transport'
 
-interface Link { pc: RTCPeerConnection, dc: RTCDataChannel, epoch: string, theirs: string, pending: RTCIceCandidateInit[], r: Remote, retry: number }
+interface Link { pc: RTCPeerConnection, dc: RTCDataChannel, epoch: string, theirs: string, pending: RTCIceCandidateInit[], r: Remote, retry: number, born: number }
 
 /**
  * Browser to browser. The side with the greater session id always offers, with three fixed lanes
@@ -14,6 +14,7 @@ export class Mesh implements Transport {
 	private links = new Map<string, Link>()
 	private tracks: Tracks = { audio: null, video: null, screen: null }
 	private epoch = Math.random().toString(36).slice(2, 10)
+	private made = 0
 	private timers = new Set<number>()
 
 	constructor(private sid: string, private ice: RTCIceServer[], private out: (to: string, data: any) => void) {}
@@ -37,7 +38,10 @@ export class Mesh implements Transport {
 		const want = new Set(sids.filter((s) => s !== this.sid))
 		for (const sid of [...this.links.keys()]) if (!want.has(sid)) this.drop(sid)
 		for (const sid of want) {
-			if (this.links.has(sid)) continue
+			const l = this.links.get(sid)
+			// A first message can get lost while somebody changes the group: start over instead of waiting for ever.
+			if (l && this.sid > sid && !l.theirs && !l.r.ready && Date.now() - l.born > 7000) { this.offer(sid); continue }
+			if (l) continue
 			if (this.sid > sid) this.offer(sid)
 			else { this.make(sid); this.out(sid, { t: 'hello', epoch: this.epoch }) }
 		}
@@ -48,7 +52,7 @@ export class Mesh implements Transport {
 		const pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: 'max-bundle' })
 		const r = remote(sid)
 		const dc = pc.createDataChannel('ritrovo', { negotiated: true, id: 1 })
-		const l: Link = { pc, dc, epoch: this.epoch, theirs: '', pending: [], r, retry: 0 }
+		const l: Link = { pc, dc, epoch: `${this.epoch}.${++this.made}`, theirs: '', pending: [], r, retry: 0, born: Date.now() }
 		dc.onmessage = (e) => { try { this.onData(sid, JSON.parse(e.data)) } catch { /* not ours */ } }
 		pc.onicecandidate = (e) => { if (e.candidate) this.out(sid, { t: 'ice', c: e.candidate.toJSON(), epoch: this.epoch }) }
 		pc.ontrack = (e) => {
@@ -87,7 +91,7 @@ export class Mesh implements Transport {
 	private async negotiate(sid: string, l: Link, iceRestart: boolean) {
 		try {
 			await l.pc.setLocalDescription(await l.pc.createOffer({ iceRestart }))
-			this.out(sid, { t: 'offer', sdp: l.pc.localDescription!.sdp, epoch: this.epoch })
+			this.out(sid, { t: 'offer', sdp: l.pc.localDescription!.sdp, epoch: l.epoch })
 		} catch { /* closed meanwhile */ }
 	}
 

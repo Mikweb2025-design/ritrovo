@@ -8,7 +8,7 @@ import { surface } from './gl'
 const LAMPS = 12, CELL = 32
 const AIR = `#version 300 es
 precision highp float;
-uniform vec3 res; uniform float time, phase, late, ring; uniform int count; uniform vec4 box[${LAMPS}]; uniform vec2 lamp[${LAMPS}]; uniform vec4 table; uniform sampler2D faces;
+uniform vec3 res; uniform float time, phase, late, ring; uniform int count; uniform vec4 box[${LAMPS}]; uniform vec2 lamp[${LAMPS}]; uniform vec4 table; uniform sampler2D faces; uniform int world; uniform float loud;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -16,7 +16,67 @@ float fbm(vec2 p) { return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p *
 vec3 face(int i, vec2 uv) { uv = clamp(uv, .06, .94); return texture(faces, vec2((float(i) + uv.x) / ${LAMPS}., uv.y)).rgb; }
 // the same picture out of focus: what a lit wall sees of it
 vec3 haze(int i, vec2 uv) { uv = .5 + clamp(uv - .5, -.5, .5) * .56; vec3 s = vec3(0.); for (int k = 0; k < 8; k++) { float a = float(k) * .7854; s += face(i, uv + vec2(cos(a), sin(a)) * (k % 2 == 0 ? .22 : .11)); } return s / 8.; }
-vec3 sky(vec2 uv) {
+float stars(vec2 q, float size) { vec2 g = q * size, i = floor(g), f = fract(g) - .5; float h = hash(i); vec2 c = (vec2(hash(i + 3.1), hash(i + 7.7)) - .5) * .7; return step(.72, h) * smoothstep(.09 * h, 0., length(f - c)) * (.45 + .55 * sin(time * (.6 + h * 2.) + h * 40.)); }
+// curtains of light that burn brighter while people talk
+vec3 curtains(vec2 q, float y) {
+	vec3 c = vec3(0.);
+	for (int i = 0; i < 3; i++) {
+		float k = float(i), base = .44 + .10 * k + .10 * sin(q.x * (1.5 + k * .4) + time * .09 + k * 2.1) + .09 * noise(vec2(q.x * 2.4 - time * .06, k * 9.));
+		float d = base - y, body = smoothstep(-.012, .03, d) * exp(-max(d, 0.) * (6.2 - 2.4 * loud));
+		float ray = .28 + .72 * noise(vec2(q.x * 19. + noise(vec2(q.x * 3., time * .12)) * 5., time * .25 + k * 5.));
+		c += mix(vec3(.08, .92, .56), vec3(.52, .22, .95), clamp(d * 3.1 - .05, 0., 1.)) * body * ray * (.42 + .5 * loud);
+	}
+	return c;
+}
+vec3 aurora(vec2 uv, vec2 q) {
+	float shore = .83, m = shore - .17 * pow(noise(vec2(q.x * 1.5 + 4., 2.)), 1.4) - .035 * noise(vec2(q.x * 7., 5.));
+	if (uv.y > shore) {
+		float deep = (uv.y - shore) / (1. - shore), wob = (noise(vec2(q.x * 7., uv.y * 95. - time * .9)) - .5) * .05 * (1. + deep);
+		vec3 r = curtains(q + vec2(wob, 0.), shore - deep * .62) * (.62 - .3 * deep);
+		return mix(vec3(.010, .030, .052), vec3(.016, .05, .08), deep) + r + vec3(.05, .12, .13) * exp(-deep * 26.);
+	}
+	vec3 c = mix(vec3(.008, .014, .050), vec3(.026, .085, .13), pow(uv.y, 1.5)) + vec3(.85, .92, 1.) * (stars(q, 34.) + .6 * stars(q + 9., 61.)) * (1. - uv.y) + curtains(q, uv.y);
+	return mix(c, vec3(.006, .014, .026) + vec3(.01, .03, .035) * smoothstep(m, shore, uv.y), smoothstep(-.002, .003, uv.y - m));
+}
+vec3 sea(vec2 uv, vec2 q) {
+	vec3 c = mix(vec3(.02, .33, .42), vec3(.004, .045, .12), pow(uv.y, .62));
+	float a = atan(q.x - .55, uv.y + .42), r = noise(vec2(a * 10., time * .16)) * noise(vec2(a * 23. + 5., time * .23));
+	c += vec3(.35, .85, .80) * r * r * 2.6 * exp(-uv.y * 1.9) * (.8 + 1.2 * loud);
+	vec2 k = vec2(q.x * 3.2, uv.y * 9.); k += vec2(noise(k + time * .22), noise(k.yx - time * .19)) * 1.5;
+	c += vec3(.18, .62, .60) * pow(1. - abs(2. * noise(k * 1.3) - 1.), 7.) * smoothstep(.55, 1., uv.y) * .42;
+	for (int i = 0; i < 3; i++) { float s = 7. + float(i) * 6.; vec2 g = vec2(q.x + sin(time * .13 + float(i)) * .06, uv.y + time * .012 * float(i + 1)) * s, id = floor(g), f = fract(g) - .5; float h = hash(id + float(i) * 17.); vec2 o2 = (vec2(hash(id + 2.), hash(id + 5.)) - .5) * .6; c += mix(vec3(.25, .95, .85), vec3(.45, .55, 1.), h) * step(.62, h) * exp(-dot(f - o2, f - o2) * (90. - 40. * loud)) * (.25 + .75 * pow(.5 + .5 * sin(time * (.5 + h) + h * 30.), 3.)) * (.30 + .9 * loud); }
+	return c;
+}
+vec3 cosmos(vec2 uv, vec2 q) {
+	float s = sin(time * .006), co = cos(time * .006); vec2 p = mat2(co, -s, s, co) * (q - vec2(.9, .5));
+	vec2 w = vec2(fbm(p * 1.7 + time * .012), fbm(p * 1.7 + 31. - time * .010));
+	float n = fbm(p * 2.1 + w * 2.3), n2 = fbm(p * 3.4 - w * 1.8 + 12.), band = exp(-pow(p.y + p.x * .35 + (w.x - .5) * .5, 2.) * 5.);
+	vec3 c = vec3(.012, .010, .040) + mix(vec3(.10, .16, .55), vec3(.85, .20, .50), smoothstep(.32, .68, n)) * band * n * (1.05 + .9 * loud);
+	c += vec3(1., .62, .30) * pow(band * n2, 2.6) * 2.1 * (.7 + loud); c *= 1. - .62 * smoothstep(.52, .78, fbm(p * 4.6 + 50.)) * band;
+	return c + vec3(.9, .94, 1.) * (stars(p + 3., 26.) * 1.2 + stars(p * 1.1 + 8., 48.) * .8 + stars(p * 1.2, 84.) * .5);
+}
+vec3 city(vec2 q) {
+	vec3 c = mix(vec3(.018, .025, .065), vec3(.075, .055, .11), smoothstep(0., 1., q.y));
+	for (int k = 0; k < 3; k++) { float z = 3.4 + float(k) * 2.3; vec2 g = q * z + float(k) * 13.7, i = floor(g), f = fract(g) - .5; float h = hash(i + 1.7), r = .20 + .20 * hash(i + 4.); float d = length(f - (vec2(hash(i), hash(i + 9.)) - .5) * .5);
+		vec3 ink = h < .3 ? vec3(1., .62, .22) : h < .55 ? vec3(1., .28, .24) : h < .75 ? vec3(.30, .62, 1.) : vec3(1., .88, .66);
+		c += ink * step(.35, hash(i + 21.)) * smoothstep(r, r - .07, d) * (.62 + .38 * smoothstep(r * .5, r, d)) * smoothstep(.12, .75, q.y) * (.24 + .30 * loud) * (.75 + .25 * sin(time * .5 + h * 40.)); }
+	return c;
+}
+// drops run down the window and carry the lights of the city, upside down
+vec3 rain(vec2 uv, vec2 q) {
+	vec2 bend = vec2(0.); float wet = 0.;
+	for (int k = 0; k < 2; k++) {
+		float z = 9. + float(k) * 7.; vec2 g = vec2(q.x * z, q.y * z * .30); float col = floor(g.x), h = hash(vec2(col, float(k) * 7.)); g.y -= time * (.10 + .16 * h) + h * 9.;
+		vec2 i = vec2(col, floor(g.y)), f = vec2(fract(g.x) - .5, fract(g.y)); float h2 = hash(i + 3.), x = (h2 - .5) * .55 + sin(q.y * 22. + h2 * 9.) * .05;
+		vec2 d = vec2(f.x - x, (f.y - .82) * 3.1); float drop = smoothstep(.17, .10, length(d)) * step(.42, h2);
+		float trail = smoothstep(.075, .0, abs(f.x - x)) * smoothstep(.0, .8, f.y) * step(f.y, .82) * step(.42, h2);
+		bend += -d * drop * 1.5 + vec2((f.x - x) * trail * .8, 0.); wet += drop + trail * .3;
+	}
+	vec2 g = q * 34., i = floor(g), f = fract(g) - .5; float h = hash(i); vec2 e = f - (vec2(hash(i + 1.), hash(i + 2.)) - .5) * .5; float bead = smoothstep(.20 * h, .10 * h, length(e)) * step(.55, h) * (.5 + .5 * sin(h * 50. + time * .15));
+	bend -= e * bead * 1.6; wet += bead * .7;
+	return city(q + bend) * (1. + .45 * clamp(wet, 0., 1.)) + vec3(.55, .65, .8) * clamp(wet, 0., 1.) * .028;
+}
+vec3 dusk(vec2 uv) {
 	vec2 q = vec2(uv.x * res.x / res.y, uv.y);
 	float flow = fbm(q * 1.5 + vec2(time * .018, -time * .011) + fbm(q * 2.2 - time * .015) * 1.3);
 	float low = pow(uv.y, mix(3.4, 1.7, phase)), arc = 1. - .42 * pow(abs(uv.x - .5) * 2., 2.);
@@ -27,6 +87,12 @@ vec3 sky(vec2 uv) {
 	c = mix(c, sun, clamp(pow(uv.y, mix(9., 4.2, max(phase, late))) * arc * (.62 + flow * .5), 0., .78));
 	c += vec3(.10,.17,.33) * smoothstep(.52, .86, flow) * (1. - phase * .6) * .55;
 	return c;
+}
+vec3 sky(vec2 uv) {
+	if (world == 0) return dusk(uv);
+	vec2 q = vec2(uv.x * res.x / res.y, uv.y);
+	vec3 c = world == 1 ? aurora(uv, q) : world == 2 ? sea(uv, q) : world == 3 ? cosmos(uv, q) : rain(uv, q);
+	return c + vec3(.62, .14, .07) * late * pow(uv.y, 3.) * .6;
 }
 void main() {
 	vec2 p = vec2(gl_FragCoord.x, res.y * res.z - gl_FragCoord.y) / res.z, uv = p / res.xy;
@@ -39,7 +105,7 @@ void main() {
 		float reach = 46. + 150. * v;
 		vec3 f = haze(i, (round_ > .5 ? normalize(q + .001) * .8 : q / (h + max(d, 0.) * .8)) * .5 + .5);
 		f = mix(vec3(dot(f, vec3(.3, .59, .11))), f, 1.5);
-		c += max(f, 0.) * exp(-max(d, 0.) / reach) * (.33 + .5 * v);
+		c += max(f, 0.) * exp(-max(d, 0.) / reach) * (.33 + .5 * v) * (world == 0 ? 1. : .42);
 		// the voice itself, as ripples running outwards
 		float wave = sin(d * .085 - time * 5.5) * .5 + .5;
 		c += vec3(1., .78, .40) * v * wave * wave * exp(-max(d, 0.) / 60.) * .28 * smoothstep(0., 8., d);
@@ -86,14 +152,20 @@ void main() {
 
 export interface Mood { phase: number, late: number, ring: number }
 
-export function Air({ mood, lamps, table }: { mood: Mood, lamps?: () => HTMLElement[], table?: () => HTMLElement | null }) {
-	const c = useRef<HTMLCanvasElement>(null), now = useRef(mood), get = useRef({ lamps, table }), [ok, setOk] = useState(true)
-	now.current = mood; get.current = { lamps, table }
+export const WORLDS = ['dusk', 'aurora', 'sea', 'cosmos', 'rain'] as const
+export type World = typeof WORLDS[number]
+export const loadWorld = (): World => { try { const w = localStorage.getItem('ritrovo.world') as World; return WORLDS.includes(w) ? w : 'dusk' } catch { return 'dusk' } }
+export const saveWorld = (w: World) => { try { localStorage.setItem('ritrovo.world', w) } catch { /* private window */ } }
+
+export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, mood: Mood, lamps?: () => HTMLElement[], table?: () => HTMLElement | null }) {
+	const c = useRef<HTMLCanvasElement>(null), now = useRef(mood), get = useRef({ lamps, table, world }), [ok, setOk] = useState(true)
+	now.current = mood; get.current = { lamps, table, world }
 	useEffect(() => {
 		const cv = c.current!, small = document.createElement('canvas'); small.width = LAMPS * CELL; small.height = CELL
 		const pen = small.getContext('2d', { willReadFrequently: false })!
 		const box = new Float32Array(LAMPS * 4), lamp = new Float32Array(LAMPS * 2), soft = new Float32Array(LAMPS)
 		const m = { ...now.current }
+		let loud = 0
 		let tex: WebGLTexture | null = null, drawn = 0
 		const s = surface(cv, AIR, ({ gl, u, dt, time }) => {
 			if (!tex) {
@@ -115,7 +187,8 @@ export function Air({ mood, lamps, table }: { mood: Mood, lamps?: () => HTMLElem
 				if (pic) { const W = (pic as HTMLVideoElement).videoWidth || (pic as HTMLImageElement).naturalWidth || 1, H = (pic as HTMLVideoElement).videoHeight || (pic as HTMLImageElement).naturalHeight || 1, q = Math.min(W, H); try { pen.drawImage(pic, (W - q) / 2, (H - q) / 2, q, q, i * CELL, 0, CELL, CELL) } catch { /* not ready yet */ } }
 			})
 			if (fresh && els.length) { drawn = time; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, small) }
-			gl.uniform1i(u('count'), els.length); gl.uniform4fv(u('box'), box); gl.uniform2fv(u('lamp'), lamp)
+			let top = 0; for (let i = 0; i < els.length; i++) top = Math.max(top, soft[i]); loud += (Math.min(1, top * 1.6) - loud) * (1 - Math.exp(-3 * dt))
+			gl.uniform1i(u('world'), WORLDS.indexOf(get.current.world)); gl.uniform1f(u('loud'), loud); gl.uniform1i(u('count'), els.length); gl.uniform4fv(u('box'), box); gl.uniform2fv(u('lamp'), lamp)
 			gl.uniform1f(u('phase'), m.phase); gl.uniform1f(u('late'), m.late); gl.uniform1f(u('ring'), m.ring)
 			const b = get.current.table?.()?.getBoundingClientRect()
 			gl.uniform4f(u('table'), b ? b.left - o.left + b.width / 2 : 0, b ? b.top - o.top + b.height / 2 : 0, b ? b.width / 2 : 0, b ? b.height / 2 : 0)
