@@ -12,6 +12,7 @@ use OCP\Files\IRootFolder;
 use OCP\IConfig;
 use OCP\IDateTimeFormatter;
 use OCP\IUserManager;
+use OCP\IUserSession;
 use OCP\L10N\IFactory;
 use OCP\Mail\IMailer;
 use Psr\Log\LoggerInterface;
@@ -27,8 +28,23 @@ class MinutesService {
 		private IDateTimeFormatter $dates,
 		private IMailer $mailer,
 		private IUserManager $users,
+		private IUserSession $session,
 		private LoggerInterface $logger,
 	) {
+	}
+
+	/** Files belong to one person even when somebody else's click causes them; other apps look at who is active. */
+	public function as(string $uid, callable $fn): mixed {
+		$before = $this->session->getUser();
+		if ($before?->getUID() === $uid) {
+			return $fn();
+		}
+		$this->session->setVolatileActiveUser($this->users->get($uid));
+		try {
+			return $fn();
+		} finally {
+			$this->session->setVolatileActiveUser($before);
+		}
 	}
 
 	private function line(string $s): string {
@@ -129,7 +145,7 @@ class MinutesService {
 			$when = (new \DateTimeImmutable('@' . $call['started_at']))->setTimezone($this->zone($uid))->format('Y-m-d H.i');
 			$name = $folder->getNonExistingName($when . ' ' . $l->t('Minutes') . '.md');
 			$body = $this->markdown($this->build($room, $call, $uid));
-			$file = $folder->newFile($name, $body);
+			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
 			$this->logger->warning('Ritrovo could not save the minutes', ['app' => 'ritrovo', 'exception' => $e]);
@@ -171,7 +187,7 @@ class MinutesService {
 			$body .= "\n" . implode("\n\n", $blocks) . "\n";
 			$folder = $this->folder($uid, $room['name']);
 			$name = $folder->getNonExistingName($clock($call['started_at'], 'Y-m-d H.i') . ' ' . $l->t('Transcript') . '.md');
-			$file = $folder->newFile($name, $body);
+			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
 			$this->logger->warning('Ritrovo could not save the transcript', ['app' => 'ritrovo', 'exception' => $e]);

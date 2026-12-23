@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { columns, forecast, freeToGo, missed, seats } from './logic'
-import { audio, capture, loadPrefs, meter, savePrefs, type Call } from './media/call'
+import { audio, capture, ears, loadPrefs, meter, placed, savePrefs, type Call } from './media/call'
 import { clock, n, t, time } from './nc'
 import type { RoomConn } from './room'
 import { Chat, kindOf, Marker, Minutes, MomentRow, People, Transcript } from './roomview'
@@ -14,7 +14,7 @@ function Media({ stream, muted, pan, audioOnly, mirror, hidden }: { stream: Medi
 	const tracks = stream?.getTracks().map((x) => x.id).join() ?? ''
 	useEffect(() => { const el = v.current!; el.srcObject = stream; if (stream) el.play().catch(() => {}) }, [stream, tracks])
 	const chain = useRef<{ p: StereoPannerNode, s: MediaStreamAudioSourceNode } | null>(null)
-	const spatial = pan !== undefined && !muted
+	const spatial = pan !== undefined && !muted && placed()
 	useEffect(() => {
 		const a = stream?.getAudioTracks()[0]
 		if (!spatial || !a) return
@@ -134,7 +134,7 @@ export function Prejoin({ conn, s, onJoin, onClose }: { conn: RoomConn, s: State
 	// Who joins before the camera has woken up still arrives with a picture.
 	const go = async () => {
 		if (busy) return
-		setBusy(true); audio().resume().catch(() => {})
+		setBusy(true); audio().resume().catch(() => {}); ears()
 		await Promise.race([Promise.all([wait.current.mic, wait.current.cam]), new Promise((ok) => setTimeout(ok, 5000))])
 		held.current.used = true; onJoin({ mic: held.current.mic, cam: held.current.cam })
 	}

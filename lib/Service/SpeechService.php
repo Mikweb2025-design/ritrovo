@@ -95,7 +95,7 @@ class SpeechService {
 		$line = $this->db->insert('rtv_lines', ['room_id' => $room['id'], 'call_id' => $call['id'], 'point_id' => $point['id'] ?? 0, 'actor' => $actor->id,
 			'actor_name' => $actor->name, 'at' => max($call['started_at'], min(time(), $at)), 'seconds' => max(0, min(120, $seconds)), 'body' => '', 'state' => 'wait', 'uid' => $uid, 'file_id' => 0]);
 		try {
-			$file = $this->folder($uid)->newFile($line . '.' . $ext, (string)file_get_contents($up['tmp_name']));
+			$file = $this->minutes->as($uid, fn () => $this->folder($uid)->newFile($line . '.' . $ext, (string)file_get_contents($up['tmp_name'])));
 			$this->db->update('rtv_lines', ['file_id' => $file->getId()], ['id' => $line]);
 			$this->run(new Task(AudioToText::ID, ['input' => $file->getId()], Application::APP_ID, $uid, 'line:' . $line));
 		} catch (\Throwable $e) {
@@ -157,9 +157,11 @@ class SpeechService {
 				$trash = Server::get(\OCA\Files_Trashbin\Trash\ITrashManager::class);
 				$trash->pauseTrash();
 			}
-			foreach ($this->folder($line['uid'])->getById($line['file_id']) as $f) {
-				$f->delete();
-			}
+			$this->minutes->as($line['uid'], function () use ($line): void {
+				foreach ($this->folder($line['uid'])->getById($line['file_id']) as $f) {
+					$f->delete();
+				}
+			});
 		} catch (\Throwable $e) {
 			$this->logger->info('Ritrovo could not remove a piece of speech', ['app' => 'ritrovo', 'exception' => $e]);
 		} finally {

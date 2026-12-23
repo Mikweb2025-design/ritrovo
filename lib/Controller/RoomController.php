@@ -202,8 +202,8 @@ class RoomController extends Base {
 			}
 			if (random_int(0, 7) === 0) {
 				$this->meetings->sweep($room);
-				$this->speech->settle($room);
 			}
+			$this->speech->settle($room);
 			if ($read > 0 && $me->isMember()) {
 				$this->db->update('rtv_members', ['last_read' => $read], ['room_id' => $room['id'], 'uid' => $me->uid, 'last_read' => ['<', $read]]);
 			}

@@ -17,14 +17,33 @@ export async function capture(kind: 'mic' | 'cam', id?: string): Promise<MediaSt
 }
 
 let ctx: AudioContext | null = null
-export const audio = () => (ctx ??= new AudioContext())
+/** Plays voices placed around the table. */
+export const audio = () => {
+	if (!ctx) { const c = ctx = new AudioContext(); (c as any).onerror = () => { deaf = true } }
+	return ctx
+}
+/** True after the loudspeaker failed inside the audio graph: then the plain video elements play the sound. */
+let deaf = false
+export const placed = () => !deaf
+
+let inner: AudioContext | null = null
+/** Measures and mixes without touching a loudspeaker, so unplugging the headset can not stop it. */
+export const ears = () => {
+	if (!inner || inner.state === 'closed') {
+		try { inner = new AudioContext({ sinkId: { type: 'none' } } as any) } catch { inner = new AudioContext() }
+		const c: any = inner
+		c.onerror = () => { if (inner === c) inner = null }
+	}
+	if (inner.state === 'suspended') inner.resume().catch(() => {})
+	return inner
+}
 
 /** Loudness 0..1 of a track, cheap enough to read ten times a second. */
-export function meter(track: MediaStreamTrack): { level: () => number, stop: () => void } {
-	const a = audio(), src = a.createMediaStreamSource(new MediaStream([track])), an = a.createAnalyser()
+export function meter(track: MediaStreamTrack): { level: () => number, stop: () => void, dead: () => boolean } {
+	const a = ears(), src = a.createMediaStreamSource(new MediaStream([track])), an = a.createAnalyser()
 	an.fftSize = 512; src.connect(an)
 	const buf = new Float32Array(an.fftSize)
-	return { level: () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.min(1, Math.sqrt(s / buf.length) * 6) }, stop: () => { src.disconnect() } }
+	return { level: () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.min(1, Math.sqrt(s / buf.length) * 6) }, stop: () => { src.disconnect() }, dead: () => inner !== a }
 }
 
 export interface Flyer { id: number, emoji: string, sid: string }
@@ -47,7 +66,7 @@ export class Call {
 	/** Everybody decides alone whether their own voice is written down. */
 	writeMe = true
 	private scribe: Scribe | null = null
-	private meters = new Map<string, { track: MediaStreamTrack, level: () => number, stop: () => void }>()
+	private meters = new Map<string, { track: MediaStreamTrack, level: () => number, stop: () => void, dead: () => boolean }>()
 	private tick = 0
 	private flyId = 0
 	private quiet = 0
@@ -58,7 +77,7 @@ export class Call {
 	async start(tracks: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) {
 		this.mic = tracks.mic; this.cam = tracks.cam
 		this.joinedAt = this.conn.now()
-		audio().resume().catch(() => {})
+		audio().resume().catch(() => {}); ears()
 		const cfg = await this.conn.api('POST', '/media')
 		if (cfg.server) {
 			const sfu = new Sfu(this.conn.sid, cfg.ice, cfg.server)
@@ -160,7 +179,7 @@ export class Call {
 		const want = new Map<string, MediaStreamTrack>()
 		if (this.mic) want.set(this.conn.sid, this.mic)
 		this.transport?.remotes.forEach((r, sid) => { const a = r.cam.getAudioTracks()[0]; if (a) want.set(sid, a) })
-		for (const [sid, m] of this.meters) if (want.get(sid) !== m.track) { m.stop(); this.meters.delete(sid); this.levels.delete(sid) }
+		for (const [sid, m] of this.meters) if (want.get(sid) !== m.track || m.dead()) { m.stop(); this.meters.delete(sid); this.levels.delete(sid) }
 		for (const [sid, track] of want) if (!this.meters.has(sid)) this.meters.set(sid, { track, ...meter(track) })
 		const write = !!this.conn.state?.call?.transcript && this.writeMe
 		if (write && !this.scribe) {
@@ -204,7 +223,7 @@ export class Call {
 			})
 		}
 		const timer = window.setInterval(paint, 66)
-		const a = audio(), mix = a.createMediaStreamDestination(), srcs = new Map<string, MediaStreamAudioSourceNode>()
+		const a = ears(), mix = a.createMediaStreamDestination(), srcs = new Map<string, MediaStreamAudioSourceNode>()
 		const wire = window.setInterval(() => {
 			const all = new Map<string, MediaStreamTrack>()
 			if (this.mic) all.set('me' + this.mic.id, this.mic)
