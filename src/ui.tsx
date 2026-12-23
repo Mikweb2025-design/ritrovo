@@ -73,4 +73,16 @@ const messages: Record<string, () => string> = {
 	no_speech: () => t('This Nextcloud has no speech recognition yet.'), name_missing: () => t('A name is missing.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
 }
 export const explain = (e: unknown) => (messages[(e as any)?.key] ?? (() => t('That did not work. Please try again.')))()
+/** A number that runs to its new value, so a shorter meeting is seen getting shorter. */
+export function Count({ to }: { to: number }) {
+	const [v, set] = useState(to), at = useRef(to)
+	useEffect(() => {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) { at.current = to; set(to); return }
+		const from = at.current, t0 = performance.now(); let f = 0
+		const go = (t: number) => { const k = Math.min(1, (t - t0) / 1100), e = 1 - (1 - k) ** 4; at.current = from + (to - from) * e; set(Math.round(at.current)); if (k < 1) f = requestAnimationFrame(go) }
+		if (from !== to) f = requestAnimationFrame(go)
+		return () => cancelAnimationFrame(f)
+	}, [to])
+	return <>{v}</>
+}
 export const attempt = async (fn: () => Promise<unknown>) => { try { await fn(); return true } catch (e) { toast(explain(e)); return false } }

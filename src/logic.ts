@@ -59,7 +59,7 @@ export function pack(minutes: number[], w: number, h: number, minR = 34): Bubble
 				let dx = b.x - a.x, dy = b.y - a.y
 				let d = Math.hypot(dx, dy)
 				if (d < 0.01) { dx = 1; dy = 0; d = 1 }
-				const gap = a.r + b.r + 6 - d
+				const gap = a.r + b.r + 16 - d
 				if (gap > 0) {
 					const k = gap / d / 2
 					a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k
