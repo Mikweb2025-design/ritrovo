@@ -24,6 +24,7 @@ export class Sfu implements Transport {
 	private want = new Set<string>()
 	private closed = false
 	private joined = false
+	private inside = false // the server counts us as in the call; before that it refuses to give or take streams
 	private asked = new Map<string, number>()
 	private timer = 0
 
@@ -38,11 +39,13 @@ export class Sfu implements Transport {
 			this.ws.onclose = () => { clearTimeout(giveUp); fail(new Error('closed')); if (this.joined && !this.closed) this.onLost() }
 			this.ws.onmessage = (e) => {
 				const m = JSON.parse(e.data)
-				if (m.type === 'error' || (m.type === 'bye')) { clearTimeout(giveUp); fail(new Error(m.error?.code ?? 'bye')); return }
+				if (m.type === 'error' && this.joined) return // one request refused, nudge() asks again
+				if (m.type === 'error' || m.type === 'bye') { clearTimeout(giveUp); fail(new Error(m.error?.code ?? 'bye')); return }
 				if (m.type === 'hello') { this.own = m.hello.sessionid; this.tx({ type: 'room', room: { roomid: this.info.room, sessionid: this.sid } }) }
 				if (m.type === 'room' && !this.joined) { 
-					this.joined = true; this.publish('video')
-					this.entered().then(() => { clearTimeout(giveUp); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.nudge() }, (e) => { clearTimeout(giveUp); fail(e); this.close() })
+					this.joined = true
+					// Sending is only allowed to those the server counts as in the call, so first enter, then publish.
+					this.entered().then(() => { clearTimeout(giveUp); this.inside = true; this.publish('video'); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.nudge() }, (e) => { clearTimeout(giveUp); fail(e); this.close() })
 				}
 				if (m.type === 'event') this.event(m.event)
 				if (m.type === 'message') this.message(m.message.sender.sessionid, m.message.data)
@@ -91,7 +94,7 @@ export class Sfu implements Transport {
 		this.tracks = t
 		const v = this.pubs.get('video')
 		if (v) { const [a, c] = v.pc.getSenders(); a?.replaceTrack(t.audio).catch(() => {}); c?.replaceTrack(t.video).catch(() => {}) }
-		if (t.screen && t.screen !== before.screen && this.joined) this.publish('screen')
+		if (t.screen && t.screen !== before.screen && this.inside) this.publish('screen')
 		if (!t.screen && this.pubs.has('screen')) { this.pubs.get('screen')!.pc.close(); this.pubs.delete('screen'); this.send({ k: 'unscreen' }) }
 	}
 
@@ -109,7 +112,7 @@ export class Sfu implements Transport {
 
 	private ask(sid: string, lane: Lane, force = false) {
 		const session = this.toRemote.get(sid), id = lane + sid, now = Date.now()
-		if (!session || !this.joined || (!force && this.subs.get(id)?.pc.connectionState === 'connected') || now - (this.asked.get(id) ?? 0) < (force ? 300 : 4000)) return
+		if (!session || !this.inside || (!force && this.subs.get(id)?.pc.connectionState === 'connected') || now - (this.asked.get(id) ?? 0) < (force ? 300 : 4000)) return
 		this.asked.set(id, now)
 		this.to(session, { type: 'requestoffer', roomType: lane })
 	}
