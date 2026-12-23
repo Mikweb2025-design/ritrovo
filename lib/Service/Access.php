@@ -17,6 +17,7 @@ class Access {
 		private Db $db,
 		private IUserSession $userSession,
 		private IRequest $request,
+		private CastService $cast,
 	) {
 	}
 
@@ -42,9 +43,10 @@ class Access {
 
 	/**
 	 * @param bool $waiting also accept somebody who still waits in the lobby
+	 * @param bool $seat also accept a guest who only watches a livestream; everything else is closed to them
 	 * @return array{0:array,1:Actor}
 	 */
-	public function enter(string $token, bool $waiting = false): array {
+	public function enter(string $token, bool $waiting = false, bool $seat = false): array {
 		$room = $this->room($token);
 		$session = $this->session($room);
 		$user = $this->userSession->getUser();
@@ -64,6 +66,9 @@ class Access {
 		}
 		if ($session['admitted'] !== 1 && !$waiting) {
 			throw new Refused('lobby', 403);
+		}
+		if (!$seat && !$this->cast->onStage($room, $session['actor'], $session)) {
+			throw new Refused('audience', 403);
 		}
 		return [$room, new Actor($session['actor'], $session['actor_name'], $user?->getUID(), 'guest', $session)];
 	}

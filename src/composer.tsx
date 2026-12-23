@@ -51,7 +51,7 @@ const mineOf = (): Own[] => { try { const x = JSON.parse(localStorage.getItem('r
 const local = (s: number) => { const d = new Date(s * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
 
 export function Composer({ onClose, onDone, start, people = [] }: { onClose: () => void, onDone: (token: string) => void, start?: number, people?: Person[] }) {
-	const [mode, setMode] = useState<'meeting' | 'space'>('meeting')
+	const [mode, setMode] = useState<'meeting' | 'space'>('meeting'), [cast, setCast] = useState(false), [crowd, setCrowd] = useState<Person[]>([])
 	const [name, setName] = useState('')
 	const [who, setWho] = useState<Person[]>(people)
 	const [points, setPoints] = useState<{ title: string, minutes: number }[]>([])
@@ -85,26 +85,29 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 		setBusy(true)
 		await attempt(async () => {
 			const r = await call('POST', '/rooms', {
-				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, members: who.map((p) => p.id), points: mode === 'meeting' ? [...points, ...(last ? [last] : [])] : [],
+				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, cast, speakers: cast ? who.map((p) => p.id) : [], members: (cast ? [...who, ...crowd] : who).map((p) => p.id), points: mode === 'meeting' ? [...points, ...(last ? [last] : [])] : [],
 				start: mode === 'meeting' ? at : 0, minutes: points.length || last ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, calendar: cal, mail,
 			})
 			onDone(r.token)
 		})
 		setBusy(false)
 	}
-	return <Modal title={mode === 'meeting' ? t('Plan a meeting') : t('New room')} onClose={onClose} wide>
+	return <Modal title={cast ? t('Plan a livestream') : mode === 'meeting' ? t('Plan a meeting') : t('New room')} onClose={onClose} wide>
 		<form class="rtv-compose" onSubmit={save}>
 			<div class="fields">
 				<div class="rtv-seg" role="radiogroup" aria-label={t('Kind')}>
-					<button type="button" role="radio" aria-checked={mode === 'meeting'} onClick={() => setMode('meeting')}>{t('Meeting with a time')}</button>
-					<button type="button" role="radio" aria-checked={mode === 'space'} onClick={() => setMode('space')}>{t('Permanent room')}</button>
+					<button type="button" role="radio" aria-checked={mode === 'meeting' && !cast} onClick={() => { setMode('meeting'); setCast(false) }}>{t('Meeting with a time')}</button>
+					<button type="button" role="radio" aria-checked={mode === 'space'} onClick={() => { setMode('space'); setCast(false) }}>{t('Permanent room')}</button>
+					<button type="button" role="radio" aria-checked={cast} onClick={() => { setMode('meeting'); setCast(true); setGuests(true); setLobby(false) }}><Icon name="cast" />{t('Livestream')}</button>
 				</div>
-				{mode === 'meeting' && <div class="f"><span id="rtv-pt">{t('Start from a template')}</span><div class="pats" role="group" aria-labelledby="rtv-pt">
+				{cast && <p class="castnote"><Icon name="cast" /><span><b>{t('A few speak, everybody else watches')}</b>{t('The audience can clap, vote and send in questions. You read them first and decide which ones everybody sees.')}</span></p>}
+				{mode === 'meeting' && !cast && <div class="f"><span id="rtv-pt">{t('Start from a template')}</span><div class="pats" role="group" aria-labelledby="rtv-pt">
 					{own.map((x) => <span class="own" key={x.name}><button type="button" aria-pressed={chosen === x.name} onClick={() => pick(x.name, x.points)}><i>⭐</i>{x.name}</button><button type="button" class="rm" aria-label={t('Remove {name}', { name: x.name })} onClick={() => keep(own.filter((y) => y !== x))}><Icon name="x" /></button></span>)}
 					{PATTERNS.map((x) => { const l = x.name(); return <button type="button" key={l} aria-pressed={chosen === l} onClick={() => pick(l, x.points().map(([title, minutes]) => ({ title, minutes })))}><i>{x.icon}</i>{l}</button> })}
 				</div></div>}
 				<label class="f"><span>{t('What is it about?')}</span><input ref={focus} value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>
-				<div class="f"><span>{t('Who')}</span><PeoplePicker value={who} set={setWho} /></div>
+				<div class="f"><span>{cast ? t('On stage with you') : t('Who')}</span><PeoplePicker value={who} set={setWho} exclude={crowd.map((p) => p.id)} /></div>
+				{cast && <div class="f"><span>{t('Audience')}</span><PeoplePicker value={crowd} set={setCrowd} exclude={who.map((p) => p.id)} /></div>}
 				{mode === 'meeting' && <>
 					<div class="f"><span>{t('When')}</span>
 						<input type="datetime-local" aria-label={t('When')} value={local(at)} onChange={(e) => { const d = new Date(e.currentTarget.value); if (+d) setAt(Math.floor(+d / 1000)) }} />
@@ -123,7 +126,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 					<Switch on={lobby} set={setLobby} label={t('Guests wait until someone lets them in')} />
 					<label class="f"><span>{t('Password (optional)')}</span><input type="text" autocomplete="off" value={password} onInput={(e) => setPassword(e.currentTarget.value)} /></label>
 				</div>}
-				{!(mode === 'meeting' && cal) && who.length > 0 && <Switch on={mail} set={setMail} label={t('Send the invitation by mail too')} />}
+				{!(mode === 'meeting' && cal) && who.length + crowd.length > 0 && <Switch on={mail} set={setMail} label={t('Send the invitation by mail too')} />}
 				{mode === 'meeting' && <>
 					<Switch on={cal} set={setCal} label={t('Put it into the calendar and invite everyone')} hint={t('Everybody gets the link to the video call by mail.')} />
 					<Switch on={shrink} set={setShrink} label={t('Shorten the meeting when topics are settled')} hint={t('The calendar entry gets shorter for everybody.')} />

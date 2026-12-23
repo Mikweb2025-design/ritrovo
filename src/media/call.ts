@@ -42,6 +42,10 @@ export function hush(to: number) {
 	return () => { if (done) return; done = true; quieter.splice(quieter.indexOf(to), 1); set() }
 }
 
+let own: (() => void) | null = null
+/** How loud the viewer of a livestream wants it. */
+export const setLoudness = (v: number) => { own?.(); own = v < 1 ? hush(v) : null }
+
 let inner: AudioContext | null = null
 /** Measures and mixes without touching a loudspeaker, so unplugging the headset can not stop it. */
 export const ears = () => {
@@ -126,6 +130,8 @@ export class Call {
 	onOver: () => void = () => {}
 	/** 0 is the main room. */
 	group = 0
+	/** Only watching a livestream: nothing of one's own is sent. */
+	seat = false
 	private movedAt = 0
 	private turn = 0
 	/** What arrives while the connection to a new group is still being made. */
@@ -143,6 +149,7 @@ export class Call {
 	constructor(public conn: RoomConn) { if (location.hostname === 'localhost') (window as any).__rtvCall = this } // for the tests
 
 	async start(tracks: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) {
+		this.seat = this.conn.seat
 		this.mic = tracks.mic; this.cam = tracks.cam; this.dressed(); this.conn.entering = true
 		this.joinedAt = this.conn.now()
 		audio().resume().catch(() => {}); ears()
@@ -164,14 +171,16 @@ export class Call {
 		if (turn !== this.turn) return
 		this.ice = cfg.ice
 		if (cfg.server && !this.conn.live.direct) {
-			const sfu = new Sfu(this.conn.sid, cfg.ice, cfg.server, () => this.conn.api('POST', '/media/entered'))
+			const sfu = new Sfu(this.conn.sid, cfg.ice, cfg.server, () => this.conn.api('POST', '/media/entered'), this.seat)
 			try {
 				await sfu.connect()
 				if (turn !== this.turn) { sfu.close(); return }
-				sfu.onLost = this.direct = () => this.fallback(cfg.ice)
+				this.direct = () => this.fallback(cfg.ice)
+				sfu.onLost = this.seat ? () => { if (this.transport !== sfu) return; sfu.close(); this.transport = null; this.conn.emit(); this.again(500 + Math.random() * 2500) } : this.direct
 				this.use(sfu)
 			} catch (e) {
 				if (turn !== this.turn) return
+				if (this.seat) { window.setTimeout(() => { if (turn === this.turn && !this.ending) this.link().catch(() => this.lost()) }, 3000); return } // an audience must not pull the stage off the server
 				console.warn('ritrovo: media server not usable, connecting directly', e)
 				this.conn.live.direct = true
 				this.use(new Mesh(this.conn.sid, cfg.ice, (to, d) => this.conn.signal(to, d)))
@@ -179,11 +188,18 @@ export class Call {
 		} else this.use(new Mesh(this.conn.sid, cfg.ice, (to, d) => this.conn.signal(to, d)))
 	}
 
+	private lost() { this.problem = 'link'; this.conn.emit() }
+	/** An audience finds back to its place by itself, not all in the same second. */
+	private again(ms: number) { window.setTimeout(() => { if (this.conn.inCall && !this.ending && !this.transport) this.link().then(() => { if (this.problem === 'link') { this.problem = ''; this.conn.emit() } }, () => { this.lost(); this.again(4000) }) }, ms) }
+	/** In a livestream only those on stage have a say; an audience can clap, vote and ask to see the board again. */
+	private heard(from: string, k: string) { return !this.conn.cast || this.conn.sessions.some((s) => s.sid === from) || k === 'react' || (!this.seat && (k === 'vp' || k === 'bq')) }
+
 	private use(t: Transport) {
 		this.transport = t
 		this.conn.hurry = Date.now() + 5000
 		t.onChange = () => { this.urgent(); this.conn.emit() }
 		t.onData = (from, d) => {
+			if (!this.heard(from, d.k)) return
 			if (d.k === 'poke') this.conn.soon()
 			if (d.k === 'away' && this.away.has(from) !== !!d.on) { if (d.on) this.away.add(from); else this.away.delete(from); this.conn.emit() }
 			if (d.k === 'wh' && d.on) this.whAt.set(from, Date.now())
@@ -212,8 +228,10 @@ export class Call {
 	private urgent() { this.conn.urgent = !!this.conn.state?.call?.groups || [...(this.transport?.remotes.values() ?? [])].some((r) => !r.ready) || this.conn.now() - Math.max(this.joinedAt, this.movedAt) < 8 }
 
 	private sync() {
-		const own = this.conn.sessions.find((s) => s.sid === this.conn.sid)?.group ?? 0
-		if (own !== this.group) {
+		const own = this.conn.sessions.find((s) => s.sid === this.conn.sid)?.group ?? 0, seat = this.conn.seat
+		if (own !== this.group || seat !== this.seat) {
+			if (seat && !this.seat) { [this.mic, this.cam, this.screen].forEach((x) => x?.stop()); this.front?.raw.stop(); this.unfront(); this.mic = this.cam = this.screen = null; this.turns.mic++; this.turns.cam++; this.scribe?.stop(); this.scribe = null; this.recorder?.stop(); this.conn.live.hand = 0; this.flags() }
+			this.seat = seat
 			this.hangWhisper(); this.rewind.stop(); this.flow = { n: 0, from: '', to: '', pairs: new Map(), talk: new Map() }; this.whisperers.clear()
 			this.group = own
 			this.transport?.close(); this.transport = null; this.direct = null; this.speaking = ''; this.early = []
@@ -225,6 +243,8 @@ export class Call {
 		// One who can not reach the media server would sit alone: then all of them connect directly.
 		if (this.transport instanceof Sfu && this.conn.sessions.some((s) => s.inCall && (s.group ?? 0) === own && s.sid !== this.conn.sid && s.direct)) { this.direct?.(); return }
 		const here = this.conn.sessions.filter((s) => s.inCall && (s.group ?? 0) === own).map((s) => s.sid)
+		// Browser to browser, everybody who watches needs a line of their own.
+		if (this.transport?.kind === 'direct' && !seat && this.conn.cast?.live) here.push(...(this.conn.cast.seats ?? []).map((x) => x.sid))
 		const fresh = here.some((s) => !this.transport?.remotes.has(s))
 		this.transport?.update(here)
 		if (fresh) this.conn.hurry = Date.now() + 5000
@@ -236,13 +256,14 @@ export class Call {
 	private flags() {
 		Object.assign(this.conn.live, { mic: !!this.mic?.enabled, cam: !!this.cam?.enabled, screen: !!this.screen, rec: !!this.recorder })
 		this.conn.soon()
-		window.setTimeout(() => this.transport?.send({ k: 'poke' }), 250)
+		if (!this.seat) window.setTimeout(() => this.transport?.send({ k: 'poke' }), 250)
 		this.conn.emit()
 	}
 
 	/** Whoever changes their mind while a device wakes up gets the last thing they asked for. */
 	private turns = { mic: 0, cam: 0 }
 	async setMic(on: boolean) {
+		if (this.seat) return
 		if (on && this.whisper?.talk) return // what is meant for one must never reach all by a slip of the finger
 		this.problem = ''
 		const turn = ++this.turns.mic
@@ -257,6 +278,7 @@ export class Call {
 	}
 
 	async setCam(on: boolean) {
+		if (this.seat) return
 		this.problem = ''
 		const turn = ++this.turns.cam
 		if (on) {
@@ -301,6 +323,7 @@ export class Call {
 		if (on) {
 			try {
 				const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
+				if (this.seat || this.ending) { s.getTracks().forEach((x) => x.stop()); return }
 				this.unfront(); this.screen = s.getVideoTracks()[0]
 				this.screen.contentHint = 'detail'
 				this.screen.onended = () => this.setScreen(false)
@@ -372,6 +395,7 @@ export class Call {
 		this.conn.hurry = Date.now() + 9000; this.conn.soon(); this.conn.emit()
 	}
 	private whispered(from: string, d: any) {
+		if (this.seat || !this.heard(from, '')) return
 		if (d.end) { if (this.whisper?.sid === from) this.hangWhisper(false); return }
 		if (d.busy) { if (this.whisper?.sid === from) { this.hangWhisper(false); this.problem = 'busy'; this.conn.emit() } return }
 		if (d.open) {
@@ -392,7 +416,7 @@ export class Call {
 
 	private fly(emoji: string, sid: string) {
 		const f = { id: ++this.flyId, emoji, sid }
-		this.flyers = [...this.flyers.slice(-24), f]
+		this.flyers = [...this.flyers.slice(-40), f]
 		this.conn.emit()
 		if (emoji === '🎉') this.onParty(sid)
 		window.setTimeout(() => { this.flyers = this.flyers.filter((x) => x !== f); this.conn.emit() }, 3200)
@@ -405,7 +429,7 @@ export class Call {
 		if (this.away.has(this.conn.sid) && Date.now() - this.awayAt > 5000) { this.awayAt = Date.now(); this.transport?.send({ k: 'away', on: true }) } // for those who came later
 		const want = new Map<string, MediaStreamTrack>()
 		if (this.mic) want.set(this.conn.sid, this.mic)
-		this.transport?.remotes.forEach((r, sid) => { const a = r.cam.getAudioTracks()[0]; if (a) want.set(sid, a) })
+		this.transport?.remotes.forEach((r, sid) => { if (!this.heard(sid, '')) return; const a = r.cam.getAudioTracks()[0]; if (a) want.set(sid, a) })
 		for (const [sid, m] of this.meters) if (want.get(sid) !== m.track || m.dead()) { m.stop(); this.meters.delete(sid); this.levels.delete(sid) }
 		for (const [sid, track] of want) if (!this.meters.has(sid)) this.meters.set(sid, { track, ...meter(track) })
 		this.beat++
@@ -478,7 +502,7 @@ export class Call {
 		const wire = window.setInterval(() => {
 			const all = new Map<string, MediaStreamTrack>()
 			if (this.mic) all.set('me' + this.mic.id, this.mic)
-			this.transport?.remotes.forEach((r) => { const x = r.cam.getAudioTracks()[0]; if (x) all.set(x.id, x) })
+			this.transport?.remotes.forEach((r, sid) => { if (!this.heard(sid, '')) return; const x = r.cam.getAudioTracks()[0]; if (x) all.set(x.id, x) })
 			for (const [k, tr] of all) if (!srcs.has(k)) { const s = a.createMediaStreamSource(new MediaStream([tr])); s.connect(mix); srcs.set(k, s) }
 		}, 500)
 		const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((x) => MediaRecorder.isTypeSupported(x))
@@ -503,6 +527,16 @@ export class Call {
 	on(kind: string, fn: (from: string, d: any) => void) { const l = this.ears.get(kind) ?? new Set(); l.add(fn); this.ears.set(kind, l); return () => { l.delete(fn) } }
 
 	/** Tells the others at once; the server confirms it a moment later. */
+	/** From the audience onto the stage. Camera and microphone wake up only after the server has said yes. */
+	async stepUp(cam: boolean) {
+		await this.conn.act('POST', '/cast/stage', { sid: this.conn.sid, on: true })
+		for (let i = 0; this.seat && i < 80; i++) { this.conn.soon(); await new Promise((ok) => setTimeout(ok, 100)) }
+		if (this.seat || this.ending) return
+		this.conn.live.hand = 0
+		await this.setMic(true)
+		if (cam) await this.setCam(true)
+	}
+
 	farewell(all = false) { this.transport?.send({ k: all ? 'over' : 'bye' }) }
 
 	/**

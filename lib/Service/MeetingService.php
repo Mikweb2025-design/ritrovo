@@ -25,6 +25,8 @@ class MeetingService {
 		private Notifier $notifier,
 		private MinutesService $minutes,
 		private GroupService $groups,
+		private CastService $cast,
+		private MediaService $media,
 		private IStatusManager $status,
 		private LoggerInterface $logger,
 	) {
@@ -42,6 +44,7 @@ class MeetingService {
 			$last = $this->db->one('rtv_calls', ['room_id' => $room['id']], 'id', true);
 			$call = ['room_id' => $room['id'], 'started_at' => time(), 'ended_at' => 0, 'starter' => $actor->id, 'starter_name' => $actor->name, 'people' => '[]', 'minutes_file' => 0];
 			$call['id'] = $this->db->insert('rtv_calls', $call);
+			$this->cast->adopt($room, $call['id']);
 			$this->rooms->system($room, $actor, 'call_started');
 			// Do not ring twice when a call is restarted right away.
 			if ($last === null || $last['ended_at'] < time() - 300) {
@@ -52,7 +55,7 @@ class MeetingService {
 						$later[] = $s['uid'];
 					}
 				}
-				$ring = array_diff($this->rooms->memberIds($room), $later, [$actor->id]);
+				$ring = array_diff($this->cast->on($room) ? array_map('strval', array_keys($this->cast->hosts($room))) : $this->rooms->memberIds($room), $later, [$actor->id]);
 				$this->notifier->send($ring, 'call', $room, ['by' => $actor->uid ?? '', 'byName' => $actor->name]);
 			}
 		}
@@ -73,6 +76,15 @@ class MeetingService {
 		return $call;
 	}
 
+	/** On air: now the audience is called, not while the people on stage still get ready. */
+	public function goLive(array $room, Actor $actor): void {
+		if ($this->call($room) === null || !$this->cast->air($room, true)) {
+			throw new Refused('not_found', 404);
+		}
+		$here = array_column(array_filter($this->rooms->sessions($room), fn ($s) => $s['in_call'] === 1), 'actor');
+		$this->notifier->send(array_diff($this->rooms->memberIds($room), $here, [$actor->id]), 'call', $room, ['by' => $actor->uid ?? '', 'byName' => $actor->name]);
+	}
+
 	public function leftCall(array $room, string $actorId): void {
 		$this->freeStatus($actorId);
 		$this->endIfEmpty($room);
@@ -80,7 +92,7 @@ class MeetingService {
 	}
 
 	/** Gives people the status back they had before the call. */
-	private function freeStatus(string $actorId): void {
+	public function freeStatus(string $actorId): void {
 		if (str_starts_with($actorId, 'guest:')) {
 			return;
 		}
@@ -115,7 +127,7 @@ class MeetingService {
 
 	private function endIfEmpty(array $room): void {
 		$call = $this->call($room);
-		if ($call !== null && $call['started_at'] < time() - 5 && $this->db->count('rtv_sessions', ['room_id' => $room['id'], 'in_call' => 1]) === 0) {
+		if ($call !== null && $call['started_at'] < time() - 5 && !$this->cast->stage($room, $this->db->all('rtv_sessions', ['room_id' => $room['id'], 'in_call' => 1]))) {
 			$this->endCall($room, $call);
 		}
 	}
@@ -125,6 +137,14 @@ class MeetingService {
 		// Only one request may close a call, even if several clients notice at once.
 		if ($this->db->update('rtv_calls', ['ended_at' => time()], ['id' => $call['id'], 'ended_at' => 0]) !== 1) {
 			return;
+		}
+		if ($this->cast->air($room, false)) {
+			try {
+				// Nobody stays in the hall unseen until the next stream.
+				$this->media->parted($this->media->place($room['token'], 0));
+			} catch (\Exception $e) {
+				$this->logger->warning('Round Table: the media server did not empty a room', ['app' => 'ritrovo', 'exception' => $e]);
+			}
 		}
 		$now = time();
 		$call['ended_at'] = $now;

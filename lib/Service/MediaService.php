@@ -94,12 +94,22 @@ class MediaService {
 
 	/** Only who is known to be in the call may hear the others; the media server learns it from here. */
 	public function entered(string $place, string $sid): void {
+		$one = [['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 7, 'lastPing' => time()]];
+		$this->tell($place, ['type' => 'incall', 'incall' => ['incall' => 7, 'changed' => $one, 'users' => $one]]);
+	}
+
+	/** Takes the pictures and voices of the others away again, from one person or, without a name, from all. */
+	public function parted(string $place, string $sid = ''): void {
+		$one = [['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 0, 'lastPing' => time()]];
+		$this->tell($place, ['type' => 'incall', 'incall' => $sid === '' ? ['incall' => 0, 'all' => true] : ['incall' => 0, 'changed' => $one, 'users' => []]]);
+	}
+
+	private function tell(string $place, array $what): void {
 		$server = $this->server();
 		if ($server === null) {
 			return;
 		}
-		$one = [['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 7, 'lastPing' => time()]];
-		$body = json_encode(['type' => 'incall', 'incall' => ['incall' => 7, 'changed' => $one, 'users' => $one]], JSON_THROW_ON_ERROR);
+		$body = json_encode($what, JSON_THROW_ON_ERROR);
 		$random = bin2hex(random_bytes(32));
 		$this->http->newClient()->post($server['url'] . '/api/v1/room/' . $place, [
 			'body' => $body,
@@ -108,6 +118,17 @@ class MediaService {
 			'timeout' => 8,
 			'nextcloud' => ['allow_local_address' => true], // the administrator chose this address, often one in the own network
 		]);
+	}
+
+	/** @return list<string> what somebody may send there; an audience only receives */
+	public function rights(bool $speaks): array {
+		return $speaks ? ['publish-audio', 'publish-video', 'publish-screen', 'transient-data'] : [];
+	}
+
+	/** Changes the rights of somebody who is already connected. Without them the media server cuts their picture and sound at once. */
+	public function permit(string $place, string $sid, bool $speaks): void {
+		$one = [['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 7, 'lastPing' => time(), 'permissions' => $this->rights($speaks)]];
+		$this->tell($place, ['type' => 'participants', 'participants' => ['changed' => $one, 'users' => $one]]);
 	}
 
 	/** A short-lived proof that this browser session may enter this room on the media server. */

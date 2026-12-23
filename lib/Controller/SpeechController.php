@@ -12,6 +12,7 @@ use OCA\Ritrovo\Exception\Refused;
 use OCA\Ritrovo\Service\ProtocolService;
 use OCA\Ritrovo\Service\Actor;
 use OCA\Ritrovo\Service\Access;
+use OCA\Ritrovo\Service\CastService;
 use OCA\Ritrovo\Service\MeetingService;
 use OCA\Ritrovo\Service\SpeechService;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
@@ -25,6 +26,7 @@ class SpeechController extends Base {
 	public function __construct(
 		IRequest $request,
 		private Access $access,
+		private CastService $cast,
 		private MeetingService $meetings,
 		private SpeechService $speech,
 		private ProtocolService $protocol,
@@ -44,7 +46,13 @@ class SpeechController extends Base {
 	#[UserRateLimit(limit: 120, period: 60)]
 	#[AnonRateLimit(limit: 120, period: 60)]
 	public function hear(string $token, int $callId = 0, int $at = 0, int $seconds = 0, string $lang = '', string $home = ''): JSONResponse {
-		return $this->piece($token, fn (array $room, Actor $me, array $file): array => $this->speech->hear($room, $me, $callId, $at, $seconds, $file, $lang, $home));
+		return $this->piece($token, function (array $room, Actor $me, array $file) use ($callId, $at, $seconds, $lang, $home): array {
+			// What is said behind the curtain is never written down.
+			if ($this->cast->on($room) && (!$this->cast->live($room) || $at < $room['cast_on'])) {
+				return ['id' => 0, 'body' => '', 'lang' => ''];
+			}
+			return $this->speech->hear($room, $me, $callId, $at, $seconds, $file, $lang, $home);
+		});
 	}
 
 	/** What is being said right now. It has a limit of its own, so it can never use up that of the finished sentences. */
@@ -61,6 +69,9 @@ class SpeechController extends Base {
 			if ($me->session === null) {
 				throw new Refused('join_first', 401);
 			}
+			if (!$this->cast->onStage($room, $me->id, $me->session)) {
+				throw new Refused('audience', 403); // only the stage is heard
+			}
 			if ($me->session['grp'] > 0) {
 				throw new Refused('not_found', 404); // what a group says stays in the group
 			}
@@ -74,8 +85,13 @@ class SpeechController extends Base {
 	#[AnonRateLimit(limit: 60, period: 60)]
 	public function translate(string $token, int $id, string $to = ''): JSONResponse {
 		return $this->answer(function () use ($token, $id, $to): array {
-			[$room, $me] = $this->access->enter($token);
-			return ['body' => $this->speech->translate($this->access->owned('rtv_lines', $id, $room), $me, $to, $room['owner'])];
+			[$room, $me] = $this->access->enter($token, false, true);
+			$line = $this->access->owned('rtv_lines', $id, $room);
+			if (!$me->isMember() && !$this->cast->onStage($room, $me->id, $me->session)
+				&& (!$this->cast->live($room) || $line['call_id'] !== ($this->meetings->call($room)['id'] ?? 0) || $line['at'] < $room['cast_on'])) {
+				throw new Refused('not_found', 404); // an audience reads what is said to it, nothing else
+			}
+			return ['body' => $this->speech->translate($line, $me, $to, $room['owner'])];
 		});
 	}
 
@@ -84,7 +100,7 @@ class SpeechController extends Base {
 	#[AnonRateLimit(limit: 60, period: 60)]
 	public function words(string $token, string $body = '', string $from = '', string $to = ''): JSONResponse {
 		return $this->answer(function () use ($token, $body, $from, $to): array {
-			[$room, $me] = $this->access->enter($token);
+			[$room, $me] = $this->access->enter($token, false, true);
 			if ($me->session === null) {
 				throw new Refused('join_first', 401);
 			}

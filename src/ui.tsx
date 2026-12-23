@@ -25,6 +25,7 @@ const paths: Record<string, string> = {
 
 	again: 'M4 5v5h5M4.600 10a8 8 0 1 1-.6 4M12 8.500V13l3 2', whisper: 'M3.500 12c2.500-4 5.500-4.500 7-3 1.500-1.500 4.500-1 7 3-2.500 4-4.500 5-7 5s-4.500-1-7-5ZM3.500 12h14M20 6.500l1.500-1.500M21 10h1.500', stars: 'M5 7l7 3 6-5M12 10l-2 8M12 10l7 6M3.500 7a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M10.500 10a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M16.500 5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M8.500 18.500a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M17.500 16.500a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0',
 	sword: 'M12 2.200v3M8 7.200h8M12 7.200v12l-1.600-2.200V7.200M12 19.200l1.600-2.200V7.200', board: 'M3 4.500h18v12H3ZM8 21l4-4.500 4 4.500M7 12.500c2-4 3.500-4 5-1.500s3 2 5-2', poll: 'M5 20v-7h3.500v7ZM10.300 20V5h3.500v15ZM15.600 20v-10h3.500v10Z', ear: 'M7 9.500a5 5 0 0 1 10 0c0 3.500-3.500 4-3.500 7a2.700 2.700 0 0 1-5 1.300M9.700 9.700a2.300 2.300 0 0 1 4.600 0c0 1.500-1.300 1.800-1.800 3', float: 'M3 5h18v14H3ZM13 12h6v5h-6ZM6 8l4 4M10 8.500V12H6.500', front: 'M3 4h18v12H3ZM12 21a4 4 0 0 1 8 0M16 16.500a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400Z',
+	cast: 'M12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM7.500 16.500a6.300 6.300 0 0 1 0-9M16.500 7.500a6.300 6.300 0 0 1 0 9M4.700 19.300a10.300 10.300 0 0 1 0-14.600M19.300 4.700a10.300 10.300 0 0 1 0 14.600',
 	gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4-6',
 	groups: 'M4 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M9 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', minus: 'M5 12h14',
 	wall: 'M3 6.500c6 2 12 2 18 0v11c-6-2-12-2-18 0ZM9 7.800v8.400M15 7.800v8.400', world: 'M3 18c3-6 5-6 7-2 2-6 5-7 11 2ZM15.500 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', play: 'M7 4.500v15l12-7.500Z', lang: 'M3 6h9M7.500 4v2M10 6c-.8 4-3.500 7-6.500 8.500M5.500 9c1.200 2.200 3 4 5 5M12.500 20l4-10 4 10M14 16.500h5',
@@ -84,6 +85,7 @@ export function Toasts() {
 const messages: Record<string, () => string> = {
 	offline: () => t('No connection. Trying again …'), bad_password: () => t('That password is not right.'), not_found: () => t('This room does not exist or is closed to you.'),
 	full: () => t('The room is full.'), moderators_only: () => t('Only moderators can do that.'), round_running: () => t('A silent round is already running.'), file_gone: () => t('This file can not be opened any more. It may have been moved or deleted.'),
+	audience: () => t('This is only open to the people on stage.'), not_live: () => t('The livestream has not begun yet.'), asks_wait: () => t('Three of your questions are still waiting. Give the hosts a moment.'), groups_running: () => t('First bring the groups back.'), cast_on: () => t('Groups do not work in a livestream.'),
 	no_ai: () => t('The AI gave no answer. Try again in a moment.'), nothing_said: () => t('Nothing was said or written down yet.'), no_translation: () => t('This can not be translated right now.'),
 	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), name_missing: () => t('A name is missing.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
 }

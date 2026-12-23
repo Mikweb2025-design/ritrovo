@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 – 2026-12-24
+
+- New: **livestream**. A few people speak, everybody else watches. Plan one next to “Meeting with a time”, switch it on in the room settings, or turn a running call into one. The server and the media server refuse picture, sound, chat and screens from the audience, not only the buttons
+- New: backstage. Those who speak meet first and try out sound and picture; the audience waits in a foyer with a countdown and is taken in by itself when a moderator goes live
+- New: moderated questions. What the audience asks reaches the moderators first, on request without a name. They allow it, decline it or put it on everybody's screen; the audience votes up what it wants to know too
+- New: raise a hand in the audience, and a moderator can bring you on stage. Camera and microphone start only after you say yes
+- What is said backstage is never written down, and guests in the audience can not read earlier transcripts, chat or notes
+- The audience can clap, take part in polls, read captions in its own language and see shared screens and the board
+
 ## 0.5.0 – 2026-12-24
 
 - New: the sword goes round. Whoever holds it has the word and passes it on; on the round table it turns towards them. A raised hand comes next, otherwise whoever has talked least. Nobody is muted by it

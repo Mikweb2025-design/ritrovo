@@ -85,17 +85,18 @@ class RoomService {
 		$room = [
 			'token' => $this->random->generate(12, self::ALPHABET), 'name' => $name, 'about' => self::clean((string)($in['about'] ?? ''), 4000),
 			'owner' => $uid, 'kind' => $kind, 'hue' => random_int(0, 5), 'guests' => $guests, 'lobby' => !empty($in['lobby']) ? 1 : 0,
-			'pass_hash' => $guests && (string)($in['password'] ?? '') !== '' ? $this->hasher->hash((string)$in['password']) : '',
+			'cast_on' => empty($in['cast']) ? 0 : 1, 'pass_hash' => $guests && (string)($in['password'] ?? '') !== '' ? $this->hasher->hash((string)$in['password']) : '',
 			'starts_at' => $start, 'ends_at' => $start ? $start + $minutes * 60 : 0, 'planned_end' => $start ? $start + $minutes * 60 : 0,
 			'cal_uri' => $draft ? CalendarService::PENDING : '', 'cal_object' => '', 'auto_shrink' => !empty($in['autoShrink']) ? 1 : 0, 'state' => 'open', 'saved_min' => 0,
 			'rev' => 1, 'created_at' => $now, 'active_at' => $now,
 		];
-		$members = $this->expand((array)($in['members'] ?? []), $uid);
-		$room['id'] = $this->db->transaction(function () use ($room, $members, $points, $uid, $now): int {
+		$speakers = !empty($in['cast']) ? $this->expand((array)($in['speakers'] ?? []), $uid) : [];
+		$members = array_values(array_unique([...$this->expand((array)($in['members'] ?? []), $uid), ...$speakers]));
+		$room['id'] = $this->db->transaction(function () use ($room, $members, $speakers, $points, $uid, $now): int {
 			$id = $this->db->insert('rtv_rooms', $room);
 			$this->db->insert('rtv_members', ['room_id' => $id, 'uid' => $uid, 'role' => 'owner', 'last_read' => 0, 'added_at' => $now]);
 			foreach ($members as $m) {
-				$this->db->insert('rtv_members', ['room_id' => $id, 'uid' => $m, 'role' => 'member', 'last_read' => 0, 'added_at' => $now]);
+				$this->db->insert('rtv_members', ['room_id' => $id, 'uid' => $m, 'role' => 'member', 'speaks' => (int)in_array($m, $speakers, true), 'last_read' => 0, 'added_at' => $now]);
 			}
 			foreach ($points as $i => $p) {
 				$owner = (string)($p['owner'] ?? '');

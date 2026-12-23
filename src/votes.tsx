@@ -13,11 +13,13 @@ const int = (x: unknown, max: number): x is number => Number.isInteger(x) && (x 
 const age = (x: unknown) => Date.now() - (int(x, 864e5) ? x : 0)
 
 /** Who sits in this call, and in this group, right now. */
-const here = (c: Call, g: number) => new Set([c.conn.sid, ...c.conn.sessions.filter((s) => s.inCall && (s.group ?? 0) === g).map((s) => s.sid)])
-const face = (c: Call, sid: string) => { const s = c.conn.sessions.find((x) => x.sid === sid), me = sid === c.conn.sid ? c.conn.state?.me : undefined; return { id: s?.actor ?? me?.id ?? '', name: s?.name ?? me?.name ?? '' } }
+const here = (c: Call, g: number) => new Set([c.conn.sid, ...c.conn.sessions.filter((s) => s.inCall && (s.group ?? 0) === g).map((s) => s.sid), ...(c.conn.cast?.seats ?? []).map((s) => s.sid)])
+const face = (c: Call, sid: string) => { const s = c.conn.sessions.find((x) => x.sid === sid) ?? c.conn.cast?.seats?.find((x) => x.sid === sid), me = sid === c.conn.sid ? c.conn.state?.me : undefined; return { id: s?.actor ?? me?.id ?? '', name: s?.name ?? me?.name ?? '' } }
 const moderates = (c: Call, sid: string) => { const id = face(c, sid).id; return !!id && !!c.conn.state?.members.some((m) => m.id === id && m.role !== 'member') }
 /** The asker and moderators lead. Has the asker left, anybody may, or it would stay open for ever. */
-const may = (c: Call, g: number, sid: string, owner: string) => sid === owner || moderates(c, sid) || !here(c, g).has(owner)
+/** Somebody who only watches a livestream answers, but never leads. */
+const watches = (c: Call, sid: string) => !!c.conn.cast && (sid === c.conn.sid ? c.conn.seat : !c.conn.sessions.some((s) => s.sid === sid))
+const may = (c: Call, g: number, sid: string, owner: string) => !watches(c, sid) && (sid === owner || moderates(c, sid) || !here(c, g).has(owner))
 const noted = (conn: RoomConn, body: string) => !!conn.state?.moments.some((m) => m.body === body && m.callId === conn.state?.call?.id)
 
 /* Polls */
@@ -113,7 +115,7 @@ export function usePoll(call: Call, group: number) {
 		put(k?.p && k.room && k.room === call.conn.state?.call?.id && k.group === group && ownerOf(k.p.id) === me() ? k.p : null)
 	}, [call, group]) // what a group votes on stays in the group
 	const faces = p ? p.end?.faces ?? facesOf(p) : []
-	return { p, aside, faces, mine: p?.votes[me()], may: !!p && can(me(), p.id), visible: !!p && (!!p.end || p.shown || !p.late),
+	return { p, aside, faces, mine: p?.votes[me()], may: !!p && can(me(), p.id), visible: !!p && (!!p.end || (!call.seat && (p.shown || !p.late))), // the audience does not see every vote, only the count of whoever closes the poll
 		n: p ? p.end?.n ?? count(p, faces) : [], t: p?.end?.t ?? faces.length, of: p?.end?.of ?? present().size,
 		ask: (q: string, a: string[], rules: PollRules = {}) => {
 			if (now.current && !now.current.end) return false

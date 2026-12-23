@@ -46,6 +46,7 @@ export class RoomConn {
 	private subs = new Set<() => void>()
 
 	constructor(public token: string) {
+		if (location.hostname === 'localhost') (window as any).__rtvConn = this // for the tests
 		window.addEventListener('pagehide', this.bye)
 		document.addEventListener('visibilitychange', this.wake)
 	}
@@ -63,6 +64,9 @@ export class RoomConn {
 	now() { return Date.now() / 1000 + this.skew }
 	get me() { return this.state?.me.id ?? boot().uid ?? '' }
 	get moderator() { return this.state?.me.role === 'owner' || this.state?.me.role === 'moderator' }
+	get cast() { return this.state?.cast ?? null }
+	/** This window sits in the audience of a livestream. */
+	get seat() { return !!this.cast?.seat }
 	get member() { return !!this.state && this.state.me.role !== 'guest' }
 
 	async open(name = '', password = '') {
@@ -122,6 +126,7 @@ export class RoomConn {
 					this.state = { ...this.state, messages: [...this.state.messages, ...r.messages.filter((m: Message) => !known.has(m.id))] }
 					this.last = Math.max(this.last, ...r.messages.map((m: Message) => m.id))
 				}
+				if (this.state && r.cast !== undefined) this.state = { ...this.state, cast: r.cast }
 				this.onSessions()
 				for (const s of r.signals) this.onSignal(s.from, s.data)
 				if (r.rev !== this.rev) await this.refresh()

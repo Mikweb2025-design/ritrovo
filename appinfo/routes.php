@@ -53,6 +53,13 @@ return ['routes' => [
 	['name' => 'meeting#sendMinutes', 'url' => $r . '/minutes', 'verb' => 'POST'],
 	['name' => 'meeting#cancel', 'url' => $r . '/cancel', 'verb' => 'POST'],
 
+	['name' => 'cast#turn', 'url' => $r . '/cast', 'verb' => 'POST'],
+	['name' => 'cast#live', 'url' => $r . '/cast/live', 'verb' => 'POST'],
+	['name' => 'cast#stage', 'url' => $r . '/cast/stage', 'verb' => 'POST'],
+	['name' => 'cast#ask', 'url' => $r . '/asks', 'verb' => 'POST'],
+	['name' => 'cast#vote', 'url' => $r . '/asks/{id}/vote', 'verb' => 'POST'],
+	['name' => 'cast#judge', 'url' => $r . '/asks/{id}', 'verb' => 'PUT'],
+
 	['name' => 'group#open', 'url' => $r . '/groups', 'verb' => 'POST'],
 	['name' => 'group#close', 'url' => $r . '/groups', 'verb' => 'DELETE'],
 	['name' => 'group#move', 'url' => $r . '/groups/move', 'verb' => 'POST'],

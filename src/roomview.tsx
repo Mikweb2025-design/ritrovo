@@ -329,6 +329,7 @@ function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, on
 		<div class="rtv-compose one"><div class="fields">
 			{conn.moderator && <>
 				<label class="f"><span>{t('Name')}</span><input value={name} onInput={(e) => setName(e.currentTarget.value)} onBlur={() => { if (name.trim() && name !== r.name) put({ name }) }} /></label>
+				{!s.call?.groups && <Switch on={!!s.cast} set={(on) => attempt(() => conn.act('POST', '/cast', { on }))} label={t('Livestream')} hint={t('A few people speak, everybody else watches and asks questions.')} />}
 				<Switch on={r.guests} set={(guests) => put({ guests })} label={t('People without an account can join by link')} />
 				{r.guests && <><Switch on={r.lobby} set={(lobby) => put({ lobby })} label={t('Guests wait until someone lets them in')} />
 					<label class="f"><span>{r.hasPassword ? t('New password (a password is set)') : t('Password (optional)')}</span><input value={pw} autocomplete="off" onInput={(e) => setPw(e.currentTarget.value)} /></label>
@@ -360,7 +361,7 @@ export function RoomView({ conn, s, join, inCall, back, gone }: { conn: RoomConn
 				<button class="rtv-ib" aria-label={t('Copy link')} title={t('Copy link')} onClick={copy}><Icon name="link" /></button>
 				{conn.member && <button class="rtv-ib" aria-label={t('Room settings')} title={t('Room settings')} onClick={() => setSettings(true)}><Icon name="gear" /></button>}
 				<button class="rtv-ib only-s" aria-label={t('Topics, meeting notes and people')} aria-expanded={side} onClick={() => setSide(!side)}><Icon name="list" /></button>
-				{!inCall && r.state === 'open' && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name="cam" />{s.call ? t('Join') : t('Start call')}{s.call && <small>{n('%n inside', '%n inside', Math.max(1, conn.sessions.filter((x) => x.inCall).length))}</small>}</button>}
+				{!inCall && r.state === 'open' && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name={s.cast ? 'cast' : 'cam'} />{s.cast?.seat ? s.cast.live ? t('Watch now') : t('Take a seat') : s.cast && !s.call ? t('Go backstage') : s.call ? t('Join') : t('Start call')}{s.call && !s.cast?.seat && <small>{n('%n inside', '%n inside', Math.max(1, conn.sessions.filter((x) => x.inCall).length))}</small>}</button>}
 			</div>
 		</header>
 		<div class={'body' + (side ? ' side-open' : '')}>

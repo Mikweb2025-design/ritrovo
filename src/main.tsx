@@ -1,6 +1,7 @@
 import { render } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Foyer, Invited, Watch } from './cast'
 import { Composer } from './composer'
 import { HomeView, useHome } from './home'
 import { Call } from './media/call'
@@ -36,11 +37,11 @@ function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string)
 	useEffect(() => { api('GET', `/r/${token}/info`).then(setInfo).catch((e) => setErr(explain(e))) }, [])
 	if (!info) return <div class="rtv-gate">{err ? <p>{err}</p> : <div class="rtv-wait" />}</div>
 	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('ritrovo.name', name) } catch { /* private window */ } try { await onIn(name, pw) } catch (x) { setErr(explain(x)) } }}>
-		<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && ' ' + t('The call is running.')}</p>
+		{info.cast && <span class={'rtv-onair' + (info.live ? ' on' : '')}><i /><b>{info.live ? t('LIVE') : t('Livestream')}</b></span>}<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && !info.cast && ' ' + t('The call is running.')}</p>
 		{!start.uid && <label class="f"><span>{t('Your name')}</span><input ref={focus} required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
 		{info.password && <label class="f"><span>{t('Password')}</span><input type="password" required value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>}
 		{err && <p class="warn" role="alert">{err}</p>}
-		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : t('Come in')}</button></form></div>
+		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : info.cast ? t('Take a seat') : t('Come in')}</button></form></div>
 }
 
 function App() {
@@ -56,6 +57,8 @@ function App() {
 	const { home, load } = start.uid ? useHome(!token) : { home: null, load: () => {} }
 	const callRef = useRef<{ call: Call | null, conn: RoomConn | null }>({ call: null, conn: null })
 	callRef.current = { call, conn: callConn }
+	/** The livestream this window has already been in; it does not pull anybody back in. */
+	const [seen, setSeen] = useState(0)
 	const shown = useRef<RoomConn | null>(null); shown.current = conn
 
 	useEffect(() => {
@@ -108,6 +111,8 @@ function App() {
 		if (call && running.current && id !== running.current) { running.current = 0; leave() } else running.current = call ? id || running.current : 0
 	})
 	const s = conn?.state
+	const watch = () => { setSeen(s?.call?.id ?? 0); join({ mic: null, cam: null }) }
+	useEffect(() => { if (call?.seat && !callConn?.seat) setPre(false) }, [callConn?.seat])
 	const title = useMemo(() => document.title, [])
 	useEffect(() => { document.title = s && token ? `${s.room.name} – Round Table` : title }, [s?.room.name, token])
 
@@ -117,13 +122,15 @@ function App() {
 			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p) => { await conn!.open(n, p); if (location.hash === '#call') setPre(true) }} />
 					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
-						: conn && s ? <RoomView key={token} conn={conn} s={s} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} gone={() => { conn.close(); open(''); load() }} />
+						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : <Foyer conn={conn} s={s} enter={watch} seen={seen} />) : conn && s ? <RoomView key={token} conn={conn} s={s} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} gone={() => { conn.close(); open(''); load() }} />
 							: <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>}
 		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
 		{plan && <Composer people={plan.people} onClose={() => setPlan(null)} onDone={(tk) => { setPlan(null); load(); open(tk) }} />}
 		{createPortal(<>
-			{pre && conn && s && <Prejoin conn={conn} s={s} onJoin={join} onClose={() => setPre(false)} />}
-			{call && callConn?.state && <Stage call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={leave} />}
+			{pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={() => setPre(false)} /></div>}
+			{conn && s?.cast?.seat && s.cast.invited && callConn !== conn && <div class="rtv-pre ask"><Invited conn={conn} go={() => setPre(true)} /></div>}
+			{pre && conn && s && !s.cast?.seat && <Prejoin conn={conn} s={s} onJoin={join} onClose={() => setPre(false)} />}
+			{call && callConn?.state && (callConn.state.cast?.seat ? <Watch call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={() => leave()} /> : <Stage call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={leave} />)}
 			<Toasts />
 		</>, layer)}
 	</div>

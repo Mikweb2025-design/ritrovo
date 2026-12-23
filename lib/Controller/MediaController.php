@@ -10,6 +10,8 @@ namespace OCA\Ritrovo\Controller;
 use OCA\Ritrovo\AppInfo\Application;
 use OCA\Ritrovo\Exception\Refused;
 use OCA\Ritrovo\Service\Access;
+use OCA\Ritrovo\Service\Actor;
+use OCA\Ritrovo\Service\CastService;
 use OCA\Ritrovo\Service\Db;
 use OCA\Ritrovo\Service\MediaService;
 use OCA\Ritrovo\Service\RoomService;
@@ -29,6 +31,7 @@ class MediaController extends Base {
 		private Access $access,
 		private Db $db,
 		private MediaService $media,
+		private CastService $cast,
 		private ServerVersion $version,
 		private LoggerInterface $logger,
 	) {
@@ -38,8 +41,9 @@ class MediaController extends Base {
 	#[PublicPage]
 	public function config(string $token): JSONResponse {
 		return $this->answer(function () use ($token): array {
-			[$room, $me] = $this->access->enter($token);
+			[$room, $me] = $this->access->enter($token, false, true);
 			$s = $me->session ?? throw new Refused('join_first', 401);
+			$this->seated($room, $me);
 			$server = $this->media->server();
 			return ['ice' => $this->media->ice(time()), 'server' => $server ? [
 				'url' => preg_replace('#^http#', 'ws', $server['url']) . '/spreed',
@@ -50,14 +54,22 @@ class MediaController extends Base {
 		});
 	}
 
+	/** An audience is let in when the stream begins, not before. */
+	private function seated(array $room, Actor $me): void {
+		if (!$this->cast->live($room) && !$this->cast->onStage($room, $me->id, $me->session)) {
+			throw new Refused('not_live', 409);
+		}
+	}
+
 	/** This browser has arrived on the media server and may now receive the others. */
 	#[PublicPage]
 	#[UserRateLimit(limit: 30, period: 60)]
-	#[AnonRateLimit(limit: 30, period: 60)]
+	#[AnonRateLimit(limit: 300, period: 60)]
 	public function entered(string $token): JSONResponse {
 		return $this->answer(function () use ($token): void {
-			[$room, $me] = $this->access->enter($token);
+			[$room, $me] = $this->access->enter($token, false, true);
 			$s = $me->session ?? throw new Refused('join_first', 401);
+			$this->seated($room, $me);
 			try {
 				$this->media->entered($this->media->place($room['token'], $s['grp']), $s['sid']);
 			} catch (\Exception $e) {
@@ -97,11 +109,11 @@ class MediaController extends Base {
 				$token = preg_replace('/^ritrovo-|-g\d+$/', '', (string)($q['roomid'] ?? ''));
 				$room = $this->db->one('rtv_rooms', ['token' => $token]);
 				$s = $room ? $this->db->one('rtv_sessions', ['sid' => (string)($q['sessionid'] ?? ''), 'room_id' => $room['id'], 'admitted' => 1, 'seen_at' => ['>', time() - RoomService::SESSION_TTL]]) : null;
-				if ($s === null || ($q['userid'] ?? '') !== 'ritrovo:' . $s['sid'] || $q['roomid'] !== $this->media->place($token, $s['grp'])) {
+				if ($s === null || (!$this->cast->live($room) && !$this->cast->onStage($room, $s['actor'], $s)) || ($q['userid'] ?? '') !== 'ritrovo:' . $s['sid'] || $q['roomid'] !== $this->media->place($token, $s['grp'])) {
 					return $no('no_such_room');
 				}
 				return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'], 'properties' => ['name' => ''],
-					'permissions' => ['publish-audio', 'publish-video', 'publish-screen', 'transient-data'], 'session' => ['sid' => $s['sid']]]]);
+					'permissions' => $this->media->rights($this->cast->onStage($room, $s['actor'], $s)), 'session' => ['sid' => $s['sid']]]]);
 			case 'ping':
 				return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $in['ping']['roomid'] ?? '']]);
 			case 'session':

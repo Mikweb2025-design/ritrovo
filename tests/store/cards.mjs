@@ -27,6 +27,8 @@ const cards = {
 		<div class="abs" style="left:0;right:0;bottom:62px;text-align:center"><h1 style="font-size:66px">Everybody has a seat. <em>Nobody sits too long.</em></h1><p style="margin-top:16px">Video calls, rooms and chat for Nextcloud</p></div>` },
 	sword: { html: `<img class="abs" src="${pic('sword')}" style="width:1600px;left:0;top:112px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 25%, #0c0d2200 28%, #0c0d2200 82%, #0c0d22 90%)"></div>
 		<div class="abs" style="left:80px;right:80px;top:64px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:104px">The <em>sword</em> goes round</h1><p style="font-size:28px;max-width:460px">Whoever holds it has the word and passes it on.</p></div>${logo('left:80px;bottom:44px')}` },
+	stream: { html: `<div class="glow" style="width:1000px;height:800px;left:-200px;top:200px;background:#d8241f66"></div>${text(240, 56, 1200, 'You go <em style="color:#ff7a70">live</em>. They ask.', 'A few speak, everybody else watches. You decide which question goes on screen.', 92)}
+		${crop('stream', [240, 268, 1120, 690], [0, 6, 1600])}`, noLogo: true },
 	front: { html: `<div class="glow" style="width:900px;height:800px;left:760px;top:260px;background:#ff8a5c77"></div>${text(80, 70, 1440, 'Stand <em>in front of</em> your slides', 'Cut out of your camera, on your own computer. Everybody sees you point at it.')}
 		${crop('front', [205, 318, 1190, 632], [18, 82, 1334])}`, noLogo: true },
 	board: { html: `<div class="glow" style="width:900px;height:800px;left:100px;top:300px;background:#3fc1b455"></div>${text(80, 70, 1440, 'Think <em>with your hands</em>', 'One board for everybody, on paper or slate. Who comes later sees it all.')}

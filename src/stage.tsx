@@ -14,6 +14,7 @@ import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
 import { canSpeak, useInterpreter } from './voice'
 import { Vow } from './vow'
+import { CastPanel, Cheers, Curtain, OnAir, OnScreen } from './cast'
 import { columns, constellation, forecast, freeToGo, missed, parsePoint, seats, wall } from './logic'
 import { backName, Looks } from './looks'
 import { dress, dresser, loadLook, saveLook, type Look } from './media/look'
@@ -24,9 +25,9 @@ import { Chat, kindOf, Marker, Minutes, MomentRow, People, Transcript } from './
 import type { Moment, Session, State } from './types'
 import { Avatar, Icon, attempt, toast, useNow, focus } from './ui'
 
-const REACT = ['👏', '👍', '❤️', '😂', '🎉', '😮', '🙏']
+export const REACT = ['👏', '👍', '❤️', '😂', '🎉', '😮', '🙏']
 
-function Media({ stream, muted, pan, audioOnly, mirror, hidden }: { stream: MediaStream | null, muted?: boolean, pan?: number, audioOnly?: boolean, mirror?: boolean, hidden?: boolean }) {
+export function Media({ stream, muted, pan, audioOnly, mirror, hidden }: { stream: MediaStream | null, muted?: boolean, pan?: number, audioOnly?: boolean, mirror?: boolean, hidden?: boolean }) {
 	const v = useRef<HTMLVideoElement>(null)
 	const tracks = stream?.getTracks().map((x) => x.id).join() ?? ''
 	useEffect(() => { const el = v.current!; el.srcObject = stream; el.volume = loudness(); if (stream) el.play().catch(() => {}) }, [stream, tracks])
@@ -63,7 +64,7 @@ function WhisperBar({ call, all }: { call: Call, all: Session[] }) {
 	</div>
 }
 
-function Tile({ s, call, me, pan, style, big }: { s: Session, call: Call, me: boolean, pan?: number, style?: any, big?: boolean }) {
+export function Tile({ s, call, me, pan, style, big }: { s: Session, call: Call, me: boolean, pan?: number, style?: any, big?: boolean }) {
 	const r = call.transport?.remotes.get(s.sid)
 	const [own, setOwn] = useState<MediaStream | null>(null)
 	useEffect(() => { if (me) setOwn(call.cam ? new MediaStream([call.cam]) : null) }, [me, call.cam])
@@ -78,7 +79,7 @@ function Tile({ s, call, me, pan, style, big }: { s: Session, call: Call, me: bo
 		<span class="nm">{!mic && <Icon name="mic" off />}{me ? t('You') : s.name}</span>
 		{(s.hand ?? 0) > 0 && <span class="hd"><Icon name="hand" />{s.queue > 0 && s.queue}</span>}
 		{call.whisperers.has(s.sid) && <span class="wh"><Icon name="whisper" />{t('whispers')}</span>}
-		{!me && !call.whisper && r?.ready && <button class="wb" aria-label={t('Whisper to {name}', { name: s.name })} title={t('Whisper to {name}', { name: s.name })} onClick={(e) => { e.stopPropagation(); call.startWhisper(s.sid) }} onDblClick={(e) => e.stopPropagation()}><Icon name="whisper" /></button>}
+		{!me && !call.whisper && !call.seat && r?.ready && <button class="wb" aria-label={t('Whisper to {name}', { name: s.name })} title={t('Whisper to {name}', { name: s.name })} onClick={(e) => { e.stopPropagation(); call.startWhisper(s.sid) }} onDblClick={(e) => e.stopPropagation()}><Icon name="whisper" /></button>}
 		{s.rec && <span class="rc"><i />{t('records')}</span>}
 		{fly.map((f) => <span class="fly" key={f.id} style={{ '--x': `${(f.id * 37) % 60 - 30}px` } as any}>{f.emoji}</span>)}
 	</div>
@@ -167,7 +168,7 @@ function CatchUp({ s, call, conn }: { s: State, call: Call, conn: RoomConn }) {
 }
 
 /** Of a long speech, the last two lines are what one reads. */
-const tail = (x: string) => { if (x.length < 190) return x; const c = x.slice(-170); return '… ' + c.slice(c.indexOf(' ') + 1) }
+export const tail = (x: string) => { if (x.length < 190) return x; const c = x.slice(-170); return '… ' + c.slice(c.indexOf(' ') + 1) }
 
 export function Prejoin({ conn, s, onJoin, onClose }: { conn: RoomConn, s: State, onJoin: (x: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => void, onClose: () => void }) {
 	const [prefs, setPrefs] = useState(loadPrefs())
@@ -239,7 +240,7 @@ export function Prejoin({ conn, s, onJoin, onClose }: { conn: RoomConn, s: State
 }
 
 /** Outside of Stage on purpose: a component made anew on every render replaces its button, and a click in progress is lost. */
-const B = ({ icon, off, on, label, click, badge, cls = '' }: { icon: string, off?: boolean, on?: boolean, label: string, click: () => void, badge?: number | string, cls?: string }) => <button class={`rtv-round-b ${cls}${off ? ' off' : ''}${on ? ' on' : ''}`} aria-label={label} title={label} aria-pressed={on ?? !off} onClick={click}><Icon name={icon} off={off} />{!!badge && <i class="dot">{badge}</i>}</button>
+export const B = ({ icon, off, on, label, click, badge, cls = '' }: { icon: string, off?: boolean, on?: boolean, label: string, click: () => void, badge?: number | string, cls?: string }) => <button class={`rtv-round-b ${cls}${off ? ' off' : ''}${on ? ' on' : ''}`} aria-label={label} title={label} aria-pressed={on ?? !off} onClick={click}><Icon name={icon} off={off} />{!!badge && <i class="dot">{badge}</i>}</button>
 
 export type Layout = 'grid' | 'focus' | 'table' | 'wall' | 'stars'
 const worldName: Record<World, () => string> = { dusk: () => t('Dusk'), aurora: () => t('Northern lights'), sea: () => t('Under the sea'), cosmos: () => t('Among the stars'), rain: () => t('Rain on the window') }
@@ -352,11 +353,12 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		interpreter.start(); toast(t('Headphones are best, so that your microphone does not hear the voice.')); setTimeout(() => { if (!interpreter.possible()) toast(t('This computer has no voice for your language. The translated captions still work.')) }, 1500)
 	}
 
+	const cast = s.cast, pending = cast ? cast.asks.filter((a) => (conn.moderator ? a.state === 'wait' : a.state === 'open')).length + (conn.moderator ? cast.seats?.filter((x) => x.hand && !x.asked).length ?? 0 : 0) : 0
 	const moments = s.moments.filter((m) => m.callId === s.call?.id)
 
 	return <div class={`rtv-stage ${mode}${panel && !mini ? ' with-panel' : ''}${split && !mini ? ' split' : ''}`} ref={stage} onMouseMove={lean}>
 		{!mini && <Air key={'g' + group} world={world} mood={mood} lamps={lamps} table={() => stage.current?.querySelector('.tbl') ?? null} />}
-		{!mini && <header><div class="ti"><b>{s.room.name}</b><small>{s.call ? clock(now - s.call.startedAt) : ''} · {call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}</small></div><Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
+		{!mini && <header><div class="ti"><b>{s.room.name}</b><small>{s.call ? clock(now - s.call.startedAt) : ''} · {call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}</small></div>{cast && <OnAir cast={cast} now={now} />}<Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
 			<div class="rtv-seg dark" role="radiogroup" aria-label={t('View')}>{([['grid', t('Everyone')], ['focus', t('Speaker')], ['table', t('Round table')], ['wall', t('Panorama')], ['stars', t('Constellation')]] as [Layout, string][]).map(([k, l]) => <button key={k} role="radio" aria-checked={layout === k} aria-label={l} title={l} onClick={() => setLayout(k)}><Icon name={k} /></button>)}</div></header>}
 		<div class="room" ref={room} onClick={mini ? expand : undefined}>
 			{mode === 'stars' && <Flow call={call} />}
@@ -369,11 +371,12 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			</div>
 		</div>
 		{!mini && <>
+			{cast && <><Cheers call={call} /><Curtain call={call} conn={conn} cast={cast} /><OnScreen cast={cast} conn={conn} all /></>}
 			<div class="over">
 				<SwordBar x={sword} all={all} call={call} now={now} />
 				<PulseBar p={pulse} />
 				<WhisperBar call={call} all={all} />
-				{all.length === 1 && !split && <p class="alone">{t('Nobody else is here yet.')} <button onClick={async () => { try { await navigator.clipboard.writeText(s.room.link); toast(t('Link copied')) } catch { toast(s.room.link) } }}>{t('Copy link')}</button></p>}
+				{all.length === 1 && !split && !cast && <p class="alone">{t('Nobody else is here yet.')} <button onClick={async () => { try { await navigator.clipboard.writeText(s.room.link); toast(t('Link copied')) } catch { toast(s.room.link) } }}>{t('Copy link')}</button></p>}
 				{free && <p class="free">{t('Nothing left needs you. You may leave.')} <button onClick={() => leave()}>{t('Leave quietly')}</button></p>}
 				{writing && told !== s.call!.id && <p class="tell"><Icon name="quote" />{call.writeMe ? t('What is said here is being written down.') : t('Your voice is not written down.')} <button onClick={() => { setTold(s.call!.id); setPanel('said') }}>{t('Languages')}</button><button onClick={() => { call.writeMe = !call.writeMe; conn.emit(); if (!call.writeMe) toast(t('Your voice is not written down.')); setTold(s.call!.id) }}>{call.writeMe ? t('Not mine') : t('Write mine down')}</button><button onClick={() => setTold(s.call!.id)}>{t('Fine')}</button></p>}
 				{call.place && <p class="tell"><Icon name="world" />{t('{name} invites everyone to: {place}', { name: all.find((x) => x.sid === call.place!.from)?.name ?? '', place: backName[call.place.back]() })} <button onClick={() => { const b = call.place!.back; call.place = null; call.setLook({ ...loadLook(), back: b }); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }}>{t('Come along')}</button><button onClick={() => { call.place = null; conn.emit() }}>{t('Stay here')}</button></p>}
@@ -404,10 +407,10 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			{worlds && <div class="rtv-worlds" role="radiogroup" aria-label={t('Surroundings')}>{WORLDS.map((w) => <button key={w} role="radio" aria-checked={world === w} class={w} onClick={() => { setWorld(w); saveWorld(w); setWorlds(false) }}><span>{worldName[w]()}</span></button>)}</div>}
 			{more && <div class="rtv-more">
 				<section class="tog"><h3>{t('Together')}</h3><div>
-				{(conn.moderator || split) && <button onClick={() => { setMore(false); setPanel('groups') }}><Icon name="groups" />{t('Groups')}</button>}
+				{(conn.moderator || split) && !cast && <button onClick={() => { setMore(false); setPanel('groups') }}><Icon name="groups" />{t('Groups')}</button>}
 				<button onClick={() => { setMore(false); board.show() }}><Icon name="board" /><span>{t('Board')}<small>{t('Draw and stick notes together.')}</small></span></button>
 				<button disabled={!!poll.p && !poll.p.end} onClick={() => { setMore(false); setPolling(true) }}><Icon name="poll" />{t('Poll')}</button>
-				<button onClick={() => { setMore(false); setPanel('qs') }}><Icon name="question" /><span>{t('Questions from the room')}{qs.open > 0 && <small>{n('%n open', '%n open', qs.open)}</small>}</span></button>
+				<button onClick={() => { setMore(false); setPanel('qs') }}><Icon name="question" /><span>{cast ? t('Questions and audience') : t('Questions from the room')}{!cast && qs.open > 0 && <small>{n('%n open', '%n open', qs.open)}</small>}</span></button>
 				{all.length > 1 && <button disabled={!!sword.held} onClick={() => { setMore(false); sword.start(); if (layout === 'grid') setLayout('table') }}><Icon name="sword" /><span>{t('The sword goes round')}<small>{t('Whoever holds it has the word and passes it on.')}</small></span></button>}
 				<button disabled={!!gauge.g} onClick={() => { setMore(false); setAsking(true) }}><Icon name="gauge" />{t('Barometer')}</button>
 				<button onClick={() => { setMore(false); setAsk(true) }}><Icon name="round" />{t('Silent round')}</button>
@@ -429,6 +432,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				{conn.member && (call.recorder ? <button onClick={() => { setMore(false); call.recorder!.stop() }}><Icon name="rec" />{t('Stop recording')}</button> : <button onClick={() => { setMore(false); call.record(() => room.current, s.room.name) }}><Icon name="rec" />{t('Record to my files')}</button>)}
 				{writing ? <><button onClick={() => { setMore(false); setPanel('said') }}><Icon name="quote" />{t('Show the transcript')}</button><button onClick={() => { call.writeMe = !call.writeMe; conn.emit() }}><Icon name="mic" off={!call.writeMe} />{call.writeMe ? t('Leave my voice out') : t('Write my voice down')}</button>{conn.member && <button onClick={() => { setMore(false); turn(false) }}><Icon name="x" />{t('Stop the transcript')}</button>}</>
 					: conn.member && <button disabled={!s.speech.can} onClick={() => { setMore(false); turn(true) }}><Icon name="quote" /><span>{t('Write down what is said')}{!s.speech.can && <small>{t('Needs speech recognition on this Nextcloud, for example the app Local Whisper.')}</small>}</span></button>}
+				{conn.moderator && !split && <button onClick={() => { setMore(false); attempt(() => conn.act('POST', '/cast', { on: !cast })) }}><Icon name="cast" /><span>{cast ? t('Back to an ordinary meeting') : t('Make it a livestream')}<small>{cast ? t('Then everybody in the audience can speak.') : t('Those here now speak, everybody else watches and asks.')}</small></span></button>}
 				{conn.moderator && <button onClick={() => { setMore(false); call.muteAll(); toast(t('Everyone else is muted')) }}><Icon name="mic" off />{t('Mute everyone else')}</button>}
 				{conn.moderator && <button class="bad" onClick={() => leave(true)}><Icon name="leave" />{t('End for everyone')}</button>}
 				</div></section>
@@ -436,10 +440,10 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			<footer>
 				<div class="grp"><B icon="mic" off={!mic} label={mic ? t('Mute (M)') : t('Unmute (M), hold space to talk')} click={() => call.setMic(!mic)} cls="voice" /><B icon="cam" off={!cam} label={cam ? t('Camera off (V)') : t('Camera on (V)')} click={() => call.setCam(!cam)} />{!!navigator.mediaDevices?.getDisplayMedia && <B icon="screen" on={!!call.screen} label={call.screen ? t('Stop sharing') : t('Share your screen')} click={() => call.setScreen(!call.screen)} />}</div>
 				<div class="grp"><B icon="hand" on={!!conn.live.hand} label={t('Raise hand (H). Whoever spoke least comes first.')} click={() => call.hand(!conn.live.hand)} badge={conn.live.hand && mine.queue ? mine.queue : 0} /><B cls="big-only" icon="smile" on={faces} label={t('React')} click={() => { setFaces(!faces); setMore(false) }} /><B cls="big-only" icon="again" on={again} label={t('What was that? Hear the last seconds again (R)')} click={() => setAgain(!again)} /><B icon="decide" on={!!kind} label={t('Write down a decision (D), task (T) or question (Q)')} click={() => setKind(kind ? '' : 'decision')} /></div>
-				<div class="grp">{s.speech.ai && conn.member && <B cls="big-only" icon="spark" on={panel === 'said'} label={t('Ask the AI')} click={() => setPanel(panel === 'said' ? '' : 'said')} />}<B icon="chat" on={panel === 'chat'} label={t('Chat (C)')} click={() => setPanel(panel === 'chat' ? '' : 'chat')} badge={panel === 'chat' ? 0 : unread} /><B cls="big-only" icon="doc" on={panel === 'minutes'} label={t('Meeting notes')} click={() => setPanel(panel === 'minutes' ? '' : 'minutes')} /><B cls={waiting.length ? '' : 'big-only'} icon="people" on={panel === 'people'} label={t('People')} click={() => setPanel(panel === 'people' ? '' : 'people')} badge={waiting.length} />{(writing || (conn.member && s.speech.can && !group)) && <B cls="big-only" icon="quote" on={writing && caps} label={writing ? caps ? t('Hide the captions') : t('Show the captions') : t('Captions')} click={() => { if (writing) setCaps(!caps); else { setCaps(true); turn(true) } }} />}<B icon="more" on={more} label={t('More')} click={() => { setMore(!more && !worlds); setWorlds(false); setFaces(false) }} /></div>
+				<div class="grp">{cast && <B icon="cast" on={panel === 'qs'} label={t('Questions and audience')} click={() => setPanel(panel === 'qs' ? '' : 'qs')} badge={panel === 'qs' ? 0 : pending} />}{s.speech.ai && conn.member && <B cls="big-only" icon="spark" on={panel === 'said'} label={t('Ask the AI')} click={() => setPanel(panel === 'said' ? '' : 'said')} />}<B icon="chat" on={panel === 'chat'} label={t('Chat (C)')} click={() => setPanel(panel === 'chat' ? '' : 'chat')} badge={panel === 'chat' ? 0 : unread} /><B cls="big-only" icon="doc" on={panel === 'minutes'} label={t('Meeting notes')} click={() => setPanel(panel === 'minutes' ? '' : 'minutes')} /><B cls={waiting.length ? '' : 'big-only'} icon="people" on={panel === 'people'} label={t('People')} click={() => setPanel(panel === 'people' ? '' : 'people')} badge={waiting.length} />{(writing || (conn.member && s.speech.can && !group)) && <B cls="big-only" icon="quote" on={writing && caps} label={writing ? caps ? t('Hide the captions') : t('Show the captions') : t('Captions')} click={() => { if (writing) setCaps(!caps); else { setCaps(true); turn(true) } }} />}<B icon="more" on={more} label={t('More')} click={() => { setMore(!more && !worlds); setWorlds(false); setFaces(false) }} /></div>
 				<button class="rtv-round-b hang" aria-label={t('Leave')} title={t('Leave')} onClick={() => leave()}><Icon name="leave" /></button>
 			</footer>
-			{panel && <aside class="rtv-panel"><header><h2>{panel === 'chat' ? t('Chat') : panel === 'minutes' ? t('Meeting notes') : panel === 'said' ? t('Transcript') : panel === 'groups' ? t('Groups') : panel === 'look' ? t('How you appear') : panel === 'qs' ? t('Questions from the room') : t('People')}</h2><button class="rtv-ib" aria-label={t('Close')} onClick={() => setPanel('')}><Icon name="x" /></button></header>{panel === 'look' ? <Looks look={loadLook()} cam={call.cam} set={(l) => { call.setLook(l); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }} invite={all.length > 1 ? (b) => { call.invite(b); toast(t('Everyone is invited')) } : undefined} /> : panel === 'chat' ? <Chat conn={conn} s={s} /> : panel === 'minutes' ? <Minutes conn={conn} s={s} /> : panel === 'said' ? <Transcript conn={conn} s={s} live={call} /> : panel === 'qs' ? <Questions x={qs} conn={conn} all={all} /> : panel === 'groups' ? <Groups conn={conn} s={s} all={inside} /> : <People conn={conn} s={s} />}</aside>}
+			{panel && <aside class="rtv-panel"><header><h2>{panel === 'chat' ? t('Chat') : panel === 'minutes' ? t('Meeting notes') : panel === 'said' ? t('Transcript') : panel === 'groups' ? t('Groups') : panel === 'look' ? t('How you appear') : panel === 'qs' ? cast ? t('Livestream') : t('Questions from the room') : t('People')}</h2><button class="rtv-ib" aria-label={t('Close')} onClick={() => setPanel('')}><Icon name="x" /></button></header>{panel === 'look' ? <Looks look={loadLook()} cam={call.cam} set={(l) => { call.setLook(l); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }} invite={all.length > 1 ? (b) => { call.invite(b); toast(t('Everyone is invited')) } : undefined} /> : panel === 'chat' ? <Chat conn={conn} s={s} /> : panel === 'minutes' ? <Minutes conn={conn} s={s} /> : panel === 'said' ? <Transcript conn={conn} s={s} live={call} /> : panel === 'qs' && cast ? <CastPanel conn={conn} cast={cast} call={call} /> : panel === 'qs' ? <Questions x={qs} conn={conn} all={all} /> : panel === 'groups' ? <Groups conn={conn} s={s} all={inside} /> : <People conn={conn} s={s} />}</aside>}
 		</>}
 		{float.win && <Float win={float.win}><div class="fl">{[...screens.map((x) => ({ x, st: x.sid === conn.sid ? ownScreen : call.transport?.remotes.get(x.sid)?.screen ?? null, sc: true })), ...all.filter((x) => x.sid !== conn.sid).sort((a, b) => +(b.sid === call.speaking) - +(a.sid === call.speaking)).map((x) => ({ x, st: call.transport?.remotes.get(x.sid)?.cam ?? null, sc: false }))].slice(0, 4).map(({ x, st, sc }) => <div key={(sc ? 's' : '') + x.sid} class={'ft' + (sc ? ' sc' : '') + (call.speaking === x.sid ? ' speaks' : '')}><Media stream={st} muted hidden={!sc && !x.cam} />{!sc && !x.cam && <Avatar id={x.actor} name={x.name} size={64} />}<span>{x.name}</span></div>)}{all.length === 1 && <p>{t('Nobody else is here yet.')}</p>}</div>
 			{said.length > 0 && caps && <p class="cap"><b>{said[said.length - 1].name}</b> {tail(reading(said[said.length - 1]) || said[said.length - 1].body)}</p>}

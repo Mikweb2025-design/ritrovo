@@ -35,6 +35,9 @@ class GroupController extends Base {
 	public function open(string $token, int $count = 2, int $minutes = 10, string $task = '', bool $free = false): JSONResponse {
 		return $this->answer(function () use ($token, $count, $minutes, $task, $free): void {
 			[$room, $me] = $this->access->moderator($token);
+			if ($room['cast_on'] > 0) {
+				throw new Refused('cast_on', 409);
+			}
 			$this->groups->open($room, $me, $this->call($room), $count, $minutes, $task, $free);
 		});
 	}

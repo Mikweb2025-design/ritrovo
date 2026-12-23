@@ -28,7 +28,7 @@ export class Sfu implements Transport {
 	private asked = new Map<string, number>()
 	private timer = 0
 
-	constructor(private sid: string, private ice: RTCIceServer[], private info: ServerInfo, private entered: () => Promise<unknown>) {}
+	constructor(private sid: string, private ice: RTCIceServer[], private info: ServerInfo, private entered: () => Promise<unknown>, private silent = false) {}
 
 	connect(): Promise<void> {
 		return new Promise((ok, fail) => {
@@ -45,7 +45,7 @@ export class Sfu implements Transport {
 				if (m.type === 'room' && !this.joined) { 
 					this.joined = true
 					// Sending is only allowed to those the server counts as in the call, so first enter, then publish.
-					this.entered().then(() => { clearTimeout(giveUp); this.inside = true; this.publish('video'); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.nudge() }, (e) => { clearTimeout(giveUp); fail(e); this.close() })
+					this.entered().then(() => { clearTimeout(giveUp); this.inside = true; if (!this.silent) this.publish('video'); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.nudge() }, (e) => { clearTimeout(giveUp); fail(e); this.close() })
 				}
 				if (m.type === 'event') this.event(m.event)
 				if (m.type === 'message') this.message(m.message.sender.sessionid, m.message.data)
@@ -94,7 +94,7 @@ export class Sfu implements Transport {
 		this.tracks = t
 		const v = this.pubs.get('video')
 		if (v) { const [a, c] = v.pc.getSenders(); a?.replaceTrack(t.audio).catch(() => {}); c?.replaceTrack(t.video).catch(() => {}) }
-		if (t.screen && t.screen !== before.screen && this.inside) this.publish('screen')
+		if (t.screen && t.screen !== before.screen && this.inside && !this.silent) this.publish('screen')
 		if (!t.screen && this.pubs.has('screen')) { this.pubs.get('screen')!.pc.close(); this.pubs.delete('screen'); this.send({ k: 'unscreen' }) }
 	}
 
@@ -125,14 +125,14 @@ export class Sfu implements Transport {
 			if (d.type === 'answer') {
 				const p = this.pubs.get(lane)
 				if (p && p.pc.signalingState === 'have-local-offer') { await p.pc.setRemoteDescription(d.payload); for (const c of p.pending.splice(0)) await p.pc.addIceCandidate(c) }
-			} else if (d.type === 'offer' && sid) {
+			} else if (d.type === 'offer' && sid && this.want.has(sid)) {
 				await this.subscribe(from, sid, lane, d)
 			} else if (d.type === 'candidate') {
 				const c = d.payload?.candidate
 				const box = from === this.own ? this.pubs.get(lane) : this.subs.get(lane + sid)
 				if (c && box) { if (box.pc.remoteDescription) await box.pc.addIceCandidate(c); else box.pending.push(c) }
 			} else if (d.type === 'ritrovo' && sid) {
-				if (d.data.k === 'pub') this.ask(sid, d.data.lane, true)
+				if (d.data.k === 'pub') { if (this.want.has(sid)) this.ask(sid, d.data.lane, true) }
 				else if (d.data.k === 'unscreen') this.unscreen(sid)
 				else this.onData(sid, d.data)
 			}
