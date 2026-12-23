@@ -10,8 +10,10 @@ namespace OCA\Ritrovo\Settings;
 use OCA\Ritrovo\AppInfo\Application;
 use OCA\Ritrovo\Service\MediaService;
 use OCP\App\IAppManager;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IAppConfig;
+use OCP\Security\IContentSecurityPolicyManager;
 use OCP\Settings\ISettings;
 use OCP\Util;
 
@@ -20,16 +22,24 @@ class Admin implements ISettings {
 		private IAppConfig $config,
 		private MediaService $media,
 		private IAppManager $apps,
+		private IContentSecurityPolicyManager $policies,
 	) {
 	}
 
 	public function getForm(): TemplateResponse {
 		Util::addScript(Application::APP_ID, 'admin', 'core');
 		Util::addStyle(Application::APP_ID, 'ring');
+		$server = $this->media->server()['url'] ?? '';
+		if ($server !== '') {
+			// The test button talks to the media server from this page.
+			$policy = new ContentSecurityPolicy();
+			$policy->addAllowedConnectDomain((string)preg_replace('#^http(s?)://([^/]+).*$#', 'ws$1://$2', $server));
+			$this->policies->addDefaultPolicy($policy);
+		}
 		return new TemplateResponse(Application::APP_ID, 'admin', [
 			'useTalk' => $this->config->getAppValueBool('use_talk', true),
 			'talk' => $this->apps->isEnabledForAnyone('spreed'),
-			'server' => $this->media->server()['url'] ?? '',
+			'server' => $server,
 			'backend' => $this->media->backendUrl(),
 			'ice' => count($this->media->ice(time())),
 			'stun' => $this->config->getAppValueString('stun'),
