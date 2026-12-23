@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 – 2026-12-23
+
+- Fixed: for people without an account the bar with the buttons lay over the pictures and the captions
+
 ## 0.3.0 – 2026-12-23
 
 - Leaving or ending a call closes it at once, for you and for everybody else. Camera and microphone go off in the same moment; a recording and the last words are finished in the background
