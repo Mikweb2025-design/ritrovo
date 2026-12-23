@@ -13,6 +13,8 @@ return ['routes' => [
 	['name' => 'home#slots', 'url' => '/api/slots', 'verb' => 'POST'],
 	['name' => 'home#files', 'url' => '/api/files', 'verb' => 'GET'],
 	['name' => 'home#task', 'url' => '/api/tasks/{id}', 'verb' => 'POST'],
+	['name' => 'settings#ais', 'url' => '/api/admin/ais', 'verb' => 'POST'],
+	['name' => 'settings#models', 'url' => '/api/admin/models', 'verb' => 'POST'],
 	['name' => 'settings#save', 'url' => '/api/admin', 'verb' => 'POST'],
 
 	['name' => 'room#info', 'url' => $r . '/info', 'verb' => 'GET'],
@@ -32,6 +34,7 @@ return ['routes' => [
 	['name' => 'room#update', 'url' => $r, 'verb' => 'PUT'],
 	['name' => 'room#destroy', 'url' => $r, 'verb' => 'DELETE'],
 	['name' => 'room#addMembers', 'url' => $r . '/members', 'verb' => 'POST'],
+	['name' => 'room#invite', 'url' => $r . '/invite', 'verb' => 'POST'],
 	['name' => 'room#removeMember', 'url' => $r . '/members/{uid}', 'verb' => 'DELETE'],
 	['name' => 'room#admit', 'url' => $r . '/admit', 'verb' => 'POST'],
 
@@ -57,7 +60,11 @@ return ['routes' => [
 	['name' => 'group#help', 'url' => $r . '/groups/help', 'verb' => 'POST'],
 
 	['name' => 'speech#turn', 'url' => $r . '/transcript', 'verb' => 'POST'],
+	['name' => 'speech#draft', 'url' => $r . '/speech/draft', 'verb' => 'POST'],
 	['name' => 'speech#hear', 'url' => $r . '/speech', 'verb' => 'POST'],
+	['name' => 'speech#translate', 'url' => $r . '/lines/{id}/translate', 'verb' => 'POST'],
+	['name' => 'speech#words', 'url' => $r . '/translate', 'verb' => 'POST'],
+	['name' => 'speech#ask', 'url' => $r . '/ask', 'verb' => 'POST'],
 	['name' => 'speech#correct', 'url' => $r . '/lines/{id}', 'verb' => 'PUT'],
 	['name' => 'speech#replay', 'url' => $r . '/calls/{id}/replay', 'verb' => 'GET'],
 	['name' => 'speech#summary', 'url' => $r . '/calls/{id}/summary', 'verb' => 'POST'],

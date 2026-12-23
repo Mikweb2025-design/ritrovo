@@ -4,7 +4,7 @@ const out = process.argv[2], sleep = (ms) => new Promise((r) => setTimeout(r, ms
 const step = async (n, f, who) => { const t = Date.now(); try { const r = await f(); if (r === false) throw new Error('false'); console.log('ok  ', n, Date.now() - t + 'ms', r ?? '') } catch (e) { bad++; console.log('FAIL', n, String(e.message).split('\n').slice(0, 3).join(' | ')); await (who ?? A).page.screenshot({ path: `${out}/xfail-${bad}.png` }) } }
 const [A, M] = await Promise.all([person('anna'), person('marco', { dark: true })])
 // The real translator needs a model of 50 MB per language, so here a stand-in proves the wiring.
-await M.ctx.addInitScript(() => { window.Translator = { create: async (o) => ({ translate: async (s) => `[${o.sourceLanguage}>${o.targetLanguage}] ${s}` }) } })
+await M.ctx.addInitScript(() => { window.Translator = { availability: async () => 'available', create: async (o) => ({ translate: async (s) => `[${o.sourceLanguage}>${o.targetLanguage}] ${s}` }) } })
 await A.app()
 const { token: tk } = await api(A, 'POST', '/rooms', { name: 'Harbour cinema', kind: 'meeting', start: Math.floor(Date.now() / 1000) + 60, members: ['marco'], points: [] })
 const state = () => api(A, 'GET', `/r/${tk}/state`)

@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Ritrovo\Controller;
 
 use OCA\Ritrovo\AppInfo\Application;
+use OCA\Ritrovo\Exception\Refused;
+use OCA\Ritrovo\Service\Ai;
 use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Services\IAppConfig;
@@ -17,14 +19,38 @@ class SettingsController extends Base {
 	public function __construct(
 		IRequest $request,
 		private IAppConfig $config,
+		private Ai $ai,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
+	/** Admins only, like everything here. */
+	#[PasswordConfirmationRequired]
+	public function ais(#[\SensitiveParameter] array $ais = [], string $speech = '', string $text = ''): JSONResponse {
+		return $this->answer(function () use ($ais, $speech, $text): array {
+			$this->ai->save($ais, $speech, $text);
+			return $this->ai->view();
+		});
+	}
+
+	#[PasswordConfirmationRequired]
+	public function models(#[\SensitiveParameter] array $ai = []): JSONResponse {
+		return $this->answer(function () use ($ai): array {
+			try {
+				return ['models' => $this->ai->models($ai)];
+			} catch (Refused $e) {
+				throw $e;
+			} catch (\Throwable $e) {
+				return ['models' => [], 'problem' => mb_substr($e->getMessage(), 0, 300)];
+			}
+		});
+	}
+
 	/** Admins only: no NoAdminRequired attribute on purpose. */
 	#[PasswordConfirmationRequired]
-	public function save(bool $useTalk = true, string $stun = '', string $turnHost = '', ?string $turnSecret = null, string $hpbUrl = '', ?string $hpbSecret = null): JSONResponse {
-		return $this->answer(function () use ($useTalk, $stun, $turnHost, $turnSecret, $hpbUrl, $hpbSecret): void {
+	public function save(bool $useTalk = true, string $stun = '', string $turnHost = '', ?string $turnSecret = null, string $hpbUrl = '', ?string $hpbSecret = null, string $live = ''): JSONResponse {
+		return $this->answer(function () use ($useTalk, $stun, $turnHost, $turnSecret, $hpbUrl, $hpbSecret, $live): void {
+			$this->config->setAppValueString('live_provider', mb_substr(trim($live), 0, 200));
 			$this->config->setAppValueBool('use_talk', $useTalk);
 			$this->config->setAppValueString('stun', trim($stun));
 			$this->config->setAppValueString('turn_host', trim($turnHost));

@@ -2,10 +2,15 @@
 
 Rooms, chat and video calls for Nextcloud, built around one idea: **the best meeting is the shorter one.**
 
-[![Five people at the round table](docs/screenshots/hero.jpg)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.2.0/ritrovo.mp4)
+[![Five people at the round table](docs/screenshots/hero.jpg)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.3.0/ritrovo.mp4)
 
-**[Watch the film (1:45)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.2.0/ritrovo.mp4)**, recorded in the running app.
+**[Watch the film](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.3.0/ritrovo.mp4)**, recorded in the running app.
 
+- **In your calendar, and by mail.** Add a video call to any event in the Calendar app; everybody invited gets the link by mail, and the room follows the event.
+- **Everybody can point.** Hold the mouse button on a shared screen and your light runs across it for all.
+- **Another place behind you.** Blur, nine living places, your own picture, filters and better light, worked out on your own computer. Invite everybody to the same place, and step away without a word: the others see “Back in a moment”.
+- **Captions while you speak,** in the language of whoever reads, and an AI you can ask what you missed.
+- **Barometer.** Everybody puts their face between two poles; the room sees live how far it agrees.
 - **Groups.** Split the call, let each group work apart, and see what they all found when they come back.
 - **Recordings one can read, and a poster of every meeting.** A ribbon per voice, decisions as pins, translation inside the browser.
 - **Topics are drops.** Agree on one beforehand and it evaporates. The calendar entry gets shorter for everybody.
@@ -37,9 +42,15 @@ If one person can not reach the media server, the whole call changes to direct c
 
 Uses the speech recognition set up on your Nextcloud (task type `core:audio2text`), for example *Local Whisper*. Where the sound goes depends on that provider. It is deleted as soon as it has been written down. Everybody sees that the transcript is on and can leave out their own voice. A summary is only made when somebody presses the button.
 
+For captions that keep pace with the voice, connect a fast service under *Administration settings → Ritrovo → AI services*: IONOS AI Model Hub, OpenAI, Mistral, OpenRouter, a local Ollama or LocalAI, or Claude for the texts. While the transcript is on, what is said is then sent to the service chosen for listening; translations, summaries and questions go to the one chosen for writing. Keys are stored encrypted and never shown again. Without such a service nothing changes: the providers of your Nextcloud are used.
+
+## Backgrounds and filters
+
+The outline of the person is found by MediaPipe Selfie Segmentation inside the browser; the files (6 MB) are part of the app and loaded only when somebody chooses a background. No picture is sent anywhere for it.
+
 ## Keys in a call
 
-`M` microphone, `V` camera, `H` hand, `C` chat, `D` decision, `T` task, `Q` question, `N` note, hold `Space` to talk.
+`M` microphone, `V` camera, `H` hand, `C` chat, `B` background and filters, `D` decision, `T` task, `Q` question, `N` note, hold `Space` to talk.
 
 ## Development
 

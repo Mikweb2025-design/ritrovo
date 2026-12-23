@@ -7,7 +7,7 @@ const VERT = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`
 
 /** Returns null where there is no real graphics card; the style sheet then draws a simpler version. */
-export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brush) => void, o: { scale?: number, fps?: number } = {}) {
+export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brush) => void, o: { scale?: number | (() => number), fps?: number | (() => number) } = {}) {
 	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
 	if (!gl) return null
 	const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn('Ritrovo shader', gl.getShaderInfoLog(s)); return s }
@@ -19,19 +19,19 @@ export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brus
 	const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
 	const known = new Map<string, WebGLUniformLocation | null>()
 	const u = (k: string) => { if (!known.has(k)) known.set(k, gl.getUniformLocation(prog, k)); return known.get(k)! }
-	const gap = 1000 / (o.fps ?? 60) - 3
 	let quality = 1, slow = 0, good = 0, raf = 0, last = 0, seen = true, over = false, begun = performance.now()
 	const frame = (t: number) => {
 		raf = 0
 		if (over) return
 		if (!still()) next()
+		const gap = 1000 / ((typeof o.fps === 'function' ? o.fps() : o.fps) ?? 60) - 3
 		if (t - last < gap) return
 		const dt = Math.min(0.05, (t - last) / 1000)
 		// A weak machine gets fewer pixels, not fewer pictures.
 		if (last && t - last > gap * 2.2 && t - last < 400) { good = 0; if (++slow > 24 && quality > 0.6) { quality = Math.max(0.6, quality * 0.8); slow = 0 } }
 		else { slow = Math.max(0, slow - 0.5); if (quality < 1 && ++good > 240) { quality = Math.min(1, quality * 1.25); good = 0 } } // a short rush must not blur it for good
 		last = t
-		const scale = (o.scale ?? Math.min(1.5, devicePixelRatio || 1)) * quality, w = canvas.clientWidth, h = canvas.clientHeight
+		const scale = ((typeof o.scale === 'function' ? o.scale() : o.scale) ?? Math.min(1.5, devicePixelRatio || 1)) * quality, w = canvas.clientWidth, h = canvas.clientHeight
 		if (!w || !h) return
 		const W = Math.max(1, Math.round(w * scale)), H = Math.max(1, Math.round(h * scale))
 		if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; gl.viewport(0, 0, W, H) }

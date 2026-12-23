@@ -1,0 +1,6 @@
+/* The Ritrovo row in the editor of the Calendar app */
+.ritrovo-cal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-block: 8px; padding-inline-start: 12px; }
+.ritrovo-cal svg { flex: none; margin-inline-end: 4px; fill: var(--color-main-text); }
+.ritrovo-cal :is(a, button) { flex: 1; min-height: var(--default-clickable-area, 34px); margin: 0; padding: 0 16px; border: 0; border-radius: var(--border-radius-element, 8px); font: inherit; font-weight: 600; line-height: var(--default-clickable-area, 34px); text-align: center; text-decoration: none; cursor: pointer; color: #fff; background: linear-gradient(110deg, #343a8c, #7a4a86 60%, #c8623f); }
+.ritrovo-cal :is(a, button):is(:hover, :focus-visible) { filter: brightness(1.15); } .ritrovo-cal :focus-visible { outline: 2px solid var(--color-main-text); outline-offset: 2px; } .ritrovo-cal button:disabled { opacity: .6; }
+.ritrovo-cal .off { flex: none; color: var(--color-main-text); background: var(--color-background-dark); } .ritrovo-cal small { flex-basis: 100%; padding-inline-start: 32px; color: var(--color-text-maxcontrast); }

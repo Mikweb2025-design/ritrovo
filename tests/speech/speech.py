@@ -1,10 +1,30 @@
 """Local speech recognition for the tests: the app in ./app asks here. Needs mlx_whisper and ollama."""
-import http.server, json, tempfile, threading, urllib.request
+import email, http.server, json, tempfile, threading, urllib.request
 import mlx_whisper
 LOCK = threading.Lock(); MODEL = "mlx-community/whisper-large-v3-turbo-q4"
 class H(http.server.BaseHTTPRequestHandler):
+    def out(s, x, code=200):
+        o = json.dumps(x).encode(); s.send_response(code); s.send_header("Content-Type", "application/json"); s.send_header("Content-Length", str(len(o))); s.end_headers(); s.wfile.write(o)
+    def ai(s, b):
+        """Stands in for an AI service of either kind. The keys are only good here."""
+        if s.headers.get("Authorization") != "Bearer test-key" and s.headers.get("x-api-key") != "test-key": return s.out({"error": {"message": "wrong key"}}, 401)
+        if s.path.startswith("/v1/models"): return s.out({"data": [{"id": "ears"}, {"id": "pen"}]})
+        if s.path == "/v1/audio/transcriptions":
+            m = email.message_from_bytes(b"Content-Type: " + s.headers["Content-Type"].encode() + b"\r\n\r\n" + b)
+            f = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in m.get_payload()}
+            with tempfile.NamedTemporaryFile(suffix=".webm") as w:
+                w.write(f["file"]); w.flush()
+                with LOCK: r = mlx_whisper.transcribe(w.name, path_or_hf_repo=MODEL, language=f.get("language", b"").decode() or None)
+            print("ears", r["text"][:90], flush=True); return s.out({"text": r["text"]})
+        q = json.loads(b); claude = s.path == "/v1/messages"
+        task = q["system"] if claude else q["messages"][0]["content"]; text = q["messages"][-1]["content"]
+        t = "<" + task.split(" to ")[1].split(".")[0] + "> " + text if task.startswith("Translate") else "- Summary by " + q["model"] if task.startswith("Summarise") else "Answer to: " + text.split("Question: ")[-1] + " | heard: " + str("Transcript:" in text and len(text.split("Transcript:")[1]) > 60)
+        print("pen", t[:90], flush=True)
+        s.out({"stop_reason": "end_turn", "content": [{"type": "text", "text": t}]} if claude else {"choices": [{"message": {"content": t}}]})
+    def do_GET(s): s.ai(b"")
     def do_POST(s):
         b = s.rfile.read(int(s.headers["Content-Length"]))
+        if s.path.startswith("/v1/"): return s.ai(b)
         if s.path == "/speech":
             with tempfile.NamedTemporaryFile(suffix=".webm") as f:
                 f.write(b); f.flush()

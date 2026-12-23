@@ -9,6 +9,7 @@ namespace OCA\Ritrovo\AppInfo;
 
 use OCA\Ritrovo\Dashboard\Widget;
 use OCA\Ritrovo\Listener\BootListener;
+use OCA\Ritrovo\Listener\CalendarListener;
 use OCA\Ritrovo\Listener\TaskListener;
 use OCA\Ritrovo\Listener\UserDeletedListener;
 use OCA\Ritrovo\Notification\Notifier;
@@ -19,6 +20,12 @@ use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
+use OCP\Calendar\Events\CalendarObjectCreatedEvent;
+use OCP\Calendar\Events\CalendarObjectDeletedEvent;
+use OCP\Calendar\Events\CalendarObjectMovedEvent;
+use OCP\Calendar\Events\CalendarObjectMovedToTrashEvent;
+use OCP\Calendar\Events\CalendarObjectRestoredEvent;
+use OCP\Calendar\Events\CalendarObjectUpdatedEvent;
 use OCP\TaskProcessing\Events\TaskFailedEvent;
 use OCP\TaskProcessing\Events\TaskSuccessfulEvent;
 use OCP\User\Events\UserDeletedEvent;
@@ -36,6 +43,10 @@ class Application extends App implements IBootstrap {
 		$context->registerSearchProvider(Provider::class);
 		$context->registerReferenceProvider(RoomReferenceProvider::class);
 		$context->registerEventListener(BeforeTemplateRenderedEvent::class, BootListener::class);
+		foreach ([CalendarObjectCreatedEvent::class, CalendarObjectUpdatedEvent::class, CalendarObjectRestoredEvent::class, CalendarObjectMovedEvent::class,
+			CalendarObjectMovedToTrashEvent::class, CalendarObjectDeletedEvent::class] as $e) {
+			$context->registerEventListener($e, CalendarListener::class);
+		}
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(TaskSuccessfulEvent::class, TaskListener::class);
 		$context->registerEventListener(TaskFailedEvent::class, TaskListener::class);

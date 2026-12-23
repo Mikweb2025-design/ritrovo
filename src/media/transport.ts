@@ -24,6 +24,8 @@ export function tune(sender: RTCRtpSender, kind: 'audio' | 'video' | 'screen', p
 	const e = p.encodings[0]
 	e.networkPriority = e.priority = kind === 'audio' ? 'high' : kind === 'screen' ? 'medium' : 'low'
 	if (kind === 'video') e.maxBitrate = peers > 4 ? 250_000 : peers > 2 ? 500_000 : 1_200_000
+	// Every direct connection encodes for itself; with more people the tiles are small and so are the pictures.
+	if (kind === 'video') e.scaleResolutionDownBy = peers > 1 ? Math.max(1, (sender.track?.getSettings().height ?? 360) / 360) : 1
 	if (kind === 'screen') { e.maxBitrate = 2_000_000; e.maxFramerate = 15 }
 	sender.setParameters(p).catch(() => {})
 }

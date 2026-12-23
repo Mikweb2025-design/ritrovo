@@ -23,8 +23,10 @@ const paths: Record<string, string> = {
 	mail: 'M3 6h18v12H3ZM3 7l9 6.500L21 7', cal: 'M4 5.500h16V20H4ZM4 10h16M8 3v4M16 3v4', question: 'M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 18h.01', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z',
 	back: 'M14.500 5.500 8 12l6.500 6.500', down: 'M12 4v11M7 11l5 5 5-5M5 20h14', folder: 'M3 6h6l2 2.500h10V19H3Z', small: 'M3 5h18v14H3ZM12 12h7v5h-7Z', reply: 'M9 7 4 12l5 5M4 12h9a7 7 0 0 1 7 7', trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13', edit: 'M4 20l1-4L16.500 4.500l3 3L8 19Z',
 
+	gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4-6',
 	groups: 'M4 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M9 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', minus: 'M5 12h14',
 	wall: 'M3 6.500c6 2 12 2 18 0v11c-6-2-12-2-18 0ZM9 7.800v8.400M15 7.800v8.400', world: 'M3 18c3-6 5-6 7-2 2-6 5-7 11 2ZM15.500 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', play: 'M7 4.500v15l12-7.500Z', lang: 'M3 6h9M7.500 4v2M10 6c-.8 4-3.500 7-6.500 8.500M5.500 9c1.200 2.200 3 4 5 5M12.500 20l4-10 4 10M14 16.500h5',
+	look: 'M12 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM5 20a7 7 0 0 1 14 0M19 3v4M17 5h4',
 	quote: 'M4 5h16v11H9l-5 4ZM8 9h8M8 12h5', spark: 'M12 3c.6 5 3.500 8.400 9 9-5.500.6-8.400 4-9 9-.6-5-3.500-8.400-9-9 5.500-.6 8.400-4 9-9Z',
 	round: 'M12 3a9 9 0 1 0 9 9M12 8v4l3 2M17 3.500l3 1.500-1.500 3', decide: 'M12 3l2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.400 6.700 19.400l1.200-6L3.400 9.300l6-.7Z', up: 'M6 14.500 12 8.500l6 6',
 }
@@ -80,7 +82,8 @@ export function Toasts() {
 const messages: Record<string, () => string> = {
 	offline: () => t('No connection. Trying again …'), bad_password: () => t('That password is not right.'), not_found: () => t('This room does not exist or is closed to you.'),
 	full: () => t('The room is full.'), moderators_only: () => t('Only moderators can do that.'), round_running: () => t('A silent round is already running.'), file_gone: () => t('This file can not be opened any more. It may have been moved or deleted.'),
-	no_speech: () => t('This Nextcloud has no speech recognition yet.'), name_missing: () => t('A name is missing.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
+	no_ai: () => t('The AI gave no answer. Try again in a moment.'), nothing_said: () => t('Nothing was said or written down yet.'), no_translation: () => t('This can not be translated right now.'),
+	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), name_missing: () => t('A name is missing.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
 }
 export const explain = (e: unknown) => (messages[(e as any)?.key] ?? (() => t('That did not work. Please try again.')))()
 /** A number that runs to its new value, so a shorter meeting is seen getting shorter. */

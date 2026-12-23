@@ -32,6 +32,22 @@ export function PeoplePicker({ value, set, exclude = [] }: { value: Person[], se
 	</div>
 }
 
+/** What meetings are usually made of. Everything can still be changed after choosing one. */
+const PATTERNS: { icon: string, name: () => string, points: () => [string, number][] }[] = [
+	{ icon: '☀️', name: () => t('Daily round'), points: () => [[t('What is in the way?'), 8], [t('Who needs whom today?'), 5], [t('Anything else'), 2]] },
+	{ icon: '👥', name: () => t('One on one'), points: () => [[t('How are you?'), 10], [t('What is going well, what is not?'), 10], [t('What do you need from me?'), 7], [t('Next steps'), 3]] },
+	{ icon: '⚖️', name: () => t('Decision'), points: () => [[t('What exactly do we decide?'), 5], [t('The options'), 12], [t('What speaks against it?'), 8], [t('Decide'), 5]] },
+	{ icon: '🔄', name: () => t('Looking back'), points: () => [[t('What went well?'), 10], [t('What was hard?'), 15], [t('What do we change?'), 15], [t('Who does what?'), 5]] },
+	{ icon: '🚀', name: () => t('Project start'), points: () => [[t('Why are we doing this?'), 10], [t('Goal and limits'), 15], [t('Who does what?'), 10], [t('Risks'), 10], [t('Next steps'), 5]] },
+	{ icon: '💡', name: () => t('Finding ideas'), points: () => [[t('The question'), 5], [t('Everyone writes silently'), 10], [t('Look at all ideas'), 15], [t('Choose the best three'), 10]] },
+	{ icon: '🎓', name: () => t('Lesson'), points: () => [[t('What do we remember?'), 5], [t('New topic'), 15], [t('Practise in groups'), 15], [t('Questions'), 7], [t('What do we take with us?'), 3]] },
+	{ icon: '🤝', name: () => t('Customer talk'), points: () => [[t('Getting to know each other'), 5], [t('What is it about?'), 15], [t('Our proposal'), 15], [t('Questions'), 7], [t('Next steps'), 3]] },
+	{ icon: '🧭', name: () => t('Job interview'), points: () => [[t('Welcome'), 5], [t('About you'), 15], [t('About the work'), 10], [t('Your questions'), 10], [t('How it goes on'), 5]] },
+	{ icon: '🏡', name: () => t('Family council'), points: () => [[t('What was nice?'), 5], [t('What is coming up?'), 10], [t('Wishes'), 10], [t('Who helps with what?'), 5]] },
+]
+type Own = { name: string, points: { title: string, minutes: number }[] }
+const mineOf = (): Own[] => { try { const x = JSON.parse(localStorage.getItem('ritrovo.patterns') ?? '[]'); return Array.isArray(x) ? x : [] } catch { return [] } }
+
 const local = (s: number) => { const d = new Date(s * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
 
 export function Composer({ onClose, onDone, start, people = [] }: { onClose: () => void, onDone: (token: string) => void, start?: number, people?: Person[] }) {
@@ -39,13 +55,15 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const [name, setName] = useState('')
 	const [who, setWho] = useState<Person[]>(people)
 	const [points, setPoints] = useState<{ title: string, minutes: number }[]>([])
-	const [line, setLine] = useState('')
+	const [line, setLine] = useState(''), [own, setOwn] = useState(mineOf()), [chosen, choose] = useState('')
+	const keep = (x: Own[]) => { setOwn(x); try { localStorage.setItem('ritrovo.patterns', JSON.stringify(x)) } catch { /* private window */ } }
+	const pick = (label: string, p: { title: string, minutes: number }[]) => { choose(label); setPoints(p); if (!name.trim() || name === chosen) setName(label) }
 	const [at, setAt] = useState(start ?? (Math.ceil(Date.now() / 36e5) + 1) * 3600)
 	const [slots, setSlots] = useState<{ start: number }[] | null>(null)
 	const [guests, setGuests] = useState(false)
 	const [lobby, setLobby] = useState(true)
 	const [password, setPassword] = useState('')
-	const [emails, setEmails] = useState('')
+	const [emails, setEmails] = useState(''), [mail, setMail] = useState(true)
 	const [shrink, setShrink] = useState(true)
 	const [cal, setCal] = useState(true)
 	const [busy, setBusy] = useState(false)
@@ -68,7 +86,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 		await attempt(async () => {
 			const r = await call('POST', '/rooms', {
 				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, members: who.map((p) => p.id), points: mode === 'meeting' ? [...points, ...(last ? [last] : [])] : [],
-				start: mode === 'meeting' ? at : 0, minutes: points.length || last ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, calendar: cal,
+				start: mode === 'meeting' ? at : 0, minutes: points.length || last ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, calendar: cal, mail,
 			})
 			onDone(r.token)
 		})
@@ -81,6 +99,10 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 					<button type="button" role="radio" aria-checked={mode === 'meeting'} onClick={() => setMode('meeting')}>{t('Meeting with a time')}</button>
 					<button type="button" role="radio" aria-checked={mode === 'space'} onClick={() => setMode('space')}>{t('Permanent room')}</button>
 				</div>
+				{mode === 'meeting' && <div class="f"><span id="rtv-pt">{t('Start from a template')}</span><div class="pats" role="group" aria-labelledby="rtv-pt">
+					{own.map((x) => <span class="own" key={x.name}><button type="button" aria-pressed={chosen === x.name} onClick={() => pick(x.name, x.points)}><i>⭐</i>{x.name}</button><button type="button" class="rm" aria-label={t('Remove {name}', { name: x.name })} onClick={() => keep(own.filter((y) => y !== x))}><Icon name="x" /></button></span>)}
+					{PATTERNS.map((x) => { const l = x.name(); return <button type="button" key={l} aria-pressed={chosen === l} onClick={() => pick(l, x.points().map(([title, minutes]) => ({ title, minutes })))}><i>{x.icon}</i>{l}</button> })}
+				</div></div>}
 				<label class="f"><span>{t('What is it about?')}</span><input ref={focus} value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>
 				<div class="f"><span>{t('Who')}</span><PeoplePicker value={who} set={setWho} /></div>
 				{mode === 'meeting' && <>
@@ -95,14 +117,15 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 						<small>{t('Topic and minutes, then Enter. The length of the meeting follows.')}</small>
 					</label>
 				</>}
+				<label class="f"><span>{t('Invite people without an account by mail')}</span><input type="text" inputMode="email" value={emails} placeholder="name@example.org, …" onInput={(e) => { setEmails(e.currentTarget.value); if (e.currentTarget.value.includes('@')) setGuests(true) }} /></label>
 				<Switch on={guests} set={setGuests} label={t('People without an account can join by link')} />
 				{guests && <div class="sub">
 					<Switch on={lobby} set={setLobby} label={t('Guests wait until someone lets them in')} />
 					<label class="f"><span>{t('Password (optional)')}</span><input type="text" autocomplete="off" value={password} onInput={(e) => setPassword(e.currentTarget.value)} /></label>
-					{mode === 'meeting' && cal && <label class="f"><span>{t('Invite by mail')}</span><input value={emails} placeholder="name@example.org" onInput={(e) => setEmails(e.currentTarget.value)} /></label>}
 				</div>}
+				{!(mode === 'meeting' && cal) && who.length > 0 && <Switch on={mail} set={setMail} label={t('Send the invitation by mail too')} />}
 				{mode === 'meeting' && <>
-					<Switch on={cal} set={setCal} label={t('Put it into the calendar and invite everyone')} />
+					<Switch on={cal} set={setCal} label={t('Put it into the calendar and invite everyone')} hint={t('Everybody gets the link to the video call by mail.')} />
 					<Switch on={shrink} set={setShrink} label={t('Shorten the meeting when topics are settled')} hint={t('The calendar entry gets shorter for everybody.')} />
 				</>}
 			</div>
@@ -111,6 +134,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 				{points.length ? <Bubbles points={points.map((p, i) => ({ ...p, id: i, state: 'open' }))} height={300} onPick={(i) => { setPoints(points.filter((_, k) => k !== i)) }} />
 					: <p>{t('Every topic becomes a drop. The bigger the drop, the more time it takes.')}</p>}
 				{points.length > 0 && <small>{t('Click a drop to remove it.')}</small>}
+				{points.length > 0 && !!name.trim() && !own.some((x) => x.name === name.trim()) && !PATTERNS.some((x) => x.name() === name.trim()) && <button type="button" class="rtv-btn s" onClick={() => { keep([{ name: name.trim(), points }, ...own].slice(0, 12)); choose(name.trim()) }}>{t('Keep as a template')}</button>}
 			</aside>}
 			<footer><button type="button" class="rtv-btn" onClick={onClose}>{t('Cancel')}</button><button class="rtv-btn go" disabled={busy}>{mode === 'meeting' ? t('Plan it') : t('Create room')}</button></footer>
 		</form>

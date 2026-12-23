@@ -22,5 +22,22 @@
 		<input type="text" id="rtv-hpb" value="<?php p($_['hpbUrl']); ?>" placeholder="https://cloud.example.org/standalone-signaling"></p>
 	<p><label for="rtv-hpbsecret"><?php p($l->t('Media server secret')); ?></label><br>
 		<input type="password" autocomplete="new-password" id="rtv-hpbsecret" placeholder="<?php p($_['hasHpb'] ? $l->t('Saved. Leave empty to keep it.') : ''); ?>"></p>
+	<h3><?php p($l->t('Captions while people speak')); ?></h3>
+	<p class="settings-hint"><?php p($_['isLive'] ? $l->t('Ready: the captions follow the speaker.') : $l->t('The preferred speech recognition is too slow to follow a speaker. Captions only appear after each sentence is written down.')); ?></p>
+	<?php if ($_['quick'] && $_['ai']['speech'] === ''): ?>
+	<p><label for="rtv-live"><?php p($l->t('Fast speech recognition for the call')); ?></label><br>
+		<select id="rtv-live"><option value=""><?php p($l->t('The preferred one of this Nextcloud')); ?></option>
+		<?php foreach ($_['quick'] as $id => $name): ?><option value="<?php p($id); ?>" <?php if ($_['live'] === (string)$id) { p('selected'); } ?>><?php p($name); ?></option><?php endforeach; ?></select><br>
+		<small><?php p($l->t('Voices go to the service chosen here. After the call the preferred recognition listens once more and improves the transcript.')); ?></small></p>
+	<?php endif; ?>
 	<p><button id="rtv-save" class="primary"><?php p($l->t('Save')); ?></button> <span id="rtv-saved" role="status"></span></p>
+</div>
+<div id="ritrovo-ai" class="section" data-ai="<?php p(json_encode($_['ai'])); ?>">
+	<h2><?php p($l->t('AI services')); ?></h2>
+	<p class="settings-hint"><?php p($l->t('Connect the AI you like. It writes down what is said while people speak, translates it, sums meetings up and answers questions about them.')); ?></p>
+	<div id="rtv-ais"></div>
+	<p id="rtv-aiadd"></p>
+	<div id="rtv-aiuse"></div>
+	<p class="settings-hint"><?php p($l->t('What is said in a call is sent to the service chosen here, but only while the transcript is on. Tell the people taking part where it goes.')); ?></p>
+	<p><button id="rtv-aisave" class="primary"><?php p($l->t('Save')); ?></button> <span id="rtv-aisaved" role="status"></span></p>
 </div>

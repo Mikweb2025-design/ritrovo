@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { Line } from './types'
 
 /** Languages that both speech recognition and the translator of the browser know well. */
 const CODES = ['de', 'en', 'it', 'fr', 'es', 'pt', 'nl', 'pl', 'cs', 'sk', 'hu', 'ro', 'bg', 'hr', 'sl', 'da', 'sv', 'no', 'fi', 'tr', 'el', 'uk', 'ru', 'ar', 'he', 'hi', 'vi', 'id', 'th', 'ja', 'ko', 'zh']
@@ -7,33 +6,66 @@ export const languages = () => CODES.map((c) => { let n = c; try { n = new Intl.
 const read = (k: string) => { try { return localStorage.getItem('ritrovo.' + k) } catch { return null } }
 const write = (k: string, v: string) => { try { localStorage.setItem('ritrovo.' + k, v) } catch { /* private window */ } }
 
-const browser = () => { const l = (navigator.language || 'en').slice(0, 2).toLowerCase(); return CODES.includes(l) ? l : 'en' }
-export const mine = { get speak() { return read('speak') || browser() }, set speak(v: string) { write('speak', v) }, get read() { return read('read') || '' }, set read(v: string) { write('read', v) } }
+export const home = () => { const l = (navigator.language || 'en').slice(0, 2).toLowerCase(); return CODES.includes(l) ? l : 'en' }
+/** Nothing chosen means: whatever is spoken is recognised. */
+export const mine = { get speak() { return read('speak') || '' }, set speak(v: string) { write('speak', v) }, get read() { return read('read') || '' }, set read(v: string) { write('read', v) } }
 
-/** Translation happens inside the browser. Not a word leaves the computer for it. */
+/** First choice is the browser itself: then not a word leaves the computer. Where it can not, the Nextcloud translates. */
 const engine = () => (window as any).Translator
-export const canTranslate = () => !!engine()
-const engines = new Map<string, Promise<any>>()
-/** Right after a click the browser may fetch a language it does not have yet. */
-export function prepare(from: string, to: string): Promise<any> {
-	const k = from + '>' + to
-	if (!engines.has(k)) { const p = engine().create({ sourceLanguage: from, targetLanguage: to }); engines.set(k, p); p.catch(() => engines.delete(k)) }
-	return engines.get(k)!
+export const canTranslate = (s?: { tr?: boolean }) => !!engine() || !!s?.tr
+type Pair = { ready?: any, coming?: Promise<any>, no?: number }
+const pairs = new Map<string, Pair>()
+const pair = (from: string, to: string) => { const k = from + '>' + to; if (!pairs.has(k)) pairs.set(k, {}); return pairs.get(k)! }
+/** A browser only fetches a missing language right after a click; without one this just tries what is there. */
+export async function prepare(from: string, to: string, clicked = true): Promise<any> {
+	const p = pair(from, to)
+	if (p.ready || p.coming) return p.ready ?? p.coming
+	if (!engine() || (!clicked && p.no && Date.now() - p.no < 30000)) throw new Error('none')
+	const o = { sourceLanguage: from, targetLanguage: to }
+	const go = async () => { if (!clicked && await engine().availability(o) !== 'available') throw new Error('none'); return engine().create(o) }
+	p.coming = go()
+	try { return p.ready = await p.coming } catch (e) { p.no = Date.now(); throw e } finally { p.coming = undefined }
 }
 
-const done = new Map<string, string>()
-/** The same lines, each with its translation as soon as there is one. */
-export function useReading(lines: Line[], to: string): (l: Line) => string {
-	const [, set] = useState(0), alive = useRef(true)
+const done = new Map<string, string>(), missed = new Map<string, number>(), asking = new Set<string>()
+let line: Promise<unknown> = Promise.resolve()
+export interface Readable { key: string, id: number, body: string, lang?: string, end?: boolean }
+/** The same words, each with their translation as soon as there is one. `ask` lets the server translate a finished line. */
+export function useReading(lines: Readable[], to: string, ask?: (l: Readable, to: string) => Promise<{ body: string }>, quick = false): (l: Readable) => string {
+	const [, set] = useState(0), alive = useRef(true), last = useRef(new Map<string, string>())
 	useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+	const k = (l: Readable) => `${l.lang}>${to}>${l.body}`
 	useEffect(() => {
-		if (!to || !canTranslate()) return
-		for (const l of lines) {
-			const k = `${l.id}>${to}>${l.body}`
-			if (!l.lang || l.lang === to || done.has(k)) continue
-			done.set(k, '')
-			prepare(l.lang, to).then((x) => x.translate(l.body)).then((s: string) => { done.set(k, s); if (alive.current) set((n) => n + 1) }).catch(() => { done.delete(k) })
+		if (!to) return
+		const fresh = () => { if (alive.current) set((n) => n + 1) }
+		for (const l of [...lines].reverse().slice(0, 12)) {
+			const key = k(l)
+			if (!l.lang || l.lang === to || done.has(key) || Date.now() - (missed.get(key) ?? 0) < 15000) continue
+			missed.set(key, Date.now())
+			const server = () => {
+				if (ask && !l.id && quick) {
+					// A sentence that is still growing: one question at a time, always with the newest words.
+					if (asking.has(l.key)) { missed.delete(key); return }
+					asking.add(l.key)
+					ask(l, to).then((x) => { done.set(key, x.body); fresh() }).catch(() => {}).finally(() => asking.delete(l.key)); return
+				}
+				if (!ask || !l.id) { missed.delete(key); return }
+				if (quick) { ask(l, to).then((x) => { done.set(key, x.body); fresh() }).catch(() => {}); return }
+				// One after the other, or a small server would drown in them.
+				line = line.then(() => (done.has(key) || !alive.current ? undefined : ask(l, to).then((x) => { done.set(key, x.body); fresh() }))).catch(() => {})
+			}
+			const p = pair(l.lang, to)
+			if (p.coming) server()
+			else prepare(l.lang, to, false).then((x) => x.translate(l.body)).then((s: string) => { done.set(key, s); fresh() }).catch(server)
 		}
-	}, [lines, to])
-	return (l) => (to && done.get(`${l.id}>${to}>${l.body}`)) || ''
+	})
+	return (l) => {
+		if (!to || l.lang === to) return ''
+		const now = done.get(k(l))
+		if (now) last.current.set(l.key, now)
+		return now ?? last.current.get(l.key) ?? '' // a growing sentence keeps what is translated of it so far
+	}
 }
+
+/** How a line or a sentence that is still being spoken is translated by the Nextcloud, if it can. */
+export const asker = (conn: { api: (m: string, p: string, b: unknown) => Promise<any> }, s: { tr: boolean }) => (s.tr ? (l: Readable, to: string) => (l.id ? conn.api('POST', `/lines/${l.id}/translate`, { to }) : conn.api('POST', '/translate', { body: l.body, from: l.lang, to })) : undefined)

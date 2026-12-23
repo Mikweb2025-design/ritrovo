@@ -8,7 +8,9 @@ declare(strict_types=1);
 namespace OCA\Ritrovo\Settings;
 
 use OCA\Ritrovo\AppInfo\Application;
+use OCA\Ritrovo\Service\Ai;
 use OCA\Ritrovo\Service\MediaService;
+use OCA\Ritrovo\Service\SpeechService;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -21,6 +23,8 @@ class Admin implements ISettings {
 	public function __construct(
 		private IAppConfig $config,
 		private MediaService $media,
+		private SpeechService $speech,
+		private Ai $ai,
 		private IAppManager $apps,
 		private IContentSecurityPolicyManager $policies,
 	) {
@@ -37,6 +41,10 @@ class Admin implements ISettings {
 			$this->policies->addDefaultPolicy($policy);
 		}
 		return new TemplateResponse(Application::APP_ID, 'admin', [
+			'ai' => $this->ai->view(),
+			'quick' => $this->speech->quickOnes(),
+			'live' => $this->config->getAppValueString('live_provider'),
+			'isLive' => $this->speech->isLive(),
 			'useTalk' => $this->config->getAppValueBool('use_talk', true),
 			'talk' => $this->apps->isEnabledForAnyone('spreed'),
 			'server' => $server,

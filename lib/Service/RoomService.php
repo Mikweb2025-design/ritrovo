@@ -29,6 +29,7 @@ class RoomService {
 		private IHasher $hasher,
 		private IURLGenerator $urls,
 		private CalendarService $calendar,
+		private InviteService $invites,
 		private Notifier $notifier,
 	) {
 	}
@@ -77,14 +78,16 @@ class RoomService {
 		$sum = array_sum(array_map(fn ($p) => max(1, min(240, (int)($p['minutes'] ?? 5))), $points));
 		$start = $kind === 'meeting' ? max(0, (int)($in['start'] ?? 0)) : 0;
 		$minutes = max(5, min(1440, (int)($in['minutes'] ?? 0) ?: ($sum ?: 30)));
-		$guests = !empty($in['guests']) ? 1 : 0;
+		$emails = self::emails((array)($in['emails'] ?? []));
+		$guests = !empty($in['guests']) || $emails ? 1 : 0; // who has no account needs the open link
+		$draft = $kind === 'meeting' && !$start && !empty($in['fromCalendar']);
 		$now = time();
 		$room = [
 			'token' => $this->random->generate(12, self::ALPHABET), 'name' => $name, 'about' => self::clean((string)($in['about'] ?? ''), 4000),
 			'owner' => $uid, 'kind' => $kind, 'hue' => random_int(0, 5), 'guests' => $guests, 'lobby' => !empty($in['lobby']) ? 1 : 0,
 			'pass_hash' => $guests && (string)($in['password'] ?? '') !== '' ? $this->hasher->hash((string)$in['password']) : '',
 			'starts_at' => $start, 'ends_at' => $start ? $start + $minutes * 60 : 0, 'planned_end' => $start ? $start + $minutes * 60 : 0,
-			'cal_uri' => '', 'cal_object' => '', 'auto_shrink' => !empty($in['autoShrink']) ? 1 : 0, 'state' => 'open', 'saved_min' => 0,
+			'cal_uri' => $draft ? CalendarService::PENDING : '', 'cal_object' => '', 'auto_shrink' => !empty($in['autoShrink']) ? 1 : 0, 'state' => 'open', 'saved_min' => 0,
 			'rev' => 1, 'created_at' => $now, 'active_at' => $now,
 		];
 		$members = $this->expand((array)($in['members'] ?? []), $uid);
@@ -101,28 +104,57 @@ class RoomService {
 			}
 			return $id;
 		});
+		$to = $this->addresses($uid, $members, $emails);
+		$told = false;
 		if ($start && !empty($in['calendar'])) {
-			$attendees = [];
-			foreach ($members as $m) {
-				$mail = $this->users->get($m)?->getEMailAddress();
-				if ($mail) {
-					$attendees[] = ['email' => $mail, 'name' => $this->name($m)];
-				}
-			}
-			foreach (array_slice((array)($in['emails'] ?? []), 0, 50) as $mail) {
-				if ($guests && filter_var($mail, FILTER_VALIDATE_EMAIL)) {
-					$attendees[] = ['email' => $mail, 'name' => $mail];
-				}
-			}
-			$ref = $this->calendar->create($uid, $room, $this->link($room), $attendees);
+			$ref = $this->calendar->create($uid, $room, $this->link($room), $to);
 			if ($ref !== null) {
 				[$room['cal_uri'], $room['cal_object']] = $ref;
 				$this->db->update('rtv_rooms', ['cal_uri' => $ref[0], 'cal_object' => $ref[1]], ['id' => $room['id']]);
+				// Without an address of the host the calendar can not invite anybody.
+				$told = (bool)$this->users->get($uid)?->getEMailAddress();
 			}
+		}
+		if (!$told && ($emails || !empty($in['mail']))) {
+			$this->invites->send($room, $this->link($room), $uid, empty($in['mail']) ? $this->addresses($uid, [], $emails) : $to);
 		}
 		$this->system($room, new Actor($uid, $this->name($uid), $uid, 'owner'), 'created');
 		$this->notifier->send($members, $kind === 'meeting' ? 'invited' : 'added', $room, ['by' => $uid, 'points' => count($points)], 'invite');
 		return $room;
+	}
+
+	/**
+	 * @param string[] $uids
+	 * @param string[] $emails
+	 * @return list<array{email:string,name:string,uid:string}> each address once, without the host
+	 */
+	private function addresses(string $host, array $uids, array $emails): array {
+		$out = [];
+		foreach ($uids as $u) {
+			$mail = $this->users->get($u)?->getEMailAddress();
+			if ($mail) {
+				$out[strtolower($mail)] = ['email' => $mail, 'name' => $this->name($u), 'uid' => $u];
+			}
+		}
+		foreach ($emails as $mail) {
+			$out[strtolower($mail)] ??= ['email' => $mail, 'name' => $mail, 'uid' => ''];
+		}
+		unset($out[strtolower((string)$this->users->get($host)?->getEMailAddress())]);
+		return array_values($out);
+	}
+
+	/** @return string[] */
+	public static function emails(array $in): array {
+		return array_slice(array_values(array_unique(array_filter(array_map(fn ($m) => is_string($m) ? trim($m) : '', $in), fn ($m) => filter_var($m, FILTER_VALIDATE_EMAIL) !== false))), 0, 50);
+	}
+
+	/** Mails people the way into a room that exists already: through the calendar if it has an event, otherwise directly. */
+	public function invite(array $room, string $by, array $uids, array $emails): int {
+		$to = $this->addresses($by, $uids, $emails);
+		if ($to && !($room['cal_object'] !== '' && $room['state'] === 'open' && ($room['starts_at'] > time() || $room['kind'] === 'space') && $this->calendar->invite($room, $to))) {
+			$this->invites->send($room, $this->link($room), $by, $to);
+		}
+		return count($to);
 	}
 
 	public function system(array $room, Actor $by, string $key, array $meta = []): void {

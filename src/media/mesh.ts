@@ -63,7 +63,7 @@ export class Mesh implements Transport {
 		pc.onconnectionstatechange = () => {
 			r.ready = pc.connectionState === 'connected'
 			r.failed = pc.connectionState === 'failed'
-			if (r.ready) { l.retry = 0; pc.getTransceivers().forEach((tr, i) => tune(tr.sender, (['audio', 'video', 'screen'] as const)[i], this.links.size)) }
+			if (r.ready) { l.retry = 0; this.fit() }
 			if (r.failed && this.links.get(sid) === l && l.retry++ < 6) {
 				const id = window.setTimeout(() => {
 					this.timers.delete(id)
@@ -78,6 +78,9 @@ export class Mesh implements Transport {
 		this.onChange()
 		return l
 	}
+
+	/** Whoever comes or goes changes how much every line may carry. */
+	private fit() { for (const l of this.links.values()) if (l.r.ready) l.pc.getTransceivers().forEach((tr, i) => tune(tr.sender, (['audio', 'video', 'screen'] as const)[i], this.links.size)) }
 
 	private async offer(sid: string) {
 		const l = this.make(sid)
@@ -133,7 +136,7 @@ export class Mesh implements Transport {
 		this.links.delete(sid); this.remotes.delete(sid)
 		l.pc.onconnectionstatechange = l.pc.onicecandidate = l.pc.ontrack = null
 		l.pc.close()
-		this.onChange()
+		this.fit(); this.onChange()
 	}
 
 	send(data: any) { const s = JSON.stringify(data); this.links.forEach((l) => { if (l.dc.readyState === 'open') l.dc.send(s) }) }

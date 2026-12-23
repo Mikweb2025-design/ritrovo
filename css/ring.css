@@ -6,3 +6,6 @@
 @keyframes ritrovo-in { from { transform: translate(-50%, -90px); } } @keyframes ritrovo-glow { 0% { outline: 0 solid #ffc65ccc; } 100% { outline: 22px solid #ffc65c00; } }
 @media (prefers-reduced-motion: reduce) { .ritrovo-ring { animation: none; } }
 #ritrovo-admin input[type=text], #ritrovo-admin input[type=password] { width: min(460px, 100%); } #ritrovo-admin p { margin-block: 12px; }
+
+#ritrovo-ai input[type=text], #ritrovo-ai input[type=password], #ritrovo-ai select { width: min(460px, 100%); } #ritrovo-ai p { margin-block: 10px; }
+.rtv-ai { border: 2px solid var(--color-border); border-radius: var(--border-radius-large, 12px); padding: 4px 18px 8px; margin-block: 14px; max-width: 560px; } .rtv-ai legend { font-weight: 700; padding-inline: 8px; }

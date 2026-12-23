@@ -19,6 +19,10 @@ class BootListener implements IEventListener {
 		if ($event instanceof BeforeTemplateRenderedEvent && $event->isLoggedIn() && $event->getResponse()->getRenderAs() === 'user') {
 			Util::addScript(Application::APP_ID, 'ritrovo-boot');
 			Util::addStyle(Application::APP_ID, 'ring');
+			if ($event->getResponse()->getApp() === 'calendar') {
+				Util::addScript(Application::APP_ID, 'ritrovo-calendar');
+				Util::addStyle(Application::APP_ID, 'calendar');
+			}
 		}
 	}
 }

@@ -56,6 +56,9 @@ export class RoomConn {
 	api<T = any>(method: string, path: string, body?: unknown) { return call<T>(method, `/r/${this.token}${path}`, body, this.headers) }
 	/** For answers that are not JSON. */
 	async fetch(path: string) { const r = await fetch(url(`/api/r/${this.token}${path}`), { headers: { requesttoken: csrf(), ...this.headers } }); if (!r.ok) throw new ApiError('file_gone', r.status); return r }
+	hurry = 0
+	private gone = new Map<string, number>()
+	left(sid: string) { this.gone.set(sid, Date.now()); this.sessions = this.sessions.map((s) => (s.sid === sid ? { ...s, inCall: false } : s)); this.emit() }
 	now() { return Date.now() / 1000 + this.skew }
 	get me() { return this.state?.me.id ?? boot().uid ?? '' }
 	get moderator() { return this.state?.me.role === 'owner' || this.state?.me.role === 'moderator' }
@@ -83,8 +86,8 @@ export class RoomConn {
 		// In the first moment the server does not know the call yet, and what is done then would not belong to it.
 		for (let i = 0; this.entering && !this.state?.call && i < 100; i++) { this.soon(); await new Promise((ok) => setTimeout(ok, 100)) }
 		const r = await this.api(method, path, body)
+		this.poke() // the others need not wait until this window has caught up
 		await this.refresh()
-		this.poke()
 		return r
 	}
 
@@ -93,7 +96,8 @@ export class RoomConn {
 	soon() { if (this.busy) this.again = true; else this.loop() }
 
 	private delay() {
-		if (this.inCall) return this.urgent ? 900 : 2500
+		// Two browsers that are just finding each other pass their first letters through the server.
+		if (this.inCall) return Date.now() < this.hurry ? 300 : this.urgent ? 900 : 2500
 		if (!this.admitted) return 2500
 		return document.hidden ? 15000 : 3000
 	}
@@ -108,7 +112,8 @@ export class RoomConn {
 			this.error = ''
 			if (r.admitted && !this.admitted) { this.admitted = true; await this.refresh() }
 			if (r.admitted) {
-				this.sessions = r.sessions
+				// Who just said goodbye may still be on the list of an answer that was already on its way.
+				this.sessions = r.sessions.map((s: Session) => (Date.now() - (this.gone.get(s.sid) ?? 0) < 4000 ? { ...s, inCall: false } : s))
 				if (r.messages.length && this.state) {
 					const known = new Set(this.state.messages.map((m) => m.id))
 					this.state = { ...this.state, messages: [...this.state.messages, ...r.messages.filter((m: Message) => !known.has(m.id))] }

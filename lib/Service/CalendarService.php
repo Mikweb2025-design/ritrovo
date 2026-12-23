@@ -15,7 +15,9 @@ use OCP\Calendar\ICalendarIsShared;
 use OCP\Calendar\ICalendarIsWritable;
 use OCP\Calendar\ICreateFromString;
 use OCP\Calendar\IManager;
+use OCP\IConfig;
 use OCP\IUserManager;
+use OCP\L10N\IFactory;
 use OCP\Server;
 use Psr\Log\LoggerInterface;
 use Sabre\VObject\Component\VCalendar;
@@ -23,9 +25,18 @@ use Sabre\VObject\Reader;
 
 /** Everything that touches calendars: events with invitations, their changes, free slots and tasks. */
 class CalendarService {
+	/** Marks a room that was made inside the calendar's editor and whose event is not saved yet. */
+	public const PENDING = '*';
+	/** Made in the editor and part of a saved event that is not the owner's own. */
+	public const KEPT = '**';
+	/** True while Ritrovo itself changes an event, so it does not follow its own steps. */
+	public static bool $writing = false;
+
 	public function __construct(
 		private IManager $manager,
 		private IUserManager $users,
+		private IFactory $l10n,
+		private IConfig $config,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -49,6 +60,29 @@ class CalendarService {
 		return $first;
 	}
 
+	/** The host's own time zone, described in the event so that every mail program understands it. */
+	private function zone(string $uid, VCalendar $v, int $at): DateTimeZone {
+		try {
+			$zone = new DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', '') ?: date_default_timezone_get());
+		} catch (\Throwable) {
+			$zone = new DateTimeZone('UTC');
+		}
+		if (in_array($zone->getName(), ['UTC', 'Etc/UTC', 'GMT'], true)) {
+			return new DateTimeZone('UTC');
+		}
+		$t = $v->add('VTIMEZONE', ['TZID' => $zone->getName()]);
+		$say = fn (int $s): string => sprintf('%s%02d%02d', $s < 0 ? '-' : '+', intdiv(abs($s), 3600), intdiv(abs($s) % 3600, 60));
+		$all = $zone->getTransitions($at - 400 * 86400, $at + 400 * 86400) ?: [];
+		$before = $all[0]['offset'] ?? 0;
+		foreach (count($all) > 1 ? array_slice($all, 1) : $all as $x) {
+			$t->add($v->createComponent($x['isdst'] ? 'DAYLIGHT' : 'STANDARD', [
+				'DTSTART' => gmdate('Ymd\THis', count($all) > 1 ? $x['ts'] + $before : 0), 'TZOFFSETFROM' => $say($before), 'TZOFFSETTO' => $say($x['offset']), 'TZNAME' => $x['abbr'],
+			]));
+			$before = $x['offset'];
+		}
+		return $zone;
+	}
+
 	/**
 	 * Creates the event in the organiser's calendar. Nextcloud itself invites the attendees.
 	 * @param array{name:string,about:string,starts_at:int,ends_at:int,token:string} $room
@@ -62,14 +96,15 @@ class CalendarService {
 			return null;
 		}
 		$v = new VCalendar(['PRODID' => '-//Ritrovo//Nextcloud//EN']);
-		$utc = new DateTimeZone('UTC');
+		$zone = $this->zone($uid, $v, $room['starts_at']);
+		$join = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($user))->t('Join the video call');
 		$e = $v->add('VEVENT', [
 			'UID' => 'ritrovo-' . $room['token'],
 			'SUMMARY' => $room['name'],
-			'DTSTART' => (new DateTimeImmutable('@' . $room['starts_at']))->setTimezone($utc),
-			'DTEND' => (new DateTimeImmutable('@' . $room['ends_at']))->setTimezone($utc),
+			'DTSTART' => (new DateTimeImmutable('@' . $room['starts_at']))->setTimezone($zone),
+			'DTEND' => (new DateTimeImmutable('@' . $room['ends_at']))->setTimezone($zone),
 			'LOCATION' => $link,
-			'DESCRIPTION' => trim($room['about'] . "\n\n" . $link),
+			'DESCRIPTION' => trim($room['about'] . "\n\n" . $join . ":\n" . $link),
 			'STATUS' => 'CONFIRMED',
 			'SEQUENCE' => 0,
 		]);
@@ -86,20 +121,57 @@ class CalendarService {
 		$alarm = $e->add('VALARM', ['ACTION' => 'DISPLAY', 'DESCRIPTION' => $room['name']]);
 		$alarm->add('TRIGGER', '-PT5M');
 		$object = 'ritrovo-' . $room['token'] . '.ics';
+		self::$writing = true;
 		try {
 			$cal->createFromString($object, $v->serialize());
 			return [$cal->getUri(), $object];
 		} catch (\Throwable $ex) {
 			$this->logger->warning('Ritrovo could not create the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
 			return null;
+		} finally {
+			self::$writing = false;
 		}
 	}
 
 	/** Moves the end or cancels the event as its organiser, so attendees get the usual calendar update. */
 	public function change(array $room, ?int $end, bool $cancel = false): bool {
+		return $this->edit($room, function ($e) use ($end, $cancel): void {
+			if ($end !== null) {
+				unset($e->DURATION);
+				$e->DTEND = (new DateTimeImmutable('@' . $end))->setTimezone($e->DTSTART->getDateTime()->getTimezone());
+			}
+			if ($cancel) {
+				$e->STATUS = 'CANCELLED';
+			}
+		});
+	}
+
+	/**
+	 * Adds people to the event; Nextcloud then mails them the invitation.
+	 * @param list<array{email:string,name:string}> $attendees
+	 */
+	public function invite(array $room, array $attendees): bool {
+		$host = $this->users->get($room['owner']);
+		$mail = $host?->getEMailAddress();
+		return $mail && $this->edit($room, function ($e) use ($attendees, $host, $mail): void {
+			if (!isset($e->ORGANIZER)) {
+				$e->add('ORGANIZER', 'mailto:' . $mail, ['CN' => $host->getDisplayName()]);
+				$e->add('ATTENDEE', 'mailto:' . $mail, ['CN' => $host->getDisplayName(), 'PARTSTAT' => 'ACCEPTED', 'ROLE' => 'CHAIR']);
+			}
+			$known = array_map(fn ($a) => strtolower((string)$a), $e->select('ATTENDEE'));
+			foreach ($attendees as $a) {
+				if (!in_array('mailto:' . strtolower($a['email']), $known, true)) {
+					$e->add('ATTENDEE', 'mailto:' . $a['email'], ['CN' => $a['name'], 'PARTSTAT' => 'NEEDS-ACTION', 'RSVP' => 'TRUE', 'ROLE' => 'REQ-PARTICIPANT']);
+				}
+			}
+		});
+	}
+
+	private function edit(array $room, callable $how): bool {
 		if ($room['cal_object'] === '') {
 			return false;
 		}
+		self::$writing = true;
 		try {
 			$embedded = new EmbeddedCalDavServer(false);
 			$server = $embedded->getServer();
@@ -112,13 +184,7 @@ class CalendarService {
 			$old = $node->get();
 			$v = Reader::read(is_resource($old) ? (string)stream_get_contents($old) : (string)$old);
 			$e = $v->VEVENT;
-			if ($end !== null) {
-				unset($e->DURATION);
-				$e->DTEND = (new DateTimeImmutable('@' . $end))->setTimezone(new DateTimeZone('UTC'));
-			}
-			if ($cancel) {
-				$e->STATUS = 'CANCELLED';
-			}
+			$how($e);
 			$e->SEQUENCE = (int)(string)($e->SEQUENCE ?? 0) + 1;
 			$e->DTSTAMP = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 			$plugin = $server->getPlugin('caldav-schedule');
@@ -130,6 +196,8 @@ class CalendarService {
 		} catch (\Throwable $ex) {
 			$this->logger->warning('Ritrovo could not update the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
 			return false;
+		} finally {
+			self::$writing = false;
 		}
 	}
 

@@ -25,6 +25,7 @@ use OCP\AppFramework\Http\Attribute\BruteForceProtection;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\FileDisplayResponse;
@@ -171,7 +172,7 @@ class RoomController extends Base {
 					'answers' => $r['state'] === 'revealed' ? array_map(fn ($a) => ['name' => $a['actor_name'], 'body' => $a['body']], $answers[$r['id']] ?? []) : []],
 					array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
 				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] : null,
-				'speech' => ['can' => $this->speech->canWrite(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
+				'speech' => ['can' => $this->speech->canWrite(), 'live' => $this->speech->isLive(), 'tr' => $this->speech->canTranslate(), 'ai' => $this->speech->canAsk(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
 					'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0,
 					'lines' => $heard ? array_map(fn ($x) => ['id' => $x['id'], 'actor' => $x['actor'], 'name' => $x['actor_name'], 'at' => $x['at'], 'body' => $x['body'], 'lang' => (string)($x['lang'] ?? '')], $this->speech->lines($heard['id'], 400)) : []],
 				'messages' => $this->rooms->messages($room, 120),
@@ -441,6 +442,7 @@ class RoomController extends Base {
 	}
 
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 40, period: 3600)]
 	public function addMembers(string $token, array $members = []): JSONResponse {
 		return $this->answer(function () use ($token, $members): void {
 			[$room, $me] = $this->access->moderator($token);
@@ -451,8 +453,27 @@ class RoomController extends Base {
 			if ($new) {
 				$this->rooms->system($room, $me, 'added', ['names' => array_map(fn ($u) => $this->rooms->name($u), array_slice($new, 0, 20)), 'count' => count($new)]);
 				$this->notifier->send($new, 'added', $room, ['by' => $me->uid], 'invite');
+				$this->rooms->invite($room, (string)$me->uid, $new, []);
 				$this->db->bump($room['id']);
 			}
+		});
+	}
+
+	/** Invites people without an account. The link has to work for them, so the room opens for guests. */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 40, period: 3600)]
+	public function invite(string $token, array $emails = []): JSONResponse {
+		return $this->answer(function () use ($token, $emails): array {
+			[$room, $me] = $this->access->moderator($token);
+			$list = RoomService::emails($emails);
+			if (!$list) {
+				throw new Refused('bad_mail', 400);
+			}
+			if ($room['guests'] !== 1) {
+				$this->db->update('rtv_rooms', ['guests' => 1], ['id' => $room['id']]);
+				$this->db->bump($room['id']);
+			}
+			return ['sent' => $this->rooms->invite($room, (string)$me->uid, [], $list)];
 		});
 	}
 

@@ -6,16 +6,10 @@ import { surface } from './gl'
  * Every picture throws its own colours on the wall behind it, stronger while that person speaks.
  */
 const LAMPS = 12, CELL = 32
-const AIR = `#version 300 es
-precision highp float;
-uniform vec3 res; uniform float time, phase, late, ring; uniform int count; uniform vec4 box[${LAMPS}]; uniform vec2 lamp[${LAMPS}]; uniform vec4 table; uniform sampler2D faces; uniform int world; uniform float loud;
-out vec4 o;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+/** The places themselves, also used behind people. Needs: res, time, phase, late, world, loud. */
+export const SKIES = `float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p) { return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p * 4.3 + 19.) * .15; }
-vec3 face(int i, vec2 uv) { uv = clamp(uv, .06, .94); return texture(faces, vec2((float(i) + uv.x) / ${LAMPS}., uv.y)).rgb; }
-// the same picture out of focus: what a lit wall sees of it
-vec3 haze(int i, vec2 uv) { uv = .5 + clamp(uv - .5, -.5, .5) * .56; vec3 s = vec3(0.); for (int k = 0; k < 8; k++) { float a = float(k) * .7854; s += face(i, uv + vec2(cos(a), sin(a)) * (k % 2 == 0 ? .22 : .11)); } return s / 8.; }
 float stars(vec2 q, float size) { vec2 g = q * size, i = floor(g), f = fract(g) - .5; float h = hash(i); vec2 c = (vec2(hash(i + 3.1), hash(i + 7.7)) - .5) * .7; return step(.72, h) * smoothstep(.09 * h, 0., length(f - c)) * (.45 + .55 * sin(time * (.6 + h * 2.) + h * 40.)); }
 // curtains of light that burn brighter while people talk
 vec3 curtains(vec2 q, float y) {
@@ -94,6 +88,14 @@ vec3 sky(vec2 uv) {
 	vec3 c = world == 1 ? aurora(uv, q) : world == 2 ? sea(uv, q) : world == 3 ? cosmos(uv, q) : rain(uv, q);
 	return c + vec3(.62, .14, .07) * late * pow(uv.y, 3.) * .6;
 }
+`
+const AIR = `#version 300 es
+precision highp float;
+uniform vec3 res; uniform float time, phase, late, ring; uniform int count; uniform vec4 box[${LAMPS}]; uniform vec2 lamp[${LAMPS}]; uniform vec4 table; uniform sampler2D faces; uniform int world; uniform float loud;
+out vec4 o;
+${SKIES}vec3 face(int i, vec2 uv) { uv = clamp(uv, .06, .94); return texture(faces, vec2((float(i) + uv.x) / ${LAMPS}., uv.y)).rgb; }
+// the same picture out of focus: what a lit wall sees of it
+vec3 haze(int i, vec2 uv) { uv = .5 + clamp(uv - .5, -.5, .5) * .56; vec3 s = vec3(0.); for (int k = 0; k < 8; k++) { float a = float(k) * .7854; s += face(i, uv + vec2(cos(a), sin(a)) * (k % 2 == 0 ? .22 : .11)); } return s / 8.; }
 void main() {
 	vec2 p = vec2(gl_FragCoord.x, res.y * res.z - gl_FragCoord.y) / res.z, uv = p / res.xy;
 	vec3 c = sky(uv);
@@ -165,7 +167,7 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 		const pen = small.getContext('2d', { willReadFrequently: false })!
 		const box = new Float32Array(LAMPS * 4), lamp = new Float32Array(LAMPS * 2), soft = new Float32Array(LAMPS)
 		const m = { ...now.current }
-		let loud = 0
+		let loud = 0, talk = 0
 		let tex: WebGLTexture | null = null, drawn = 0
 		const s = surface(cv, AIR, ({ gl, u, dt, time }) => {
 			if (!tex) {
@@ -187,12 +189,12 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 				if (pic) { const W = (pic as HTMLVideoElement).videoWidth || (pic as HTMLImageElement).naturalWidth || 1, H = (pic as HTMLVideoElement).videoHeight || (pic as HTMLImageElement).naturalHeight || 1, q = Math.min(W, H); try { pen.drawImage(pic, (W - q) / 2, (H - q) / 2, q, q, i * CELL, 0, CELL, CELL) } catch { /* not ready yet */ } }
 			})
 			if (fresh && els.length) { drawn = time; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, small) }
-			let top = 0; for (let i = 0; i < els.length; i++) top = Math.max(top, soft[i]); loud += (Math.min(1, top * 1.6) - loud) * (1 - Math.exp(-3 * dt))
+			let top = 0; for (let i = 0; i < els.length; i++) top = Math.max(top, soft[i]); loud += (Math.min(1, top * 1.6) - loud) * (1 - Math.exp(-3 * dt)); if (top > 0.04) talk = performance.now()
 			gl.uniform1i(u('world'), WORLDS.indexOf(get.current.world)); gl.uniform1f(u('loud'), loud); gl.uniform1i(u('count'), els.length); gl.uniform4fv(u('box'), box); gl.uniform2fv(u('lamp'), lamp)
 			gl.uniform1f(u('phase'), m.phase); gl.uniform1f(u('late'), m.late); gl.uniform1f(u('ring'), m.ring)
 			const b = get.current.table?.()?.getBoundingClientRect()
 			gl.uniform4f(u('table'), b ? b.left - o.left + b.width / 2 : 0, b ? b.top - o.top + b.height / 2 : 0, b ? b.width / 2 : 0, b ? b.height / 2 : 0)
-		}, { scale: table || lamps ? 0.75 : 0.5, fps: 30 })
+		}, { scale: () => ({ dusk: table || lamps ? 0.75 : 0.5, aurora: 0.5, sea: 0.55, cosmos: 0.45, rain: 0.7 })[get.current.world], fps: () => (performance.now() - talk < 1500 || get.current.world === 'rain' ? 30 : 20) }) // while nobody speaks, the walls move slowly anyway
 		setOk(!!s)
 		return () => s?.stop()
 	}, [])

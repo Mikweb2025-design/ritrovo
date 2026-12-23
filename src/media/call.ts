@@ -1,12 +1,13 @@
 import type { RoomConn } from '../room'
 import { root, token as csrf } from '../nc'
-import { mine } from '../lang'
+import { home, mine } from '../lang'
 import { Mesh } from './mesh'
-import { Scribe } from './scribe'
+import { dress, dresser, isPlace, loadLook, saveLook, type Back, type Look } from './look'
+import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
 import type { Transport } from './transport'
 
-export interface Prefs { mic: boolean, cam: boolean, micId?: string, camId?: string, blur?: boolean }
+export interface Prefs { mic: boolean, cam: boolean, micId?: string, camId?: string }
 export const loadPrefs = (): Prefs => { try { return { mic: true, cam: true, ...JSON.parse(localStorage.getItem('ritrovo.devices') ?? '{}') } } catch { return { mic: true, cam: true } } }
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('ritrovo.devices', JSON.stringify(p)) } catch { /* private window */ } }
 
@@ -62,6 +63,9 @@ export async function store(conn: RoomConn, blob: Blob, name: string, ext: strin
 
 export interface Flyer { id: number, emoji: string, sid: string }
 
+/** What somebody is saying right now. `id` is the line in the transcript once the sentence is over. */
+export interface Caption { sid: string, n: number, id: number, body: string, lang: string, end: boolean, at: number }
+
 /** The running call: own devices, transport, loudness, reactions and recording. */
 export class Call {
 	mic: MediaStreamTrack | null = null
@@ -72,6 +76,7 @@ export class Call {
 	speaking = ''
 	levels = new Map<string, number>()
 	flyers: Flyer[] = []
+	captions: Caption[] = []
 	problem = ''
 	pushTalk = false
 	joinedAt = 0
@@ -80,6 +85,14 @@ export class Call {
 	/** Everybody decides alone whether their own voice is written down. */
 	writeMe = true
 	onParty: (sid: string) => void = () => {}
+	private ears = new Map<string, Set<(from: string, d: any) => void>>()
+	private ending: Promise<void> | null = null
+	/** Who has left their chair; the outline behind the background tells. */
+	away = new Set<string>()
+	/** Somebody asks everyone to sit in the same place. */
+	place: { from: string, back: Back } | null = null
+	private awayAt = 0
+	onOver: () => void = () => {}
 	/** 0 is the main room. */
 	group = 0
 	private movedAt = 0
@@ -87,6 +100,8 @@ export class Call {
 	/** What arrives while the connection to a new group is still being made. */
 	private early: [string, any][] = []
 	private scribe: Scribe | null = null
+	/** Sentences are numbered through, also when writing down was off for a while. */
+	private saidUpTo = 0
 	private meters = new Map<string, { track: MediaStreamTrack, level: () => number, stop: () => void, dead: () => boolean }>()
 	private direct: (() => void) | null = null
 	private tick = 0
@@ -97,10 +112,11 @@ export class Call {
 	constructor(public conn: RoomConn) {}
 
 	async start(tracks: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) {
-		this.mic = tracks.mic; this.cam = tracks.cam; this.conn.entering = true
+		this.mic = tracks.mic; this.cam = tracks.cam; this.dressed(); this.conn.entering = true
 		this.joinedAt = this.conn.now()
 		audio().resume().catch(() => {}); ears()
 		await this.link()
+		if (this.ending) return
 		this.conn.onSignal = (f, d) => { if (this.transport) this.transport.signal(f, d); else this.early.push([f, d]) }
 		this.conn.onSessions = () => this.sync()
 		this.conn.poke = () => this.transport?.send({ k: 'poke' })
@@ -133,9 +149,16 @@ export class Call {
 
 	private use(t: Transport) {
 		this.transport = t
+		this.conn.hurry = Date.now() + 5000
 		t.onChange = () => { this.urgent(); this.conn.emit() }
 		t.onData = (from, d) => {
 			if (d.k === 'poke') this.conn.soon()
+			if (d.k === 'away' && this.away.has(from) !== !!d.on) { if (d.on) this.away.add(from); else this.away.delete(from); this.conn.emit() }
+			if (d.k === 'place' && isPlace(d.b)) { this.place = { from, back: d.b }; this.conn.emit() }
+			if (d.k === 'bye') { this.conn.left(from); this.sync(); this.conn.soon() }
+			if (d.k === 'over' && this.conn.sessions.find((s) => s.sid === from && this.isModerator(s.actor))) { this.onOver(); return }
+			this.ears.get(d.k)?.forEach((f) => f(from, d))
+			if (d.k === 'cap' && !this.group && typeof d.body === 'string') this.caption(from, { n: +d.n || 0, id: +d.id || 0, body: d.body.slice(0, 900), lang: /^[a-z]{2,3}$/.test(d.lang) ? d.lang : '', end: !!d.end })
 			if (d.k === 'react' && typeof d.e === 'string') this.fly(d.e.slice(0, 8), from)
 			if (d.k === 'mute' && this.conn.sessions.find((s) => s.sid === from && this.isModerator(s.actor)) && this.mic?.enabled) { this.setMic(false); this.problem = 'muted' }
 		}
@@ -168,6 +191,7 @@ export class Call {
 		const here = this.conn.sessions.filter((s) => s.inCall && (s.group ?? 0) === own).map((s) => s.sid)
 		const fresh = here.some((s) => !this.transport?.remotes.has(s))
 		this.transport?.update(here)
+		if (fresh) this.conn.hurry = Date.now() + 5000
 		if (fresh && this.transport instanceof Sfu) { const sfu = this.transport; window.setTimeout(() => { if (this.transport === sfu) sfu.announce() }, 1500) }
 		this.urgent()
 	}
@@ -180,10 +204,16 @@ export class Call {
 		this.conn.emit()
 	}
 
+	/** Whoever changes their mind while a device wakes up gets the last thing they asked for. */
+	private turns = { mic: 0, cam: 0 }
 	async setMic(on: boolean) {
 		this.problem = ''
+		const turn = ++this.turns.mic
 		if (on && (!this.mic || this.mic.readyState === 'ended')) {
-			try { this.mic = await capture('mic', this.prefs.micId); this.push() } catch { this.problem = 'mic'; this.conn.emit(); return }
+			let raw: MediaStreamTrack
+			try { raw = await capture('mic', this.prefs.micId) } catch { if (turn === this.turns.mic) { this.problem = 'mic'; this.conn.emit() } return }
+			if (turn !== this.turns.mic || this.ending) { raw.stop(); return }
+			this.mic?.stop(); this.mic = raw; this.push()
 		}
 		if (this.mic) this.mic.enabled = on
 		this.prefs.mic = on; savePrefs(this.prefs); this.flags()
@@ -191,10 +221,43 @@ export class Call {
 
 	async setCam(on: boolean) {
 		this.problem = ''
+		const turn = ++this.turns.cam
 		if (on) {
-			try { this.cam = await capture('cam', this.prefs.camId) } catch { this.problem = 'cam'; this.conn.emit(); return }
-		} else { this.cam?.stop(); this.cam = null } // the camera light really goes off
+			let raw: MediaStreamTrack
+			try { raw = await capture('cam', this.prefs.camId) } catch { if (turn === this.turns.cam) { this.problem = 'cam'; this.conn.emit() } return }
+			if (turn !== this.turns.cam || this.ending) { raw.stop(); return }
+			this.cam?.stop(); this.cam = null
+			try { this.cam = dress(raw, loadLook()); this.dressed() } catch { raw.stop(); this.problem = 'look'; this.conn.emit(); return }
+		} else { this.cam?.stop(); this.cam = null; this.isAway(false) } // the camera light really goes off
 		this.push(); this.prefs.cam = on; savePrefs(this.prefs); this.flags()
+	}
+
+	/** Changes the background or filter while the picture runs. */
+	setLook(l: Look) {
+		saveLook(l)
+		if (!this.cam) { this.conn.emit(); return }
+		const was = this.cam
+		this.problem = ''
+		try { this.cam = dress(was, l) } catch (e) { console.error('ritrovo: look', e); this.problem = 'look'; if (l.back !== 'none') { this.setCam(false); this.problem = 'look' } this.conn.emit(); return } // rather no picture than the real room
+		if (this.cam !== was) { this.dressed(); this.push() }
+		this.conn.emit()
+	}
+
+	/** Everybody sits in another part of the same place. */
+	invite(back: Back) { this.transport?.send({ k: 'place', b: back }) }
+
+	private dressed() {
+		this.isAway(false)
+		const d = dresser(this.cam)
+		if (!d) return
+		d.shift = (this.conn.sessions.filter((s) => s.inCall).findIndex((s) => s.sid === this.conn.sid) + 1) * 0.37
+		d.onAway = (on) => this.isAway(on)
+		d.onFail = () => { this.problem = 'look'; this.conn.emit() }
+	}
+	private isAway(on: boolean) {
+		if (this.away.has(this.conn.sid) === on) return
+		if (on) this.away.add(this.conn.sid); else this.away.delete(this.conn.sid)
+		this.awayAt = Date.now(); this.transport?.send({ k: 'away', on }); this.conn.emit()
 	}
 
 	async setScreen(on: boolean) {
@@ -213,6 +276,14 @@ export class Call {
 	react(e: string) { this.transport?.send({ k: 'react', e }); this.fly(e, this.conn.sid) }
 	muteAll() { this.transport?.send({ k: 'mute' }) }
 
+	private caption(sid: string, c: Omit<Caption, 'sid' | 'at'>) {
+		const at = this.conn.now(), old = this.captions.find((x) => x.sid === sid && x.n === c.n)
+		if (old?.end) return // a late draft
+		const rest = this.captions.filter((x) => x !== old && at - x.at < 30)
+		this.captions = c.body ? old ? this.captions.map((x) => (x === old ? { ...c, sid, at } : x)) : [...rest, { ...c, sid, at }].slice(-12) : rest
+		this.conn.emit()
+	}
+
 	private fly(emoji: string, sid: string) {
 		const f = { id: ++this.flyId, emoji, sid }
 		this.flyers = [...this.flyers.slice(-24), f]
@@ -222,15 +293,29 @@ export class Call {
 	}
 
 	private listen() {
+		const d = dresser(this.cam)
+		if (d) d.enough = this.transport?.kind === 'server' || (this.transport?.remotes.size ?? 0) < 2 ? 720 : 360
+		if (d) d.voice = Math.min(1, (this.levels.get(this.conn.sid) ?? 0) * 2)
+		if (this.away.has(this.conn.sid) && Date.now() - this.awayAt > 5000) { this.awayAt = Date.now(); this.transport?.send({ k: 'away', on: true }) } // for those who came later
 		const want = new Map<string, MediaStreamTrack>()
 		if (this.mic) want.set(this.conn.sid, this.mic)
 		this.transport?.remotes.forEach((r, sid) => { const a = r.cam.getAudioTracks()[0]; if (a) want.set(sid, a) })
 		for (const [sid, m] of this.meters) if (want.get(sid) !== m.track || m.dead()) { m.stop(); this.meters.delete(sid); this.levels.delete(sid) }
 		for (const [sid, track] of want) if (!this.meters.has(sid)) this.meters.set(sid, { track, ...meter(track) })
 		const write = !!this.conn.state?.call?.transcript && this.writeMe && !this.group
-		if (write && !this.scribe) {
-			const id = this.conn.callId
-			this.scribe = new Scribe((b, at, seconds) => { const d = new FormData(); d.append('file', b, 'speech'); d.append('callId', String(id)); d.append('lang', mine.speak); d.append('at', String(at)); d.append('seconds', String(seconds)); return this.conn.api('POST', '/speech', d).then(() => { this.conn.soon(); this.transport?.send({ k: 'poke' }) }) }, () => this.conn.now(), () => this.conn.state?.speech.waiting ?? 0)
+		if (write && !this.scribe && this.conn.callId) {
+			const id = this.conn.callId, base = this.saidUpTo + 1
+			this.scribe = new Scribe(({ sound, at, seconds, draft }) => {
+				const d = new FormData()
+				d.append('file', sound, 'speech')
+				for (const [k, v] of Object.entries({ callId: id, lang: mine.speak, home: home(), at, seconds })) d.append(k, String(v))
+				return this.conn.api<Heard>('POST', draft ? '/speech/draft' : '/speech', d)
+			}, (k, h, end) => {
+				const n = base + k; this.saidUpTo = Math.max(this.saidUpTo, n)
+				const c = { n, id: h.id ?? 0, body: h.body.slice(0, 900), lang: h.lang, end }
+				this.caption(this.conn.sid, c); this.transport?.send({ k: 'cap', ...c })
+				if (end) this.conn.soon()
+			}, () => this.conn.now(), () => this.conn.state?.speech.waiting ?? 0, () => !!this.conn.state?.speech.live)
 		}
 		if (!write && this.scribe) { this.scribe.stop(); this.scribe = null }
 		let top = '', max = 0.09
@@ -286,7 +371,7 @@ export class Call {
 			stop: async () => {
 				await new Promise<void>((ok) => { rec.onstop = () => ok(); rec.stop() })
 				clearInterval(timer); clearInterval(wire); srcs.forEach((s) => s.disconnect())
-				this.recorder = null; this.saving = true; this.flags()
+				this.recorder = null; this.saving = true; if (!this.ending) this.flags()
 				try { await store(this.conn, new Blob(chunks, { type: type?.split(';')[0] }), name, type?.includes('mp4') ? 'mp4' : 'webm', { callId, from: Math.floor(from) }) } catch (e) { console.error('ritrovo: recording', e); this.problem = 'rec' }
 				this.saving = false; this.conn.emit()
 			},
@@ -294,18 +379,31 @@ export class Call {
 		this.flags()
 	}
 
-	async stop() {
-		if (this.recorder) await this.recorder.stop()
-		clearInterval(this.tick)
-		if (this.scribe) { const s = this.scribe; this.scribe = null; await s.stop() }
+	/** Listens for one kind of message from the others. */
+	on(kind: string, fn: (from: string, d: any) => void) { const l = this.ears.get(kind) ?? new Set(); l.add(fn); this.ears.set(kind, l); return () => { l.delete(fn) } }
+
+	/** Tells the others at once; the server confirms it a moment later. */
+	farewell(all = false) { this.transport?.send({ k: all ? 'over' : 'bye' }) }
+
+	/**
+	 * Devices, sound and connections end in this very moment. What still has to be sent, the last words and a recording,
+	 * goes on in the background; the promise tells when that is done.
+	 */
+	stop(): Promise<void> {
+		if (this.ending) return this.ending
+		clearInterval(this.tick); this.turns.mic++; this.turns.cam++
+		const rec = this.recorder?.stop().catch((e) => console.error('ritrovo: recording', e)), last = this.scribe?.stop()
+		this.scribe = null
 		this.meters.forEach((m) => m.stop()); this.meters.clear()
 		;[this.mic, this.cam, this.screen].forEach((x) => x?.stop())
 		this.mic = this.cam = this.screen = null
 		this.turn++; this.group = 0
-		this.transport?.close(); this.transport = null
+		const line = this.transport; this.transport = null
+		window.setTimeout(() => line?.close(), 120) // the farewell still has to get out
 		this.conn.inCall = this.conn.entering = false; this.conn.callId = 0
 		this.conn.live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0, direct: false }
 		this.conn.onSignal = () => {}; this.conn.onSessions = () => {}; this.conn.poke = () => {}
 		this.conn.soon()
+		return this.ending = Promise.all([rec, last]).then(() => {})
 	}
 }

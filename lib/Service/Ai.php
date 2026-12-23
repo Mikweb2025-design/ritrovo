@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Service;
+
+use OCA\Ritrovo\Exception\Refused;
+use OCP\AppFramework\Services\IAppConfig;
+use OCP\Http\Client\IClientService;
+
+/**
+ * The AI services the administrator connected to Ritrovo itself, next to those of Nextcloud.
+ * Two ways of talking are known: the one of OpenAI, which nearly everybody understands, and the one of Claude.
+ */
+class Ai {
+	/** @var list<array>|null */
+	private ?array $all = null;
+
+	public function __construct(
+		private IAppConfig $config,
+		private IClientService $http,
+	) {
+	}
+
+	/** @return list<array{id:string,name:string,kind:string,url:string,key:string,speech:string,text:string}> */
+	private function all(): array {
+		return $this->all ??= json_decode($this->config->getAppValueString('ais', '[]'), true) ?: [];
+	}
+
+	private function get(string $id): ?array {
+		foreach ($this->all() as $a) {
+			if ($a['id'] === $id && $id !== '') {
+				return $a;
+			}
+		}
+		return null;
+	}
+
+	public function forSpeech(): ?array {
+		$a = $this->get($this->config->getAppValueString('ai_speech'));
+		return $a !== null && $a['speech'] !== '' ? $a : null;
+	}
+
+	public function forText(): ?array {
+		$a = $this->get($this->config->getAppValueString('ai_text'));
+		return $a !== null && $a['text'] !== '' ? $a : null;
+	}
+
+	/** For the settings page. A key never leaves the server again. */
+	public function view(): array {
+		return ['ais' => array_map(fn ($a) => ['key' => '', 'hasKey' => $a['key'] !== ''] + $a, $this->all()), 'speech' => $this->config->getAppValueString('ai_speech'), 'text' => $this->config->getAppValueString('ai_text')];
+	}
+
+	private function clean(#[\SensitiveParameter] array $a): array {
+		$url = rtrim(trim((string)($a['url'] ?? '')), '/');
+		if (!preg_match('#^https?://[^\s/?\#@]+(/[^\s?\#]*)?$#', $url)) {
+			throw new Refused('bad_address', 400);
+		}
+		$id = preg_match('/^[a-z0-9]{4,20}$/', (string)($a['id'] ?? '')) ? $a['id'] : bin2hex(random_bytes(5));
+		$old = $this->get($id);
+		$key = trim((string)($a['key'] ?? ''));
+		// A stored key only ever goes to the address it was entered for.
+		return ['id' => $id, 'name' => mb_substr(trim((string)($a['name'] ?? '')), 0, 60) ?: (string)parse_url($url, PHP_URL_HOST), 'kind' => ($a['kind'] ?? '') === 'claude' ? 'claude' : 'openai', 'url' => $url,
+			'key' => $key !== '' ? $key : ($old !== null && $old['url'] === $url ? $old['key'] : ''),
+			'speech' => ($a['kind'] ?? '') === 'claude' ? '' : mb_substr(trim((string)($a['speech'] ?? '')), 0, 120), 'text' => mb_substr(trim((string)($a['text'] ?? '')), 0, 120)];
+	}
+
+	public function save(#[\SensitiveParameter] array $ais, string $speech, string $text): void {
+		$all = array_map(fn ($a) => $this->clean((array)$a), array_slice(array_values($ais), 0, 20));
+		$this->config->setAppValueString('ais', json_encode($all, JSON_THROW_ON_ERROR), sensitive: true);
+		$ids = array_column($all, 'id');
+		$this->config->setAppValueString('ai_speech', in_array($speech, $ids, true) ? $speech : '');
+		$this->config->setAppValueString('ai_text', in_array($text, $ids, true) ? $text : '');
+		$this->all = $all;
+	}
+
+	/** Asks a service, saved or not yet, which models it has. */
+	public function models(#[\SensitiveParameter] array $raw): array {
+		$a = $this->clean($raw);
+		$r = $this->ask($a, 'GET', '/models', ['query' => $a['kind'] === 'claude' ? ['limit' => 100] : []], 15);
+		$ids = array_values(array_filter(array_map(fn ($m) => (string)($m['id'] ?? ''), $r['data'] ?? [])));
+		sort($ids);
+		return $ids;
+	}
+
+	private function ask(#[\SensitiveParameter] array $a, string $method, string $path, #[\SensitiveParameter] array $o, int $timeout): array {
+		$base = $a['url'];
+		if ($a['kind'] === 'claude' && !str_ends_with($base, '/v1')) {
+			$base .= '/v1';
+		}
+		$head = $a['kind'] === 'claude' ? ['x-api-key' => $a['key'], 'anthropic-version' => '2023-06-01'] : ($a['key'] !== '' ? ['Authorization' => 'Bearer ' . $a['key']] : []);
+		// The administrator chose the address; a service in the own network is as welcome as any other.
+		try {
+			$r = $this->http->newClient()->request($method, $base . $path, $o + ['headers' => $head, 'timeout' => $timeout, 'connect_timeout' => 5, 'http_errors' => false, 'allow_redirects' => false, 'nextcloud' => ['allow_local_address' => true]]);
+		} catch (\Throwable $e) {
+			// The original error carries the request with its key; that must not reach the log.
+			throw new \RuntimeException('AI service not reachable (' . (new \ReflectionClass($e))->getShortName() . ')');
+		}
+		$body = $r->getBody();
+		$data = json_decode(is_resource($body) ? (string)stream_get_contents($body) : (string)$body, true);
+		if ($r->getStatusCode() !== 200 || !is_array($data)) {
+			$why = $data['error']['message'] ?? $data['messages'][0]['message'] ?? $data['message'] ?? '';
+			throw new \RuntimeException('AI service answered ' . $r->getStatusCode() . (is_string($why) && $why !== '' ? ': ' . mb_substr($why, 0, 200) : ''));
+		}
+		return $data;
+	}
+
+	public function hear(#[\SensitiveParameter] array $a, #[\SensitiveParameter] string $sound, string $ext, string $lang): string {
+		$parts = [['name' => 'model', 'contents' => $a['speech']], ['name' => 'file', 'contents' => $sound, 'filename' => 'speech.' . $ext]];
+		if ($lang !== '') {
+			$parts[] = ['name' => 'language', 'contents' => $lang];
+		}
+		return (string)($this->ask($a, 'POST', '/audio/transcriptions', ['multipart' => $parts], 60)['text'] ?? '');
+	}
+
+	public function write(#[\SensitiveParameter] array $a, string $task, #[\SensitiveParameter] string $text, int $timeout = 60): string {
+		if ($a['kind'] === 'claude') {
+			// These jobs are short; from generation 5 on, low effort answers fastest.
+			$quick = preg_match('/^claude-[a-z]+-[5-9]/', $a['text']) ? ['output_config' => ['effort' => 'low']] : [];
+			$r = $this->ask($a, 'POST', '/messages', ['json' => ['model' => $a['text'], 'max_tokens' => 8000, 'system' => $task, 'messages' => [['role' => 'user', 'content' => $text]]] + $quick], $timeout);
+			if (($r['stop_reason'] ?? '') === 'refusal') {
+				throw new \RuntimeException('AI service declined');
+			}
+			return trim(implode('', array_map(fn ($b) => ($b['type'] ?? '') === 'text' ? (string)$b['text'] : '', $r['content'] ?? [])));
+		}
+		$r = $this->ask($a, 'POST', '/chat/completions', ['json' => ['model' => $a['text'], 'messages' => [['role' => 'system', 'content' => $task], ['role' => 'user', 'content' => $text]]]], $timeout);
+		return trim((string)preg_replace('#^.*</think>#s', '', (string)($r['choices'][0]['message']['content'] ?? '')));
+	}
+}

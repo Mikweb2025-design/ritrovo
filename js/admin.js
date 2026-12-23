@@ -27,14 +27,99 @@ document.addEventListener('DOMContentLoaded', () => {
 		const save = async () => {
 			const body = {
 				useTalk: $('rtv-usetalk') ? $('rtv-usetalk').checked : true, stun: $('rtv-stun').value, turnHost: $('rtv-turn').value,
-				turnSecret: $('rtv-turnsecret').value, hpbUrl: $('rtv-hpb').value, hpbSecret: $('rtv-hpbsecret').value,
+				turnSecret: $('rtv-turnsecret').value, hpbUrl: $('rtv-hpb').value, hpbSecret: $('rtv-hpbsecret').value, 
 			}
+			if ($('rtv-live')) body.live = $('rtv-live').value
 			const r = await fetch(OC.generateUrl('/apps/ritrovo/api/admin'), {
 				method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: JSON.stringify(body),
 			})
 			$('rtv-saved').textContent = r.ok ? t('ritrovo', 'Saved') : t('ritrovo', 'Could not be saved')
 		}
-		if (OC.PasswordConfirmation && OC.PasswordConfirmation.requiresPasswordConfirmation()) OC.PasswordConfirmation.requirePasswordConfirmation(save)
-		else save()
+		confirmed(save)
 	})
+})
+
+function confirmed(go) {
+	if (OC.PasswordConfirmation && OC.PasswordConfirmation.requiresPasswordConfirmation()) OC.PasswordConfirmation.requirePasswordConfirmation(go)
+	else go()
+}
+
+/* The AI services: a list of cards, and which of them does what. */
+document.addEventListener('DOMContentLoaded', () => {
+	const root = document.getElementById('ritrovo-ai')
+	if (!root) return
+	const $ = (id) => document.getElementById(id)
+	const KINDS = [
+		{ name: 'IONOS AI Model Hub', url: 'https://openai.inference.de-txl.ionos.com/v1', speech: 'openai/whisper-large-v3', text: 'meta-llama/Llama-3.3-70B-Instruct' },
+		{ name: 'Claude', kind: 'claude', url: 'https://api.anthropic.com', text: 'claude-opus-5-6', hint: t('ritrovo', 'Needs an API key from the Claude Console. The sign-in of Claude Code or a Claude subscription does not work here. Claude does not listen to sound, so choose another service for the captions.') },
+		{ name: 'OpenAI', url: 'https://api.openai.com/v1', speech: 'whisper-1' },
+		{ name: 'Mistral', url: 'https://api.mistral.ai/v1' },
+		{ name: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
+		{ name: 'Ollama', url: 'http://localhost:11434/v1', hint: t('ritrovo', 'Runs on your own computer. No key needed.') },
+		{ name: '', label: t('ritrovo', 'Another one'), url: '', hint: t('ritrovo', 'Any service that speaks the language of OpenAI.') },
+	]
+	let ais = [], use = { speech: '', text: '' }, serial = 0
+	const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+	const send = async (path, body) => {
+		const r = await fetch(OC.generateUrl('/apps/ritrovo/api/admin/' + path), { method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: JSON.stringify(body) })
+		const x = await r.json().catch(() => ({}))
+		if (!r.ok) throw new Error(x.error === 'bad_address' ? t('ritrovo', 'An address has to start with https:// or http://.') : t('ritrovo', 'Could not be saved'))
+		return x
+	}
+	const field = (a, key, label, more = {}) => {
+		const id = 'rtv-ai-' + a.id + '-' + key
+		const input = el('input', { type: 'text', id, value: a[key] || '', autocomplete: 'off', ...more })
+		input.addEventListener('input', () => { a[key] = input.value; if (key === 'name') roles() })
+		return el('p', {}, el('label', { htmlFor: id, textContent: label }), el('br'), input)
+	}
+	const card = (a) => {
+		const list = el('datalist', { id: 'rtv-ai-' + a.id + '-models' }), said = el('span')
+		said.setAttribute('role', 'status')
+		const test = el('button', { type: 'button', textContent: t('ritrovo', 'Test and load models') })
+		test.addEventListener('click', () => confirmed(async () => {
+			test.disabled = true; said.textContent = '…'
+			try {
+				const r = await send('models', { ai: a })
+				list.replaceChildren(...r.models.map((m) => el('option', { value: m })))
+				said.textContent = r.problem ? r.problem : n('ritrovo', 'Works. %n model to choose from.', 'Works. %n models to choose from.', r.models.length)
+			} catch (e) { said.textContent = e.message }
+			test.disabled = false
+		}))
+		const gone = el('button', { type: 'button', textContent: t('ritrovo', 'Remove') })
+		gone.addEventListener('click', () => { ais = ais.filter((x) => x !== a); for (const k of ['speech', 'text']) if (use[k] === a.id) use[k] = ''; draw() })
+		const box = el('fieldset', { className: 'rtv-ai' }, el('legend', { textContent: a.name || t('ritrovo', 'Another one') }))
+		if (a.hint) box.append(el('p', { className: 'settings-hint', textContent: a.hint }))
+		box.append(field(a, 'name', t('ritrovo', 'Name')), field(a, 'url', t('ritrovo', 'Address'), { placeholder: 'https://ai.example.org/v1' }),
+			field(a, 'key', t('ritrovo', 'API key'), { type: 'password', autocomplete: 'new-password', placeholder: a.hasKey ? t('ritrovo', 'Saved. Leave empty to keep it.') : '' }))
+		if (a.kind !== 'claude') { const f = field(a, 'speech', t('ritrovo', 'Model that listens')); f.lastChild.setAttribute('list', list.id); f.lastChild.addEventListener('input', roles); box.append(f) }
+		const f = field(a, 'text', t('ritrovo', 'Model that writes')); f.lastChild.setAttribute('list', list.id); f.lastChild.addEventListener('input', roles)
+		box.append(f, list, el('p', {}, test, ' ', gone, ' ', said))
+		return box
+	}
+	const roles = () => {
+		const pick = (key, label) => {
+			const s = el('select', { id: 'rtv-aiuse-' + key }, el('option', { value: '', textContent: t('ritrovo', 'What this Nextcloud has') }), ...ais.filter((a) => a[key]).map((a) => el('option', { value: a.id, textContent: a.name || a.url })))
+			s.value = use[key]
+			if (s.selectedIndex < 0) s.value = ''
+			s.addEventListener('change', () => { use[key] = s.value })
+			return el('p', {}, el('label', { htmlFor: s.id, textContent: label }), el('br'), s)
+		}
+		$('rtv-aiuse').replaceChildren(pick('speech', t('ritrovo', 'Captions and transcript')), pick('text', t('ritrovo', 'Translation, summary and questions')))
+	}
+	const draw = () => { $('rtv-ais').replaceChildren(...ais.map(card)); roles() }
+	const take = (v) => { ais = v.ais; use = { speech: v.speech, text: v.text }; draw() }
+	$('rtv-aiadd').append(t('ritrovo', 'Add:'), ...KINDS.flatMap((k) => {
+		const b = el('button', { type: 'button', textContent: k.label || k.name })
+		b.addEventListener('click', () => {
+			const a = { kind: 'openai', key: '', speech: '', text: '', ...k, id: 'n' + Date.now().toString(36) + (serial++) }
+			ais.push(a)
+			for (const key of ['speech', 'text']) if (!use[key] && a[key]) use[key] = a.id
+			draw(); $('rtv-ai-' + a.id + '-' + (a.url ? 'key' : 'name')).focus()
+		})
+		return [' ', b]
+	}))
+	$('rtv-aisave').addEventListener('click', () => confirmed(async () => {
+		try { take(await send('ais', { ais, ...use })); $('rtv-aisaved').textContent = t('ritrovo', 'Saved') } catch (e) { $('rtv-aisaved').textContent = e.message }
+	}))
+	take(JSON.parse(root.dataset.ai))
 })

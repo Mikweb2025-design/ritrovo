@@ -9,6 +9,7 @@ namespace OCA\Ritrovo\Controller;
 
 use OCA\Ritrovo\AppInfo\Application;
 use OCA\Ritrovo\Exception\Refused;
+use OCA\Ritrovo\Service\Actor;
 use OCA\Ritrovo\Service\Access;
 use OCA\Ritrovo\Service\MeetingService;
 use OCA\Ritrovo\Service\SpeechService;
@@ -38,10 +39,22 @@ class SpeechController extends Base {
 	}
 
 	#[PublicPage]
-	#[UserRateLimit(limit: 60, period: 60)]
-	#[AnonRateLimit(limit: 60, period: 60)]
-	public function hear(string $token, int $callId = 0, int $at = 0, int $seconds = 0, string $lang = ''): JSONResponse {
-		return $this->answer(function () use ($token, $callId, $at, $seconds, $lang): void {
+	#[UserRateLimit(limit: 120, period: 60)]
+	#[AnonRateLimit(limit: 120, period: 60)]
+	public function hear(string $token, int $callId = 0, int $at = 0, int $seconds = 0, string $lang = '', string $home = ''): JSONResponse {
+		return $this->piece($token, fn (array $room, Actor $me, array $file): array => $this->speech->hear($room, $me, $callId, $at, $seconds, $file, $lang, $home));
+	}
+
+	/** What is being said right now. It has a limit of its own, so it can never use up that of the finished sentences. */
+	#[PublicPage]
+	#[UserRateLimit(limit: 180, period: 60)]
+	#[AnonRateLimit(limit: 180, period: 60)]
+	public function draft(string $token, int $callId = 0, int $seconds = 0, string $lang = '', string $home = ''): JSONResponse {
+		return $this->piece($token, fn (array $room, Actor $me, array $file): array => $this->speech->draft($room, $me, $callId, $seconds, $file, $lang, $home));
+	}
+
+	private function piece(string $token, \Closure $do): JSONResponse {
+		return $this->answer(function () use ($token, $do): array {
 			[$room, $me] = $this->access->enter($token);
 			if ($me->session === null) {
 				throw new Refused('join_first', 401);
@@ -49,7 +62,40 @@ class SpeechController extends Base {
 			if ($me->session['grp'] > 0) {
 				throw new Refused('not_found', 404); // what a group says stays in the group
 			}
-			$this->speech->hear($room, $me, $callId, $at, $seconds, $this->request->getUploadedFile('file') ?? [], $lang);
+			$file = $this->request->getUploadedFile('file') ?? [];
+			return $do($room, $me, $file);
+		});
+	}
+
+	#[PublicPage]
+	#[UserRateLimit(limit: 90, period: 60)]
+	#[AnonRateLimit(limit: 60, period: 60)]
+	public function translate(string $token, int $id, string $to = ''): JSONResponse {
+		return $this->answer(function () use ($token, $id, $to): array {
+			[$room, $me] = $this->access->enter($token);
+			return ['body' => $this->speech->translate($this->access->owned('rtv_lines', $id, $room), $me, $to, $room['owner'])];
+		});
+	}
+
+	#[PublicPage]
+	#[UserRateLimit(limit: 120, period: 60)]
+	#[AnonRateLimit(limit: 60, period: 60)]
+	public function words(string $token, string $body = '', string $from = '', string $to = ''): JSONResponse {
+		return $this->answer(function () use ($token, $body, $from, $to): array {
+			[$room, $me] = $this->access->enter($token);
+			if ($me->session === null) {
+				throw new Refused('join_first', 401);
+			}
+			return ['body' => $this->speech->words($room, $me, $body, $from, $to)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function ask(string $token, string $question = ''): JSONResponse {
+		return $this->answer(function () use ($token, $question): array {
+			[$room] = $this->access->member($token);
+			return ['body' => $this->speech->ask($room, $question)];
 		});
 	}
 

@@ -4,9 +4,10 @@ import { PeoplePicker } from './composer'
 import { openMinutes, parsePoint } from './logic'
 import { day, n, t, time, url, when } from './nc'
 import { call as api, type RoomConn } from './room'
-import type { Message, Moment, Person, Point, State } from './types'
+import type { Call } from './media/call'
+import type { Line, Message, Moment, Person, Point, State } from './types'
 import { Avatar, Icon, Modal, Switch, attempt, toast, useNow } from './ui'
-import { canTranslate, languages, mine, prepare, useReading } from './lang'
+import { canTranslate, home, languages, mine, prepare, asker, useReading, type Readable } from './lang'
 import { Poster } from './poster'
 import { Viewer, save, viewable } from './viewer'
 
@@ -20,6 +21,7 @@ export function systemText(m: Message): string {
 		case 'call_started': return t('{who} started a call', { who })
 		case 'call_ended': return n('Call ended after %n minute', 'Call ended after %n minutes', Math.max(1, Math.round((x.seconds ?? 0) / 60)))
 		case 'settled': return t('“{title}” is settled. {n} minutes given back.', { title: x.title, n: x.minutes })
+		case 'moved': return t('The meeting moved to {when}', { when: when(x.at) })
 		case 'reshaped': return x.minutes < x.before ? t('The meeting now takes {n} instead of {b} minutes', { n: x.minutes, b: x.before }) : t('The meeting is back to {n} minutes', { n: x.minutes })
 		case 'cancelled': return t('{who} called the meeting off. {n} minutes for everyone.', { who, n: x.minutes })
 		case 'added': return t('{who} added {names}', { who, names: (x.names ?? []).join(', ') })
@@ -210,27 +212,60 @@ export function Marker({ conn, s, kind, setKind }: { conn: RoomConn, s: State, k
 /** Two questions that decide how good a transcript is: what do you speak, and what do you want to read? */
 export function Reads({ s, read, set, speak }: { s: State, read: string, set: (v: string) => void, speak?: boolean }) {
 	const all = languages(), [said, setSaid] = useState(mine.speak)
+	const choose = (v: string) => {
+		mine.read = v; set(v)
+		const from = [...new Set([...s.speech.lines.map((l) => l.lang), home()])].filter((f) => f && f !== v) as string[]
+		if (v) for (const f of from) prepare(f, v).catch(() => { if (!s.speech.tr) toast(t('Your browser can not translate this language.')) })
+	}
 	return <div class="rtv-reads">
-		{speak && <label><span>{t('I speak')}</span><select value={said} onChange={(e) => { mine.speak = e.currentTarget.value; setSaid(mine.speak) }}>{all.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>}
-		{canTranslate() && <label><span>{t('I read')}</span><select value={read} onChange={(e) => { const v = e.currentTarget.value; mine.read = v; set(v); if (v) for (const f of new Set(s.speech.lines.map((l) => l.lang))) if (f && f !== v) prepare(f, v).catch(() => toast(t('Your browser can not translate this language.'))) }}><option value="">{t('As it was said')}</option>{all.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>}
+		{speak && <label><span>{t('I speak')}</span><select value={said} onChange={(e) => { mine.speak = e.currentTarget.value; setSaid(mine.speak) }}><option value="">{t('Recognise it')}</option>{all.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>}
+		{canTranslate(s.speech) && <label><span>{t('I read')}</span><select value={read} onChange={(e) => choose(e.currentTarget.value)}><option value="">{t('As it was said')}</option>{all.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>}
 	</div>
 }
 
 /** What was said, everyone in their own words. */
-export function Transcript({ conn, s, live }: { conn: RoomConn, s: State, live?: boolean }) {
+/** Questions to the AI about this meeting. Question and answer stay with the one who asks. */
+function Ask({ conn }: { conn: RoomConn }) {
+	const [q, setQ] = useState(''), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ q: string, a: string } | null>(null)
+	const go = async (question: string) => {
+		if (busy || !question.trim()) return
+		setBusy(true)
+		await attempt(async () => { setSaid({ q: question, a: (await conn.api('POST', '/ask', { question })).body }); setQ('') })
+		setBusy(false)
+	}
+	return <section class="rtv-ask" aria-busy={busy}>
+		<form onSubmit={(e) => { e.preventDefault(); go(q) }}><Icon name="spark" /><input type="text" maxLength={500} value={q} placeholder={t('Ask about this meeting')} aria-label={t('Ask about this meeting')} onInput={(e) => setQ(e.currentTarget.value)} /><button class="rtv-btn s go" disabled={busy || !q.trim()}>{t('Ask')}</button></form>
+		<p class="chips">{[t('What did I miss?'), t('What did we decide?'), t('What do I have to do?')].map((x) => <button type="button" key={x} disabled={busy} onClick={() => go(x)}>{x}</button>)}</p>
+		<div role="status">{busy ? <p class="think">{t('Thinking …')}</p> : said && <div class="rtv-card"><small>{said.q}</small><p dir="auto">{said.a}</p><small>{t('Only you see this. A machine wrote it.')}</small></div>}</div>
+	</section>
+}
+
+/** For those who want their own Claude with their own sign-in: the meeting goes to the clipboard, and only they paste it anywhere. */
+const forClaude = async (s: State) => {
+	const lines = s.speech.lines.map((l) => `${time(l.at)} ${l.name}: ${l.body}`), notes = [...s.moments].reverse().map((m) => `- ${m.kind}: ${m.body}`)
+	await navigator.clipboard.writeText([s.room.name, notes.join('\n'), lines.join('\n')].filter(Boolean).join('\n\n'))
+	toast(t('Copied. Paste it into Claude.')); window.open('https://claude.ai/new', '_blank', 'noopener')
+}
+
+export function Transcript({ conn, s, live }: { conn: RoomConn, s: State, live?: Call }) {
 	const [q, setQ] = useState('')
 	const [read, setRead] = useState(mine.read), [fix, setFix] = useState(0), [text, setText] = useState('')
 	const x = s.speech, box = useRef<HTMLOListElement>(null)
 	const lines = q.trim() ? x.lines.filter((l) => (l.name + ' ' + l.body).toLowerCase().includes(q.trim().toLowerCase())) : x.lines
-	const shown = useReading(x.lines, read)
-	useLayoutEffect(() => { if (live && box.current) box.current.scrollTop = box.current.scrollHeight }, [x.lines.length])
+	const now = live ? live.captions.filter((c) => !x.lines.some((l) => l.id === c.id) && conn.now() - c.at < 12) : []
+	const reading = useReading([...x.lines.slice(-60), ...now.map((c) => ({ ...c, key: c.sid + c.n }))] as Readable[], read, asker(conn, s.speech), s.speech.ai)
+	const shown = (l: Line) => reading({ ...l, key: 'l' + l.id })
+	useLayoutEffect(() => { if (live && box.current) box.current.scrollTop = box.current.scrollHeight }, [x.lines.length, now.map((c) => c.body).join()])
 	return <div class="rtv-said">
-		<Reads s={s} read={read} set={setRead} speak={live} />
+		{conn.member && x.ai && <Ask conn={conn} />}
+		<Reads s={s} read={read} set={setRead} speak={!!live} />
 		{x.lines.length > 5 && <input type="search" value={q} placeholder={t('Search in what was said')} aria-label={t('Search in what was said')} onInput={(e) => setQ(e.currentTarget.value)} />}
-		{x.lines.length === 0 && <p class="none">{x.waiting ? t('Being written down …') : t('Nothing was said yet.')}</p>}
+		{x.lines.length === 0 && now.length === 0 && <p class="none">{x.waiting ? t('Being written down …') : t('Nothing was said yet.')}</p>}
 		<ol ref={box}>{lines.map((l, i) => { const same = lines[i - 1]?.actor === l.actor && l.at - lines[i - 1].at < 60; return <li key={l.id} class={same ? 'same' : ''}>{!same && <><Avatar id={l.actor} name={l.name} size={28} /><header><b>{l.name}</b><time>{time(l.at)}</time></header></>}{fix === l.id ? <form onSubmit={(e) => { e.preventDefault(); attempt(() => conn.act('PUT', `/lines/${l.id}`, { body: text })); setFix(0) }}><input ref={focus} value={text} aria-label={t('What was really said')} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFix(0) }} /><button class="rtv-ib" aria-label={t('Save')}><Icon name="check" /></button></form>
-			: <p dir="auto">{shown(l) || l.body}{shown(l) && <small>{l.body}</small>}{(l.actor === s.me.id || conn.moderator) && <button class="fix" aria-label={t('Put it right')} title={t('Put it right')} onClick={() => { setFix(l.id); setText(l.body) }}><Icon name="edit" /></button>}</p>}</li> })}</ol>
+			: <p dir="auto">{shown(l) || l.body}{shown(l) && <small>{l.body}</small>}{(l.actor === s.me.id || conn.moderator) && <button class="fix" aria-label={t('Put it right')} title={t('Put it right')} onClick={() => { setFix(l.id); setText(l.body) }}><Icon name="edit" /></button>}</p>}</li> })}
+			{!q && now.map((c) => { const p = conn.sessions.find((y) => y.sid === c.sid); return <li key={c.sid + c.n} class="now"><Avatar id={p?.actor ?? ''} name={p?.name ?? ''} size={28} /><header><b>{p?.name}</b></header><p dir="auto">{reading({ ...c, key: c.sid + c.n }) || c.body}{!c.end && ' …'}</p></li> })}</ol>
 		{x.waiting > 0 && x.lines.length > 0 && <p class="none">{t('Being written down …')}</p>}
+		{conn.member && x.lines.length > 0 && <button class="rtv-btn" onClick={() => attempt(() => forClaude(s))}><Icon name="quote" />{t('Copy and open Claude')}</button>}
 		{x.ended && x.lines.length > 0 && conn.member && (x.summary ? <div class="rtv-card sum"><small>{t('Summary, written by a machine from the transcript')}</small>{x.summary.split('\n').filter((p) => p.trim()).map((p, i) => <p key={i}>{p.replace(/^[\s*#•-]+/, '').replace(/\*\*/g, '')}</p>)}</div>
 			: x.sum && <button class="rtv-btn" disabled={x.summaryState === 1} onClick={() => attempt(() => conn.act('POST', `/calls/${x.callId}/summary`))}><Icon name="spark" />{x.summaryState === 1 ? t('Summarising …') : x.summaryState === 3 ? t('That did not work. Try again') : t('Summarise')}</button>)}
 	</div>
@@ -253,12 +288,13 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 }
 
 export function People({ conn, s }: { conn: RoomConn, s: State }) {
-	const [add, setAdd] = useState<Person[]>([])
+	const [add, setAdd] = useState<Person[]>([]), [mails, setMails] = useState('')
 	const here = new Set(conn.sessions.map((x) => x.actor))
 	const guests = conn.sessions.filter((x) => x.actor.startsWith('guest:') || !s.members.some((m) => m.id === x.actor))
 	return <div class="rtv-members">
 		{conn.moderator && guests.filter((g) => !g.admitted).map((g) => <div class="knock" key={g.sid}><Avatar id="" name={g.name} size={34} /><p><b>{g.name}</b><small>{t('is waiting outside')}</small></p><button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: false }))}>{t('No')}</button><button class="rtv-btn s go" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: true }))}>{t('Let in')}</button></div>)}
 		{conn.moderator && <div class="addp"><PeoplePicker value={add} set={setAdd} exclude={s.members.map((m) => m.id)} />{add.length > 0 && <button class="rtv-btn go" onClick={() => attempt(async () => { await conn.act('POST', '/members', { members: add.map((p) => p.id) }); setAdd([]) })}>{t('Add')}</button>}</div>}
+		{conn.moderator && <form class="rtv-bymail" onSubmit={async (e) => { e.preventDefault(); const emails = mails.split(/[\s,;]+/).filter(Boolean); if (emails.length && await attempt(() => conn.act('POST', '/invite', { emails }))) { setMails(''); toast(t('The invitation is on its way by mail.')) } }}><input type="text" inputMode="email" value={mails} placeholder={t('Invite by mail: name@example.org')} aria-label={t('Invite people without an account by mail')} onInput={(e) => setMails(e.currentTarget.value)} /><button class="rtv-btn s go" disabled={!mails.includes('@')}>{t('Invite')}</button></form>}
 		<ul>{s.members.map((m) => <li key={m.id}><span class={here.has(m.id) ? 'here' : ''}><Avatar id={m.id} name={m.name} size={34} /></span><p><b>{m.name}</b><small>{m.role === 'owner' ? t('Owner') : m.role === 'moderator' ? t('Moderator') : here.has(m.id) ? t('here now') : ''}</small></p>
 			{conn.moderator && m.role !== 'owner' && m.id !== s.me.id && <button class="rtv-ib" aria-label={t('Remove {name}', { name: m.name })} onClick={() => attempt(() => conn.act('DELETE', `/members/${encodeURIComponent(m.id)}`))}><Icon name="x" /></button>}</li>)}
 			{guests.filter((g) => g.admitted).map((g) => <li key={g.sid}><span class="here"><Avatar id="" name={g.name} size={34} /></span><p><b>{g.name}</b><small>{t('Guest')}</small></p></li>)}</ul>

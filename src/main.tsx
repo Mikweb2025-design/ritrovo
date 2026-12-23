@@ -9,7 +9,7 @@ import { ApiError, RoomConn, call as api } from './room'
 import { RoomView } from './roomview'
 import { Prejoin, Stage } from './stage'
 import type { HomeRoom, Person } from './types'
-import { Icon, Toasts, attempt, explain, focus } from './ui'
+import { Icon, Toasts, attempt, explain, focus, toast } from './ui'
 
 const start = boot()
 // The call covers the whole page, so it lives outside the content area of Nextcloud.
@@ -56,6 +56,7 @@ function App() {
 	const { home, load } = start.uid ? useHome(!token) : { home: null, load: () => {} }
 	const callRef = useRef<{ call: Call | null, conn: RoomConn | null }>({ call: null, conn: null })
 	callRef.current = { call, conn: callConn }
+	const shown = useRef<RoomConn | null>(null); shown.current = conn
 
 	useEffect(() => {
 		setFail(''); setGate(false); setPre(false)
@@ -80,19 +81,26 @@ function App() {
 	}, [])
 
 	const open = (tk: string, join = false) => { wantCall.current = join; if (tk !== token) { history.pushState(null, '', url(tk ? `/r/${tk}` : '/')); setToken(tk) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
-	const leave = async () => {
-		const c = callConn
-		await call?.stop()
+	/** The window is gone at once. The recording and the last words are finished behind it. */
+	const leave = (over = false) => {
+		const c = callConn, k = call
+		if (!k) return
+		k.farewell(over)
+		const recorded = !!k.recorder, rest = k.stop()
 		setCall(null); setCallConn(null); setMini(false)
-		if (c && c !== conn) c.close()
-		load()
+		if (over && c) attempt(() => c.api('POST', '/call/end')).then(() => c.soon())
+		if (recorded) { toast(t('Saving the recording to your files …')); rest.then(() => toast(k.problem === 'rec' ? t('The recording could not be saved.') : t('The recording is in the chat.'))) }
+		rest.then(() => { if (c && c !== callRef.current.conn && c !== shown.current) c.close() })
+		setTimeout(load, 700)
 	}
 	const join = async (tr: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => {
-		if (call) await leave()
+		if (call) leave()
 		const c = new Call(conn!)
+		c.onOver = () => leaveNow.current()
 		setPre(false); setCall(c); setCallConn(conn); setMini(false)
-		if (!await attempt(() => c.start(tr))) { await c.stop(); setCall(null); setCallConn(null) }
+		if (!await attempt(() => c.start(tr)) && callRef.current.call === c) { await c.stop(); setCall(null); setCallConn(null) }
 	}
+	const leaveNow = useRef(() => {}); leaveNow.current = () => leave()
 	// Somebody ended the call for all.
 	const running = useRef(0)
 	useEffect(() => {

@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Service;
+
+use OCA\Ritrovo\BackgroundJob\InviteJob;
+use OCP\BackgroundJob\IJobList;
+use OCP\IConfig;
+use OCP\IDateTimeFormatter;
+use OCP\IUserManager;
+use OCP\L10N\IFactory;
+use OCP\Mail\IMailer;
+use Psr\Log\LoggerInterface;
+
+/** Mails the way into a room. Meetings that stand in a calendar are mailed by Nextcloud's calendar instead. */
+class InviteService {
+	/** More than a few are sent by the background job, so nobody waits for the mail server. */
+	private const AT_ONCE = 5;
+
+	public function __construct(
+		private Db $db,
+		private IMailer $mailer,
+		private IUserManager $users,
+		private IFactory $l10n,
+		private IDateTimeFormatter $dates,
+		private IConfig $config,
+		private IJobList $jobs,
+		private LoggerInterface $logger,
+	) {
+	}
+
+	/** @param list<array{email:string,name:string,uid:string}> $to */
+	public function send(array $room, string $link, string $by, array $to): void {
+		foreach (array_slice($to, 0, self::AT_ONCE) as $one) {
+			$this->mail($room, $link, $by, $one);
+		}
+		foreach (array_chunk(array_slice($to, self::AT_ONCE), 5) as $rest) {
+			$this->jobs->add(InviteJob::class, ['room' => $room['id'], 'link' => $link, 'by' => $by, 'to' => $rest]);
+		}
+	}
+
+	public function mail(array $room, string $link, string $by, array $to): bool {
+		if (!$this->mailer->validateMailAddress($to['email'])) {
+			return false;
+		}
+		$host = $this->users->get($by);
+		$user = $to['uid'] !== '' ? $this->users->get($to['uid']) : null;
+		$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($user ?? $host));
+		$name = $host?->getDisplayName() ?? $by;
+		$t = $this->mailer->createEMailTemplate('ritrovo.invite');
+		$t->setSubject($l->t('%1$s invites you to a video call: %2$s', [$name, $room['name']]));
+		$t->addHeader();
+		$t->addHeading($room['name']);
+		$t->addBodyText($l->t('%s invites you to a video call.', [$name]));
+		if ($room['starts_at'] > 0) {
+			$zone = $this->config->getUserValue($user?->getUID() ?? $by, 'core', 'timezone', '') ?: date_default_timezone_get();
+			try {
+				$tz = new \DateTimeZone($zone);
+			} catch (\Throwable) {
+				$tz = new \DateTimeZone('UTC');
+			}
+			$from = $this->dates->formatDateTime($room['starts_at'], 'full', 'short', $tz, $l);
+			$t->addBodyListItem($from . ' – ' . $this->dates->formatTime($room['ends_at'], 'short', $tz, $l) . ' (' . $tz->getName() . ')', $l->t('When'));
+		}
+		if ($room['about'] !== '') {
+			$t->addBodyText($room['about']);
+		}
+		foreach ($this->db->all('rtv_points', ['room_id' => $room['id']], 'ord') as $p) {
+			$t->addBodyListItem($p['title'], $l->n('%n minute', '%n minutes', $p['minutes']));
+		}
+		$t->addBodyButton($l->t('Join the video call'), $link);
+		if ($user === null) {
+			$t->addBodyText($l->t('You need no account and no program, only a browser.') . ($room['pass_hash'] !== '' ? ' ' . $l->t('The room has a password. Ask %s for it.', [$name]) : ''));
+		}
+		$t->addFooter('', $l->getLanguageCode());
+		try {
+			$msg = $this->mailer->createMessage();
+			$msg->setTo([$to['email'] => $to['name']]);
+			if ($host?->getEMailAddress()) {
+				$msg->setReplyTo([$host->getEMailAddress() => $name]);
+			}
+			$msg->useTemplate($t);
+			return $this->mailer->send($msg) === [];
+		} catch (\Throwable $e) {
+			$this->logger->warning('Ritrovo could not send an invitation', ['app' => 'ritrovo', 'exception' => $e]);
+			return false;
+		}
+	}
+}

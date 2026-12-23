@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace OCA\Ritrovo\BackgroundJob;
 
+use OCA\Ritrovo\Service\CalendarService;
 use OCA\Ritrovo\Service\Db;
 use OCA\Ritrovo\Service\MeetingService;
+use OCA\Ritrovo\Service\RoomService;
 use OCA\Ritrovo\Service\SpeechService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -20,6 +22,7 @@ class Sweep extends TimedJob {
 		private Db $db,
 		private MeetingService $meetings,
 		private SpeechService $speech,
+		private RoomService $rooms,
 	) {
 		parent::__construct($time);
 		$this->setInterval(300);
@@ -37,6 +40,16 @@ class Sweep extends TimedJob {
 			if ($room !== null) {
 				$this->speech->settle($room);
 			}
+		}
+		$this->speech->tidy();
+		// Rooms made in the calendar's editor whose event was never saved. One that people used stays.
+		foreach ($this->db->all('rtv_rooms', ['cal_uri' => CalendarService::PENDING, 'active_at' => ['<', time() - 2 * 86400]]) as $room) {
+			if ($this->db->one('rtv_calls', ['room_id' => $room['id']]) !== null || $this->db->count('rtv_messages', ['room_id' => $room['id'], 'kind' => ['text', 'file']]) > 0) {
+				$this->db->update('rtv_rooms', ['cal_uri' => ''], ['id' => $room['id']]);
+				continue;
+			}
+			$this->speech->forgetRoom($room['id']);
+			$this->rooms->delete($room);
 		}
 		$this->db->delete('rtv_sessions', ['seen_at' => ['<', time() - 3600]]);
 		$this->db->delete('rtv_signals', ['created_at' => ['<', time() - 300]]);
