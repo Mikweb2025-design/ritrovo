@@ -1,0 +1,295 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Bubbles } from './bubbles'
+import { PeoplePicker } from './composer'
+import { openMinutes, parsePoint } from './logic'
+import { day, n, t, time, url, when } from './nc'
+import { call as api, type RoomConn } from './room'
+import type { Message, Moment, Person, Point, State } from './types'
+import { Avatar, Icon, Modal, Switch, attempt, toast, useNow } from './ui'
+
+const REACTS = ['👍', '❤️', '😂', '🎉', '👏', '🤔']
+const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`)
+
+export function systemText(m: Message): string {
+	const x = m.meta ?? {}, who = m.name
+	switch (m.body) {
+		case 'created': return t('{who} opened this room', { who })
+		case 'call_started': return t('{who} started a call', { who })
+		case 'call_ended': return n('Call ended after %n minute', 'Call ended after %n minutes', Math.max(1, Math.round((x.seconds ?? 0) / 60)))
+		case 'settled': return t('“{title}” is settled. {n} minutes given back.', { title: x.title, n: x.minutes })
+		case 'reshaped': return x.minutes < x.before ? t('The meeting now takes {n} instead of {b} minutes', { n: x.minutes, b: x.before }) : t('The meeting is back to {n} minutes', { n: x.minutes })
+		case 'cancelled': return t('{who} called the meeting off. {n} minutes for everyone.', { who, n: x.minutes })
+		case 'added': return t('{who} added {names}', { who, names: (x.names ?? []).join(', ') })
+		case 'transcript_on': return t('{who} turned on the transcript', { who })
+		case 'transcript_off': return t('{who} turned off the transcript', { who })
+		case 'left': return t('{who} left the room', { who })
+	}
+	return m.body
+}
+
+/** Links become links; everything else stays plain text. */
+function Rich({ text, names }: { text: string, names: string[] }) {
+	const esc = names.filter(Boolean).sort((a, b) => b.length - a.length).map((x) => '@' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+	const re = new RegExp(`(https?:\\/\\/[^\\s<>"]+[^\\s<>".,;:!?)]${esc.length ? '|' + esc.join('|') : ''})`, 'gi')
+	return <>{text.split(re).map((p, i) => (i % 2 ? (p.startsWith('@') ? <mark key={i}>{p}</mark> : <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a>) : p))}</>
+}
+
+function FileCard({ m, conn }: { m: Message, conn: RoomConn }) {
+	const [src, setSrc] = useState('')
+	const path = `/r/${conn.token}/files/${m.id}`
+	const image = String(m.meta?.mime ?? '').startsWith('image/')
+	useEffect(() => {
+		if (!image) return
+		let link = ''
+		fetch(url('/api' + path + '/preview'), { headers: conn.headers }).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) setSrc(link = URL.createObjectURL(b)) }).catch(() => {})
+		return () => URL.revokeObjectURL(link)
+	}, [m.id])
+	const get = () => attempt(async () => {
+		const r = await fetch(url('/api' + path), { headers: conn.headers })
+		if (!r.ok) throw { key: 'file_gone' }
+		const a = document.createElement('a')
+		a.href = URL.createObjectURL(await r.blob()); a.download = m.body; a.click()
+		setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+	})
+	return <button class={'rtv-file' + (src ? ' pic' : '')} onClick={get} title={t('Download')}>
+		{src ? <img src={src} alt={m.body} /> : <Icon name={m.meta?.minutes ? 'list' : m.meta?.transcript ? 'quote' : 'doc'} />}
+		<span><b>{m.meta?.minutes ? t('Minutes') : m.meta?.transcript ? t('Transcript') : m.body}</b><small>{m.meta?.minutes || m.meta?.transcript ? m.body : size(m.meta?.size ?? 0)}</small></span><Icon name="down" />
+	</button>
+}
+
+export function FilePicker({ onPick, onClose }: { onPick: (id: number) => void, onClose: () => void }) {
+	const [path, setPath] = useState('/')
+	const [items, setItems] = useState<any[] | null>(null)
+	useEffect(() => { setItems(null); api('GET', '/files?path=' + encodeURIComponent(path)).then((r) => setItems(r.items)).catch(() => setItems([])) }, [path])
+	return <Modal title={t('Share a file')} onClose={onClose}>
+		<div class="rtv-picker">
+			<p class="path">{path !== '/' && <button class="rtv-ib" aria-label={t('Back')} onClick={() => setPath(path.replace(/\/[^/]+\/?$/, '') || '/')}><Icon name="back" /></button>}{path === '/' ? t('All files') : path}</p>
+			{!items ? <div class="rtv-wait" /> : items.length === 0 ? <p class="none">{t('This folder is empty.')}</p> :
+				<ul>{items.map((f) => <li key={f.id}><button disabled={!f.ok} onClick={() => (f.dir ? setPath((path === '/' ? '' : path) + '/' + f.name) : onPick(f.id))}><Icon name={f.dir ? 'folder' : 'doc'} /><span>{f.name}</span><small>{f.dir ? '' : f.ok ? size(f.size) : t('may not be shared')}</small></button></li>)}</ul>}
+		</div>
+	</Modal>
+}
+
+export function Chat({ conn, s }: { conn: RoomConn, s: State }) {
+	const [text, setText] = useState('')
+	const [reply, setReply] = useState<Message | null>(null)
+	const [edit, setEdit] = useState<Message | null>(null)
+	const [picker, setPicker] = useState(false)
+	const [drag, setDrag] = useState(false)
+	const list = useRef<HTMLDivElement>(null), ta = useRef<HTMLTextAreaElement>(null), up = useRef<HTMLInputElement>(null)
+	const stick = useRef(true)
+	const names = s.members.map((m) => m.name)
+	const at = text.match(/(?:^|\s)@([^\s@]*)$/)
+	const hints = at ? s.members.filter((m) => m.id !== s.me.id && m.name.toLowerCase().includes(at[1].toLowerCase())).slice(0, 5) : []
+	useLayoutEffect(() => { const l = list.current!; if (stick.current) l.scrollTop = l.scrollHeight }, [s.messages.length, s.messages[s.messages.length - 1]?.reacts.length])
+	useEffect(() => { const m = location.hash.match(/^#m(\d+)$/); if (m) { stick.current = false; document.getElementById('m' + m[1])?.scrollIntoView({ block: 'center' }) } }, [])
+	const send = async () => {
+		const body = text.trim()
+		if (!body) return
+		stick.current = true
+		if (edit) { if (await attempt(() => conn.act('PUT', `/messages/${edit.id}`, { body }))) { setEdit(null); setText('') } return }
+		setText('')
+		if (await attempt(() => conn.api('POST', '/messages', { body, replyTo: reply?.id ?? 0 }))) { setReply(null); conn.soon(); conn.poke() } else setText(body)
+	}
+	const upload = (files: FileList | null) => attempt(async () => {
+		for (const f of [...(files ?? [])]) { const d = new FormData(); d.append('file', f); await conn.act('POST', '/upload', d) }
+	})
+	const mention = (name: string) => { setText(text.replace(/@([^\s@]*)$/, '@' + name + ' ')); ta.current?.focus() }
+	let lastDay = '', lastWho = '', lastAt = 0
+	return <div class={'rtv-chat' + (drag ? ' drag' : '')} onDragOver={(e) => { if (conn.member) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); if (conn.member) upload(e.dataTransfer?.files ?? null) }}>
+		<div class="log" ref={list} onScroll={(e) => { const l = e.currentTarget; stick.current = l.scrollHeight - l.scrollTop - l.clientHeight < 60 }} role="log" aria-label={t('Messages')}>
+			{s.messages.map((m) => {
+				const d = day(m.at), newDay = d !== lastDay
+				lastDay = d
+				if (m.kind === 'system') { lastWho = ''; return <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}<p class="sys" key={m.id}>{systemText(m)}<time>{time(m.at)}</time></p></> }
+				const first = newDay || m.actor !== lastWho || m.at - lastAt > 420
+				lastWho = m.actor; lastAt = m.at
+				const mine = m.actor === s.me.id
+				const q = m.replyTo ? s.messages.find((x) => x.id === m.replyTo) : null
+				return <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}
+					<article id={'m' + m.id} key={m.id} class={(first ? 'first' : '') + (mine ? ' mine' : '')}>
+						{first ? <Avatar id={m.actor} name={m.name} size={34} /> : <span class="gap" />}
+						<div class="b">
+							{first && <header><b>{m.name}</b><time>{time(m.at)}</time></header>}
+							{q && <a class="q" href={'#m' + q.id} onClick={(e) => { e.preventDefault(); document.getElementById('m' + q.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}><b>{q.name}</b> {q.deleted ? t('Deleted message') : q.body.slice(0, 120)}</a>}
+							{m.deleted ? <p class="del">{t('Deleted message')}</p> : m.kind === 'file' ? <FileCard m={m} conn={conn} /> : <p class="txt" dir="auto"><Rich text={m.body} names={names} />{m.edited && <small> {t('edited')}</small>}</p>}
+							{m.reacts.length > 0 && <div class="reacts">{m.reacts.map((r) => <button key={r.e} class={r.by.includes(s.me.id) ? 'on' : ''} onClick={() => attempt(() => conn.act('POST', `/messages/${m.id}/react`, { emoji: r.e }))}>{r.e} {r.by.length}</button>)}</div>}
+						</div>
+						{!m.deleted && <div class="tools">
+							{REACTS.slice(0, 4).map((e) => <button key={e} onClick={() => attempt(() => conn.act('POST', `/messages/${m.id}/react`, { emoji: e }))}>{e}</button>)}
+							<button aria-label={t('Reply')} title={t('Reply')} onClick={() => { setReply(m); ta.current?.focus() }}><Icon name="reply" /></button>
+							{mine && m.kind === 'text' && <button aria-label={t('Edit')} title={t('Edit')} onClick={() => { setEdit(m); setText(m.body); ta.current?.focus() }}><Icon name="edit" /></button>}
+							{(mine || conn.moderator) && <button aria-label={t('Delete')} title={t('Delete')} onClick={() => attempt(() => conn.act('DELETE', `/messages/${m.id}`))}><Icon name="trash" /></button>}
+						</div>}
+					</article></>
+			})}
+		</div>
+		<form onSubmit={(e) => { e.preventDefault(); send() }}>
+			{(reply || edit) && <p class="ctx">{edit ? t('Editing your message') : t('Reply to {name}', { name: reply!.name })}<button type="button" class="rtv-ib" aria-label={t('Cancel')} onClick={() => { setReply(null); if (edit) setText(''); setEdit(null) }}><Icon name="x" /></button></p>}
+			{hints.length > 0 && <ul class="hints">{hints.map((m) => <li key={m.id}><button type="button" onMouseDown={(e) => { e.preventDefault(); mention(m.name) }}><Avatar id={m.id} name={m.name} size={24} />{m.name}</button></li>)}</ul>}
+			{conn.member && <><button type="button" class="rtv-ib" aria-label={t('Share a file from Nextcloud')} title={t('Share a file from Nextcloud')} onClick={() => setPicker(true)}><Icon name="folder" /></button>
+				<button type="button" class="rtv-ib" aria-label={t('Upload a file')} title={t('Upload a file')} onClick={() => up.current?.click()}><Icon name="clip" /></button>
+				<input ref={up} type="file" multiple hidden onChange={(e) => { upload(e.currentTarget.files); e.currentTarget.value = '' }} /></>}
+			<textarea ref={ta} rows={1} value={text} placeholder={t('Write a message')} aria-label={t('Write a message')} onInput={(e) => { setText(e.currentTarget.value); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = Math.min(160, e.currentTarget.scrollHeight) + 'px' }}
+				onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (hints.length) mention(hints[0].name); else send() } }} />
+			<button class="rtv-ib send" aria-label={t('Send')} disabled={!text.trim()}><Icon name="send" /></button>
+		</form>
+		{picker && <FilePicker onClose={() => setPicker(false)} onPick={(fileId) => { setPicker(false); attempt(() => conn.act('POST', '/files', { fileId })) }} />}
+	</div>
+}
+
+function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
+	const mine = p.stances.find((x) => x.id === s.me.id)
+	const [remark, setRemark] = useState(mine?.remark ?? '')
+	useEffect(() => setRemark(mine?.remark ?? ''), [p.id])
+	const say = (b: object) => attempt(() => conn.act('POST', `/points/${p.id}/stance`, b))
+	const open = s.members.filter((m) => p.stances.find((x) => x.id === m.id)?.stance !== 'ok')
+	return <div class="rtv-card">
+		<h3>{p.title}</h3>
+		<p class="sub">{t('{n} min', { n: p.minutes })}{p.ownerName && ` · ${p.ownerName}`}{p.state === 'open' && open.length > 0 && <> · {t('waiting for {names}', { names: open.slice(0, 3).map((m) => m.name.split(' ')[0]).join(', ') + (open.length > 3 ? ' …' : '') })}</>}</p>
+		<div class="choice">
+			<button class={'ok' + (mine?.stance === 'ok' ? ' on' : '')} aria-pressed={mine?.stance === 'ok'} onClick={() => say({ stance: mine?.stance === 'ok' ? '' : 'ok', remark })}><Icon name="check" /><span><b>{t('Fine with me')}</b><small>{t('No need to talk about it')}</small></span></button>
+			<button class={'talk' + (mine?.stance === 'talk' ? ' on' : '')} aria-pressed={mine?.stance === 'talk'} onClick={() => say({ stance: mine?.stance === 'talk' ? '' : 'talk', remark })}><Icon name="chat" /><span><b>{t('Let’s talk')}</b><small>{t('Keep it in the meeting')}</small></span></button>
+		</div>
+		<label class="f"><span>{t('Anything the others should know')}</span><input value={remark} maxLength={1000} onInput={(e) => setRemark(e.currentTarget.value)} onBlur={() => { if (remark !== (mine?.remark ?? '')) say({ remark }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
+		<Switch on={!!mine?.callMe} set={(callMe) => say({ callMe })} label={t('Call me when this starts')} hint={t('Stay out until then. Ritrovo rings you when the topic comes up.')} />
+		{p.stances.filter((x) => x.remark && x.id !== s.me.id).map((x) => <p class="remark" key={x.id}><Avatar id={x.id} name={x.name} size={24} /><span><b>{x.name}</b> {x.remark}</span></p>)}
+	</div>
+}
+
+export function Points({ conn, s, height = 300 }: { conn: RoomConn, s: State, height?: number }) {
+	const [pick, setPick] = useState(0)
+	const [line, setLine] = useState('')
+	const open = s.points.filter((p) => p.state === 'open' || p.state === 'active')
+	const settled = s.points.filter((p) => p.state === 'settled'), done = s.points.filter((p) => p.state === 'done')
+	const p = s.points.find((x) => x.id === pick && (x.state === 'open' || x.state === 'settled')) ?? open.find((x) => x.state === 'open' && !x.stances.find((y) => y.id === s.me.id)?.stance)
+	useEffect(() => { if (s.points.find((x) => x.id === pick)?.state === 'settled') { const i = setTimeout(() => setPick(0), 2600); return () => clearTimeout(i) } }, [settled.length])
+	const add = () => { const x = parsePoint(line); if (x) { setLine(''); attempt(() => conn.act('POST', '/points', x)) } }
+	return <div class="rtv-points">
+		{open.length > 0 || settled.length > 0 ? <Bubbles points={s.points} members={s.members} height={height} picked={p?.id} onPick={setPick} /> : <p class="none">{t('No points yet. Add one with its minutes, for example “Budget 20”.')}</p>}
+		{s.points.length > 0 && open.length === 0 && done.length === 0 && s.room.kind === 'meeting' && s.room.state === 'open' && <div class="rtv-free"><h3>{t('Nothing left to discuss')}</h3><p>{t('Everybody agrees on every point. Give people their time back.')}</p>{conn.moderator ? <button class="rtv-btn go" onClick={() => attempt(() => conn.act('POST', '/cancel'))}>{t('Call it off')}</button> : <p>{t('Moderators can call it off now.')}</p>}</div>}
+		{p && conn.member && <PointCard key={p.id} p={p} conn={conn} s={s} />}
+		{conn.member && s.room.state === 'open' && <form class="add" onSubmit={(e) => { e.preventDefault(); add() }}><input value={line} placeholder={t('Add a point, for example Budget 20')} aria-label={t('Add a point')} onInput={(e) => setLine(e.currentTarget.value)} /><button class="rtv-ib" aria-label={t('Add')} disabled={!line.trim()}><Icon name="plus" /></button></form>}
+		{(settled.length > 0 || done.length > 0) && <ul class="through">{[...settled, ...done].map((x) => <li key={x.id}><button onClick={() => setPick(x.id)} disabled={x.state === 'done'}><Icon name="check" /><b>{x.title}</b><small>{x.state === 'settled' ? t('settled beforehand') : t('{a} of {b} min', { a: Math.max(1, Math.round(x.spent / 60)), b: x.minutes })}</small></button></li>)}</ul>}
+		{conn.moderator && s.points.some((x) => x.state === 'open') && <ul class="order" aria-label={t('Order')}>{s.points.filter((x) => x.state === 'open').map((x) => <li key={x.id}><span>{x.title}</span>
+			<button class="rtv-ib" aria-label={t('Move {title} up', { title: x.title })} onClick={() => attempt(() => conn.act('PUT', `/points/${x.id}`, { move: -1 }))}><Icon name="up" /></button>
+			<button class="rtv-ib" aria-label={t('Remove {title}', { title: x.title })} onClick={() => attempt(() => conn.act('DELETE', `/points/${x.id}`))}><Icon name="trash" /></button></li>)}</ul>}
+	</div>
+}
+
+const KIND: Record<Moment['kind'], [string, () => string]> = { decision: ['decide', () => t('Decision')], task: ['check', () => t('Task')], question: ['question', () => t('Open question')], note: ['edit', () => t('Note')] }
+export const kindOf = (k: Moment['kind']) => ({ icon: KIND[k][0], label: KIND[k][1]() })
+
+export function MomentRow({ m, conn, me }: { m: Moment, conn: RoomConn, me: string }) {
+	const k = kindOf(m.kind)
+	return <li class={'rtv-mom ' + m.kind}><Icon name={k.icon} /><div><small>{k.label} · {m.name} · {time(m.at)}</small><p>{m.body}</p>{m.assigneeName && <small class="who"><Avatar id={m.assignee} name={m.assigneeName} size={18} />{m.assigneeName}{m.due && ` · ${m.due}`}{m.inTasks && ` · ${t('in the task list')}`}</small>}</div>
+		{m.assignee && m.assignee === me && !m.inTasks && <button class="rtv-btn s" onClick={() => attempt(async () => { const r = await api('POST', `/tasks/${m.id}`); toast(r.added ? t('Added to your tasks') : t('You have no task list yet. Open the Tasks app once to create one.')); await conn.refresh() })}>{t('To my tasks')}</button>}
+		{(m.actor === me || conn.moderator) && <button class="rtv-ib" aria-label={t('Delete')} onClick={() => attempt(() => conn.act('DELETE', `/moments/${m.id}`))}><Icon name="x" /></button>}</li>
+}
+
+/** Writes a decision, task, question or note while the talk goes on. */
+export function Marker({ conn, s, kind, setKind }: { conn: RoomConn, s: State, kind: Moment['kind'] | '', setKind: (k: Moment['kind'] | '') => void }) {
+	const [body, setBody] = useState(''), [who, setWho] = useState(''), [due, setDue] = useState('')
+	const input = useRef<HTMLInputElement>(null)
+	useEffect(() => { if (kind) input.current?.focus() }, [kind])
+	return <form class="rtv-marker" onSubmit={async (e) => { e.preventDefault(); if (body.trim() && await attempt(() => conn.act('POST', '/moments', { kind: kind || 'note', body, assignee: who, due }))) { setBody(''); setWho(''); setDue(''); setKind('') } }}>
+		<div class="kinds" role="radiogroup" aria-label={t('What is it?')}>{(Object.keys(KIND) as Moment['kind'][]).map((k) => <button type="button" role="radio" aria-checked={(kind || 'note') === k} key={k} onClick={() => setKind(k)}><Icon name={KIND[k][0]} />{KIND[k][1]()}</button>)}</div>
+		<div class="row"><input ref={input} value={body} maxLength={2000} placeholder={kind === 'decision' ? t('What was decided?') : kind === 'task' ? t('What has to be done?') : kind === 'question' ? t('What stays open?') : t('Write it down')} aria-label={t('Text')} onInput={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') setKind('') }} /><button class="rtv-ib send" aria-label={t('Save')} disabled={!body.trim()}><Icon name="check" /></button></div>
+		{kind === 'task' && <div class="row"><select aria-label={t('Who does it?')} value={who} onChange={(e) => setWho(e.currentTarget.value)}><option value="">{t('Who does it?')}</option>{s.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select><input type="date" aria-label={t('Due')} value={due} onChange={(e) => setDue(e.currentTarget.value)} /></div>}
+	</form>
+}
+
+/** What was said, everyone in their own words. */
+export function Transcript({ conn, s, live }: { conn: RoomConn, s: State, live?: boolean }) {
+	const [q, setQ] = useState('')
+	const x = s.speech, box = useRef<HTMLOListElement>(null)
+	const lines = q.trim() ? x.lines.filter((l) => (l.name + ' ' + l.body).toLowerCase().includes(q.trim().toLowerCase())) : x.lines
+	useLayoutEffect(() => { if (live && box.current) box.current.scrollTop = box.current.scrollHeight }, [x.lines.length])
+	return <div class="rtv-said">
+		{x.lines.length > 5 && <input type="search" value={q} placeholder={t('Search in what was said')} aria-label={t('Search in what was said')} onInput={(e) => setQ(e.currentTarget.value)} />}
+		{x.lines.length === 0 && <p class="none">{x.waiting ? t('Being written down …') : t('Nothing was said yet.')}</p>}
+		<ol ref={box}>{lines.map((l, i) => { const same = lines[i - 1]?.actor === l.actor && l.at - lines[i - 1].at < 60; return <li key={l.id} class={same ? 'same' : ''}>{!same && <><Avatar id={l.actor} name={l.name} size={28} /><header><b>{l.name}</b><time>{time(l.at)}</time></header></>}<p dir="auto">{l.body}</p></li> })}</ol>
+		{x.waiting > 0 && x.lines.length > 0 && <p class="none">{t('Being written down …')}</p>}
+		{x.ended && x.lines.length > 0 && conn.member && (x.summary ? <div class="rtv-card sum"><small>{t('Summary, written by a machine from the transcript')}</small>{x.summary.split('\n').filter((p) => p.trim()).map((p, i) => <p key={i}>{p.replace(/^[\s*#•-]+/, '').replace(/\*\*/g, '')}</p>)}</div>
+			: x.sum && <button class="rtv-btn" disabled={x.summaryState === 1} onClick={() => attempt(() => conn.act('POST', `/calls/${x.callId}/summary`))}><Icon name="spark" />{x.summaryState === 1 ? t('Summarising …') : x.summaryState === 3 ? t('That did not work. Try again') : t('Summarise')}</button>)}
+	</div>
+}
+
+export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
+	const [kind, setKind] = useState<Moment['kind'] | ''>('')
+	const groups = useMemo(() => { const g = new Map<number, Moment[]>(); [...s.moments].reverse().forEach((m) => g.set(m.callId, [...(g.get(m.callId) ?? []), m])); return [...g] }, [s.moments])
+	return <div class="rtv-minutes">
+		<Marker conn={conn} s={s} kind={kind} setKind={setKind} />
+		{s.rounds.filter((r) => r.state === 'revealed').slice(-3).reverse().map((r) => <div class="rtv-card" key={'r' + r.id}><small>{t('Silent round')}</small><h3>{r.question}</h3><ul class="answers">{r.answers.map((a, i) => <li key={i}><b>{a.name}</b> {a.body}</li>)}</ul></div>)}
+		{groups.length === 0 && <p class="none">{t('Decisions, tasks and open questions collect here and become the minutes by themselves.')}</p>}
+		{groups.map(([id, list]) => <section key={id}><h4>{list[0] && when(list[list.length - 1].at)}</h4><ul>{list.map((m) => <MomentRow key={m.id} m={m} conn={conn} me={s.me.id} />)}</ul></section>)}
+		{s.speech.lines.length > 0 && !s.call && <details class="said" open><summary>{t('Transcript')}</summary><Transcript conn={conn} s={s} /></details>}
+		{conn.moderator && !s.call && (s.moments.length > 0 || s.points.some((p) => p.state === 'done')) && <button class="rtv-btn" onClick={() => attempt(async () => { const r = await conn.api('POST', '/minutes'); toast(n('Minutes sent to %n person', 'Minutes sent to %n people', r.sent)) })}><Icon name="mail" />{t('Mail the minutes to everyone')}</button>}
+	</div>
+}
+
+export function People({ conn, s }: { conn: RoomConn, s: State }) {
+	const [add, setAdd] = useState<Person[]>([])
+	const here = new Set(conn.sessions.map((x) => x.actor))
+	const guests = conn.sessions.filter((x) => x.actor.startsWith('guest:') || !s.members.some((m) => m.id === x.actor))
+	return <div class="rtv-members">
+		{conn.moderator && guests.filter((g) => !g.admitted).map((g) => <div class="knock" key={g.sid}><Avatar id="" name={g.name} size={34} /><p><b>{g.name}</b><small>{t('is waiting outside')}</small></p><button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: false }))}>{t('No')}</button><button class="rtv-btn s go" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: true }))}>{t('Let in')}</button></div>)}
+		{conn.moderator && <div class="addp"><PeoplePicker value={add} set={setAdd} exclude={s.members.map((m) => m.id)} />{add.length > 0 && <button class="rtv-btn go" onClick={() => attempt(async () => { await conn.act('POST', '/members', { members: add.map((p) => p.id) }); setAdd([]) })}>{t('Add')}</button>}</div>}
+		<ul>{s.members.map((m) => <li key={m.id}><span class={here.has(m.id) ? 'here' : ''}><Avatar id={m.id} name={m.name} size={34} /></span><p><b>{m.name}</b><small>{m.role === 'owner' ? t('Owner') : m.role === 'moderator' ? t('Moderator') : here.has(m.id) ? t('here now') : ''}</small></p>
+			{conn.moderator && m.role !== 'owner' && m.id !== s.me.id && <button class="rtv-ib" aria-label={t('Remove {name}', { name: m.name })} onClick={() => attempt(() => conn.act('DELETE', `/members/${encodeURIComponent(m.id)}`))}><Icon name="x" /></button>}</li>)}
+			{guests.filter((g) => g.admitted).map((g) => <li key={g.sid}><span class="here"><Avatar id="" name={g.name} size={34} /></span><p><b>{g.name}</b><small>{t('Guest')}</small></p></li>)}</ul>
+	</div>
+}
+
+function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, onClose: () => void, gone: () => void }) {
+	const r = s.room
+	const [name, setName] = useState(r.name), [pw, setPw] = useState(''), [sure, setSure] = useState(false)
+	const put = (b: object) => attempt(() => conn.act('PUT', '', b))
+	return <Modal title={t('Room settings')} onClose={onClose}>
+		<div class="rtv-compose one"><div class="fields">
+			{conn.moderator && <>
+				<label class="f"><span>{t('Name')}</span><input value={name} onInput={(e) => setName(e.currentTarget.value)} onBlur={() => { if (name.trim() && name !== r.name) put({ name }) }} /></label>
+				<Switch on={r.guests} set={(guests) => put({ guests })} label={t('People without an account can join by link')} />
+				{r.guests && <><Switch on={r.lobby} set={(lobby) => put({ lobby })} label={t('Guests wait until someone lets them in')} />
+					<label class="f"><span>{r.hasPassword ? t('New password (a password is set)') : t('Password (optional)')}</span><input value={pw} autocomplete="off" onInput={(e) => setPw(e.currentTarget.value)} /></label>
+					<div class="acts">{pw && <button class="rtv-btn s" onClick={async () => { if (await put({ password: pw })) { setPw(''); toast(t('Password saved')) } }}>{t('Save password')}</button>}{r.hasPassword && <button class="rtv-btn s" onClick={() => put({ password: '' })}>{t('Remove password')}</button>}</div></>}
+				{r.kind === 'meeting' && <Switch on={r.autoShrink} set={(autoShrink) => put({ autoShrink })} label={t('Shorten the meeting when points are settled')} />}
+				{r.kind === 'meeting' && r.state === 'open' && r.startsAt * 1000 > Date.now() && <button class="rtv-btn" onClick={() => attempt(async () => { await conn.act('POST', '/cancel'); onClose() })}>{t('Call the meeting off')}</button>}
+			</>}
+			{!sure ? <button class="rtv-btn bad" onClick={() => setSure(true)}>{s.me.role === 'owner' ? t('Delete room') : t('Leave room')}</button>
+				: <div class="acts"><p>{s.me.role === 'owner' ? t('Chat, points and minutes in this room will be gone for everyone. Files stay.') : t('You will not see this room any more.')}</p><button class="rtv-btn" onClick={() => setSure(false)}>{t('Keep it')}</button><button class="rtv-btn bad" onClick={() => attempt(async () => { await conn.api('DELETE', ''); gone() })}>{s.me.role === 'owner' ? t('Delete for good') : t('Leave')}</button></div>}
+		</div></div>
+	</Modal>
+}
+
+export type Tab = 'points' | 'minutes' | 'people'
+export function RoomView({ conn, s, join, inCall, back, gone }: { conn: RoomConn, s: State, join: () => void, inCall: boolean, back?: () => void, gone: () => void }) {
+	const now = useNow(5000)
+	const waiting = conn.sessions.filter((x) => !x.admitted).length
+	const [tab, setTab] = useState<Tab>(location.hash === '#minutes' ? 'minutes' : s.room.kind === 'meeting' ? 'points' : s.points.length ? 'points' : 'people')
+	const [settings, setSettings] = useState(false)
+	const [side, setSide] = useState(false)
+	const r = s.room
+	const min = Math.round((r.endsAt - r.startsAt) / 60)
+	const copy = async () => { try { await navigator.clipboard.writeText(r.link); toast(r.guests ? t('Link copied. Anyone with it can knock.') : t('Link copied. It works for members.')) } catch { toast(r.link) } }
+	return <main class="rtv-room">
+		<header class={`h${r.hue}`}>
+			{back && <button class="rtv-ib back" aria-label={t('Back')} onClick={back}><Icon name="back" /></button>}
+			<div class="ti"><h1>{r.name}</h1><p>{r.state === 'cancelled' ? t('Called off. The time is yours.') : r.startsAt ? <>{when(r.startsAt)} · <b>{t('{n} min', { n: min })}</b>{r.savedMin > 0 && <span class="gain">{n('%n minute given back', '%n minutes given back', r.savedMin)}</span>}</> : n('%n person', '%n people', s.members.length)}</p></div>
+			<div class="acts">
+				<button class="rtv-ib" aria-label={t('Copy link')} title={t('Copy link')} onClick={copy}><Icon name="link" /></button>
+				{conn.member && <button class="rtv-ib" aria-label={t('Room settings')} title={t('Room settings')} onClick={() => setSettings(true)}><Icon name="gear" /></button>}
+				<button class="rtv-ib only-s" aria-label={t('Points, minutes and people')} aria-expanded={side} onClick={() => setSide(!side)}><Icon name="list" /></button>
+				{!inCall && r.state === 'open' && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name="cam" />{s.call ? t('Join') : t('Start call')}{s.call && <small>{n('%n inside', '%n inside', Math.max(1, conn.sessions.filter((x) => x.inCall).length))}</small>}</button>}
+			</div>
+		</header>
+		<div class={'body' + (side ? ' side-open' : '')}>
+			<Chat conn={conn} s={s} />
+			<aside>
+				<div class="rtv-tabs" role="tablist">{(['points', 'minutes', 'people'] as Tab[]).map((k) => <button role="tab" aria-selected={tab === k} key={k} onClick={() => setTab(k)}>{k === 'points' ? t('Points') : k === 'minutes' ? t('Minutes') : t('People')}{k === 'points' && openMinutes(s.points) > 0 && <small>{t('{n} min', { n: openMinutes(s.points) })}</small>}{k === 'people' && waiting > 0 && <i class="dot">{waiting}</i>}</button>)}</div>
+				<div class="pane" role="tabpanel">{tab === 'points' ? <Points conn={conn} s={s} /> : tab === 'minutes' ? <Minutes conn={conn} s={s} /> : <People conn={conn} s={s} />}</div>
+			</aside>
+		</div>
+		{settings && <RoomSettings conn={conn} s={s} onClose={() => setSettings(false)} gone={gone} />}
+	</main>
+}

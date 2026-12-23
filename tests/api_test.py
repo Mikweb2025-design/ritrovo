@@ -73,7 +73,9 @@ api('POST', f'/r/{T}/rounds/{R}/answer', {'body': 'Deep blue'}, 'marco'); _, st 
 api('POST', f'/r/{T}/rounds/{R}/reveal', {}, 'anna'); _, st = api('GET', f'/r/{T}/state', None, 'anna'); ok('reveal', st['rounds'][0]['answers'][0]['body'] == 'Deep blue')
 api('POST', f'/r/{T}/messages', {'body': '<img src=x onerror=alert(1)> @Sofia Lindholm look'}, 'anna'); ok('mention notifies', any('mentioned' in n for n in notes('sofia')))
 time.sleep(5)
+_, before = api('GET', f'/r/{T}/state', None, 'anna'); CID = before['call']['id']
 ok('end call', api('POST', f'/r/{T}/call/end', {}, 'anna')[0] == 200); _, st = api('GET', f'/r/{T}/state', None, 'anna')
+api('POST', f'/r/{T}/sync', {'inCall': True, 'callId': CID}, 'marco', HM); ok('a late heartbeat does not restart an ended call', api('GET', f'/r/{T}/state', None, 'anna')[1]['call'] is None)
 f = [m for m in st['messages'] if m['kind'] == 'file']; ok('minutes saved and shared', len(f) == 1 and 'uid' not in f[0]['meta'], f)
 s, md = req('GET', f'/index.php/apps/ritrovo/api/r/{T}/files/{f[0]["id"]}', None, 'marco', raw=True) if f else (0, ''); ok('minutes content', 'We call it Aurora' in md and 'Deep blue' in md, md); print(md)
 _, us = req('GET', '/ocs/v2.php/apps/user_status/api/v1/statuses/anna?format=json', None, 'marco'); ok('status restored', 'In a call' not in json.dumps(us), us)

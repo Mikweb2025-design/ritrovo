@@ -59,6 +59,10 @@ class Provider implements IProvider {
 					$out[] = new SearchResultEntry($icon, mb_substr((string)$m['body'], 0, 120), $m['actor_name'] . ' · ' . $m['room_name'],
 						$this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $m['room_token']]) . '#m' . $m['id'], 'icon-ritrovo');
 				}
+				foreach ($this->db->searchLines($user->getUID(), $term, $query->getLimit()) as $m) {
+					$out[] = new SearchResultEntry($icon, '“' . mb_substr((string)$m['body'], 0, 120) . '”', $this->l->t('Said by %1$s · %2$s', [$m['actor_name'], $m['room_name']]),
+						$this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $m['room_token']]) . '#minutes', 'icon-ritrovo');
+				}
 			}
 		}
 		return SearchResult::complete($this->getName(), $out);

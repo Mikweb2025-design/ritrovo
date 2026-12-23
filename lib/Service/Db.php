@@ -12,11 +12,12 @@ use OCP\IDBConnection;
 
 /** Small typed wrapper around the query builder. Table and column names always come from code, never from input. */
 class Db {
-	public const ROOM_TABLES = ['rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
+	public const ROOM_TABLES = ['rtv_lines', 'rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
 		'rtv_sessions', 'rtv_reacts', 'rtv_messages', 'rtv_members'];
 	private const INTS = ['id', 'hue', 'guests', 'lobby', 'starts_at', 'ends_at', 'planned_end', 'auto_shrink', 'saved_min', 'rev', 'created_at',
 		'active_at', 'room_id', 'last_read', 'added_at', 'reply_to', 'edited_at', 'deleted', 'message_id', 'in_call', 'admitted', 'joined_at',
-		'seen_at', 'started_at', 'ended_at', 'minutes_file', 'ord', 'minutes', 'spent', 'rung', 'point_id', 'call_me', 'updated_at', 'call_id', 'round_id'];
+		'seen_at', 'started_at', 'ended_at', 'minutes_file', 'ord', 'minutes', 'spent', 'rung', 'point_id', 'call_me', 'updated_at', 'call_id', 'round_id',
+		'transcript', 'transcript_file', 'summary_state', 'at', 'seconds', 'file_id'];
 
 	public function __construct(
 		private IDBConnection $db,
@@ -162,6 +163,21 @@ class Db {
 			->where($q->expr()->iLike('m.body', $q->createNamedParameter('%' . $this->db->escapeLikeParameter($term) . '%')))
 			->andWhere($q->expr()->eq('m.deleted', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
 			->andWhere($q->expr()->neq('m.kind', $q->createNamedParameter('system')))
+			->orderBy('m.id', 'DESC')->setMaxResults($limit);
+		$r = $q->executeQuery();
+		$rows = $r->fetchAll();
+		$r->closeCursor();
+		return $rows;
+	}
+
+	/** The same for what was said in transcribed calls. */
+	public function searchLines(string $uid, string $term, int $limit): array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('m.*')->selectAlias('r.name', 'room_name')->selectAlias('r.token', 'room_token')->from('rtv_lines', 'm')
+			->innerJoin('m', 'rtv_members', 'b', $q->expr()->andX(
+				$q->expr()->eq('b.room_id', 'm.room_id'), $q->expr()->eq('b.uid', $q->createNamedParameter($uid))))
+			->innerJoin('m', 'rtv_rooms', 'r', $q->expr()->eq('r.id', 'm.room_id'))
+			->where($q->expr()->iLike('m.body', $q->createNamedParameter('%' . $this->db->escapeLikeParameter($term) . '%')))
 			->orderBy('m.id', 'DESC')->setMaxResults($limit);
 		$r = $q->executeQuery();
 		$rows = $r->fetchAll();

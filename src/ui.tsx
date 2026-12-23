@@ -1,0 +1,76 @@
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { hueOf, initials } from './logic'
+import { root, t } from './nc'
+
+const paths: Record<string, string> = {
+	mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
+	cam: 'M4 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM15 11l6-3.5v9L15 13',
+	screen: 'M4 4h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 16H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 4ZM8.5 20h7M12 13V7.5M9.5 10 12 7.5l2.5 2.5',
+	hand: 'M7 12V6.5a1.5 1.5 0 0 1 3 0V11m0-1V4.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V12m0-3.5a1.5 1.5 0 0 1 3 0V15a6.5 6.5 0 0 1-6.5 6.5c-3 0-4.500-1.300-5.800-3.500L3.900 14a1.500 1.500 0 0 1 2.500-1.600L7 13',
+	leave: 'M3.500 14.500c-1-1-1.200-2.800 0-4C5.500 8.500 8.500 7.500 12 7.500s6.500 1 8.500 3c1.200 1.200 1 3 0 4l-.8.8a1 1 0 0 1-1.200.1l-2.700-1.700a1 1 0 0 1-.5-1l.2-1.700a11 11 0 0 0-7 0l.2 1.700a1 1 0 0 1-.5 1l-2.700 1.700a1 1 0 0 1-1.200-.1Z',
+	plus: 'M12 5v14M5 12h14', check: 'm5 12.500 4.500 4.500L19 7.500', x: 'M6 6l12 12M18 6 6 18', chat: 'M4 5h16v11H9l-5 4Z',
+	people: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c.5-3.500 3-5.500 6.500-5.500s6 2 6.500 5.500M16 4.500a3.500 3.500 0 0 1 0 6.200M18 14.800c2 .8 3.200 2.600 3.500 5.200',
+	list: 'M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01', doc: 'M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6',
+	grid: 'M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z', focus: 'M3 4h18v11H3ZM3 18h4.500v2.500H3ZM9.700 18h4.500v2.500H9.700ZM16.500 18H21v2.500h-4.500Z',
+	table: 'M12 16.500c3.900 0 7-1.900 7-4.300s-3.100-4.300-7-4.300-7 1.900-7 4.300 3.100 4.300 7 4.300ZM10.7 4a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0M2.2 6.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0M19.2 6.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0M3.2 19a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0M18.2 19a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0M10.7 20.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0',
+	bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15ZM10 20.500h4', send: 'M4 12 20 4l-5 16-3.500-6.500Z', clip: 'm8 12 6-6a3 3 0 0 1 4.200 4.200l-8 8a5 5 0 0 1-7-7l7.500-7.500',
+	link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.200 1.200M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.200-1.200', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3.500 2',
+	smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8.500 14c.8 1.300 2 2 3.500 2s2.700-.7 3.500-2M9 9.500h.01M15 9.500h.01', more: 'M4.2 12a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0M11.2 12a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0M18.2 12a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0', rec: 'M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0',
+	mail: 'M3 6h18v12H3ZM3 7l9 6.500L21 7', cal: 'M4 5.500h16V20H4ZM4 10h16M8 3v4M16 3v4', question: 'M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 18h.01', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z',
+	back: 'M14.500 5.500 8 12l6.500 6.500', down: 'M12 4v11M7 11l5 5 5-5M5 20h14', folder: 'M3 6h6l2 2.500h10V19H3Z', small: 'M3 5h18v14H3ZM12 12h7v5h-7Z', reply: 'M9 7 4 12l5 5M4 12h9a7 7 0 0 1 7 7', trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13', edit: 'M4 20l1-4L16.500 4.500l3 3L8 19Z',
+	quote: 'M4 5h16v11H9l-5 4ZM8 9h8M8 12h5', spark: 'M12 3c.6 5 3.500 8.400 9 9-5.500.6-8.400 4-9 9-.6-5-3.500-8.400-9-9 5.500-.6 8.400-4 9-9Z',
+	round: 'M12 3a9 9 0 1 0 9 9M12 8v4l3 2M17 3.500l3 1.500-1.500 3', decide: 'M12 3l2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.400 6.700 19.400l1.200-6L3.400 9.300l6-.7Z', up: 'M6 14.500 12 8.500l6 6',
+}
+export const Icon = ({ name, off }: { name: string, off?: boolean }) => (
+	<svg class={'rtv-i' + (name === 'rec' ? ' solid' : '')} viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} />{off && <path d="M4 3.500 20 20.500" />}</svg>
+)
+
+export const Avatar = ({ id, name, size = 32 }: { id: string, name: string, size?: number }) => {
+	const [bad, setBad] = useState(false)
+	const guest = id.startsWith('guest:') || !id
+	return <span class={`rtv-av h${hueOf(id || name)}`} style={{ width: `${size}px`, height: `${size}px`, fontSize: `${size * 0.38}px` }} title={name}>
+		{guest || bad ? initials(name) : <img src={`${root()}/index.php/avatar/${encodeURIComponent(id)}/${size > 64 ? 512 : 64}`} alt="" onError={() => setBad(true)} />}
+	</span>
+}
+
+export function Modal({ title, onClose, children, wide }: { title: string, onClose: () => void, children: ComponentChildren, wide?: boolean }) {
+	const ref = useRef<HTMLDialogElement>(null)
+	useEffect(() => {
+		const d = ref.current!
+		if (!d.open) d.showModal()
+		return () => d.close()
+	}, [])
+	return <dialog ref={ref} class={'rtv-modal' + (wide ? ' wide' : '')} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => { if (e.target === ref.current) onClose() }}>
+		<div class="in">
+			<header><h2>{title}</h2><button class="rtv-ib" aria-label={t('Close')} onClick={onClose}><Icon name="x" /></button></header>
+			{children}
+		</div>
+	</dialog>
+}
+
+export const Switch = ({ on, set, label, hint }: { on: boolean, set: (v: boolean) => void, label: string, hint?: string }) => (
+	<label class="rtv-sw"><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.currentTarget.checked)} /><i /><span>{label}{hint && <small>{hint}</small>}</span></label>
+)
+
+export function useNow(ms = 1000) {
+	const [, set] = useState(0)
+	useEffect(() => { const i = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(i) }, [ms])
+	return Date.now() / 1000
+}
+
+let toastFn: (s: string) => void = () => {}
+export const toast = (s: string) => toastFn(s)
+export function Toasts() {
+	const [list, set] = useState<{ id: number, s: string }[]>([])
+	useEffect(() => { let id = 0; toastFn = (s) => { const x = { id: ++id, s }; set((l) => [...l.slice(-2), x]); setTimeout(() => set((l) => l.filter((y) => y !== x)), 4200) } }, [])
+	return <div class="rtv-toasts" role="status">{list.map((x) => <p key={x.id}>{x.s}</p>)}</div>
+}
+
+const messages: Record<string, () => string> = {
+	offline: () => t('No connection. Trying again …'), bad_password: () => t('That password is not right.'), not_found: () => t('This room does not exist or is closed to you.'),
+	full: () => t('The room is full.'), moderators_only: () => t('Only moderators can do that.'), round_running: () => t('A silent round is already running.'), file_gone: () => t('This file can not be shared here.'),
+	no_speech: () => t('This Nextcloud has no speech recognition yet.'), name_missing: () => t('A name is missing.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
+}
+export const explain = (e: unknown) => (messages[(e as any)?.key] ?? (() => t('That did not work. Please try again.')))()
+export const attempt = async (fn: () => Promise<unknown>) => { try { await fn(); return true } catch (e) { toast(explain(e)); return false } }

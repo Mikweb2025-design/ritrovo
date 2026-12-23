@@ -9,6 +9,7 @@ namespace OCA\Ritrovo\AppInfo;
 
 use OCA\Ritrovo\Dashboard\Widget;
 use OCA\Ritrovo\Listener\BootListener;
+use OCA\Ritrovo\Listener\TaskListener;
 use OCA\Ritrovo\Listener\UserDeletedListener;
 use OCA\Ritrovo\Notification\Notifier;
 use OCA\Ritrovo\Reference\RoomReferenceProvider;
@@ -18,6 +19,8 @@ use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
+use OCP\TaskProcessing\Events\TaskFailedEvent;
+use OCP\TaskProcessing\Events\TaskSuccessfulEvent;
 use OCP\User\Events\UserDeletedEvent;
 
 class Application extends App implements IBootstrap {
@@ -34,6 +37,8 @@ class Application extends App implements IBootstrap {
 		$context->registerReferenceProvider(RoomReferenceProvider::class);
 		$context->registerEventListener(BeforeTemplateRenderedEvent::class, BootListener::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+		$context->registerEventListener(TaskSuccessfulEvent::class, TaskListener::class);
+		$context->registerEventListener(TaskFailedEvent::class, TaskListener::class);
 	}
 
 	public function boot(IBootContext $context): void {

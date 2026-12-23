@@ -1,0 +1,98 @@
+import type { Moment, Point } from './types'
+
+/** "Budget 20" or "Budget, 20 min" becomes a point of 20 minutes. */
+export function parsePoint(line: string): { title: string, minutes: number } | null {
+	const s = line.trim().replace(/^[-*•]\s*/, '')
+	const m = s.match(/^(.*?)[\s,:;–-]+(\d{1,3})\s*(?:m|min|mins|minuten|minuti|minutes|')?$/i)
+	const minutes = m ? Number(m[2]) : 5
+	const title = (m && minutes > 0 && minutes <= 240 ? m[1] : s).trim()
+	return title ? { title, minutes: m && minutes > 0 && minutes <= 240 ? minutes : 5 } : null
+}
+
+export const openMinutes = (p: { state: string, minutes: number }[]) => p.reduce((s, x) => s + (x.state === 'open' || x.state === 'active' ? x.minutes : 0), 0)
+
+/** When the meeting will really end: what is left of the running point plus everything still open. */
+export function forecast(points: Point[], now: number): number {
+	let t = now
+	for (const p of points) {
+		if (p.state === 'active') t += Math.max(0, p.startedAt + p.minutes * 60 - now)
+		if (p.state === 'open') t += p.minutes * 60
+	}
+	return t
+}
+
+/** True once no open or running point needs this person, but only after at least one point is through. */
+export function freeToGo(points: Point[], me: string): boolean {
+	const left = points.filter((p) => p.state === 'open' || p.state === 'active')
+	if (!points.some((p) => p.state === 'done') || !left.length) return false
+	return left.every((p) => {
+		const s = p.stances.find((x) => x.id === me)
+		return p.owner !== me && !!s && s.stance === 'ok' && !s.callMe
+	})
+}
+
+/** What a latecomer missed, in order. */
+export function missed(points: Point[], moments: Moment[], callId: number, joinedAt: number) {
+	return {
+		done: points.filter((p) => p.state === 'done'),
+		moments: moments.filter((m) => m.callId === callId && m.at < joinedAt),
+	}
+}
+
+export interface Bubble { x: number, y: number, r: number }
+/** Packs circles whose area follows the minutes, centred in a box. Deterministic, so nothing jumps between renders. */
+export function pack(minutes: number[], w: number, h: number, minR = 34): Bubble[] {
+	const count = minutes.length
+	if (!count) return []
+	const total = minutes.reduce((a, b) => a + b, 0) || 1
+	const area = w * h * 0.5
+	const cap = Math.min(w, h) * 0.46
+	const out = minutes.map((m, i) => {
+		const r = Math.max(minR, Math.min(cap, Math.sqrt((area * m) / total / Math.PI)))
+		const a = i * 2.399963, d = Math.sqrt(i) * r * 0.9
+		return { x: w / 2 + Math.cos(a) * d * (w / h > 1.4 ? 1.5 : 1), y: h / 2 + Math.sin(a) * d, r }
+	})
+	for (let step = 0; step < 400; step++) {
+		for (let i = 0; i < count; i++) {
+			for (let j = i + 1; j < count; j++) {
+				const a = out[i], b = out[j]
+				let dx = b.x - a.x, dy = b.y - a.y
+				let d = Math.hypot(dx, dy)
+				if (d < 0.01) { dx = 1; dy = 0; d = 1 }
+				const gap = a.r + b.r + 6 - d
+				if (gap > 0) {
+					const k = gap / d / 2
+					a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k
+				}
+			}
+		}
+		for (const b of out) {
+			b.x += (w / 2 - b.x) * 0.012; b.y += (h / 2 - b.y) * 0.02
+			b.x = Math.max(b.r, Math.min(w - b.r, b.x)); b.y = Math.max(b.r, Math.min(h - b.r, b.y))
+		}
+	}
+	return out
+}
+
+/** Seats around an oval table, me at the front, evenly spread. Values in percent of the stage. */
+export function seats(count: number): { x: number, y: number, scale: number }[] {
+	return Array.from({ length: count }, (_, i) => {
+		const a = Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, count)
+		const depth = (Math.sin(a) + 1) / 2
+		return { x: 50 + Math.cos(a) * 38, y: 47 + Math.sin(a) * 30, scale: 0.78 + depth * 0.26 }
+	})
+}
+
+/** The number of columns that shows count tiles of the given ratio as large as possible. */
+export function columns(count: number, w: number, h: number, ratio = 16 / 9): number {
+	let best = 1, size = 0
+	for (let c = 1; c <= Math.max(1, count); c++) {
+		const rows = Math.ceil(count / c)
+		const tw = Math.min(w / c, (h / rows) * ratio)
+		if (tw > size + 0.5) { size = tw; best = c }
+	}
+	return best
+}
+
+export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?'
+export const hueOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 6

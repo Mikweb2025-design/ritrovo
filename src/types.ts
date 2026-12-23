@@ -1,0 +1,15 @@
+export interface Stance { id: string, name: string, stance: '' | 'ok' | 'talk', callMe: boolean, remark: string }
+export interface Point { id: number, title: string, minutes: number, owner: string, ownerName: string, state: 'open' | 'settled' | 'active' | 'done', startedAt: number, spent: number, stances: Stance[] }
+export interface Moment { id: number, callId: number, pointId: number, kind: 'decision' | 'task' | 'question' | 'note', body: string, assignee: string, assigneeName: string, due: string, name: string, actor: string, at: number, inTasks: boolean }
+export interface Round { id: number, callId: number, question: string, state: 'open' | 'revealed', at: number, count: number, mine: string | null, answers: { name: string, body: string }[] }
+export interface Message { id: number, actor: string, name: string, kind: 'text' | 'file' | 'system', body: string, meta: any, replyTo: number, at: number, edited: boolean, deleted: boolean, reacts: { e: string, by: string[] }[] }
+export interface Member { id: string, name: string, role: 'owner' | 'moderator' | 'member' }
+export interface Room { token: string, name: string, about: string, kind: 'space' | 'meeting', hue: number, guests: boolean, lobby: boolean, hasPassword: boolean, startsAt: number, endsAt: number, plannedEnd: number, autoShrink: boolean, state: 'open' | 'cancelled', savedMin: number, hasCalendar: boolean, rev: number, link: string, owner: string }
+export interface Line { id: number, actor: string, name: string, at: number, body: string }
+export interface Speech { can: boolean, sum: boolean, callId: number, ended: boolean, waiting: number, summary: string, summaryState: 0 | 1 | 2 | 3, lines: Line[] }
+export interface State { now: number, room: Room, me: { id: string, name: string, role: string }, members: Member[], points: Point[], startsIn: Record<string, number>, moments: Moment[], rounds: Round[], call: { id: number, startedAt: number, people: string[], transcript: boolean } | null, speech: Speech, messages: Message[], lastId: number }
+export interface Session { sid: string, actor: string, name: string, inCall: boolean, admitted: boolean, queue: number, joinedAt: number, mic?: boolean, cam?: boolean, screen?: boolean, rec?: boolean, hand?: number }
+export interface HomePoint { id: number, title: string, minutes: number, state: Point['state'], mine: '' | 'ok' | 'talk', callMe: boolean }
+export interface HomeRoom { token: string, name: string, kind: 'space' | 'meeting', hue: number, state: string, startsAt: number, endsAt: number, plannedEnd: number, savedMin: number, unread: number, live: { since: number, people: string[] } | null, points: HomePoint[], activeAt: number, role: string }
+export interface Home { now: number, rooms: HomeRoom[], day: { title: string, start: number, end: number, location: string, token: string, allDay: boolean }[], savedMinutes: number, tasks: { id: number, title: string, due: string, room: string, token: string }[] }
+export interface Person { id: string, name: string, group?: boolean }

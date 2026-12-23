@@ -1,0 +1,126 @@
+import { render } from 'preact'
+import { createPortal } from 'preact/compat'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Composer } from './composer'
+import { HomeView, useHome } from './home'
+import { Call } from './media/call'
+import { boot, t, url, when } from './nc'
+import { ApiError, RoomConn, call as api } from './room'
+import { RoomView } from './roomview'
+import { Prejoin, Stage } from './stage'
+import type { HomeRoom, Person } from './types'
+import { Icon, Toasts, attempt, explain } from './ui'
+
+const start = boot()
+// The call covers the whole page, so it lives outside the content area of Nextcloud.
+const layer = document.createElement('div')
+layer.className = 'rtv rtv-top'
+
+function Rooms({ rooms, active, open, home, plan }: { rooms: HomeRoom[], active: string, open: (t: string) => void, home: () => void, plan: () => void }) {
+	const [q, setQ] = useState('')
+	const list = rooms.filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()))
+	const now = Date.now() / 1000
+	const old = (r: HomeRoom) => r.kind === 'meeting' && !r.live && (r.state !== 'open' || r.endsAt < now - 3600)
+	const row = (r: HomeRoom) => <li key={r.token}><button class={active === r.token ? 'on' : ''} aria-current={active === r.token} onClick={() => open(r.token)}><i class={`h${r.hue}${r.live ? ' live' : ''}`} /><span><b>{r.name}</b><small>{r.live ? t('Live now') : r.state === 'cancelled' ? t('Called off') : r.kind === 'meeting' ? when(r.startsAt) : ''}</small></span>{r.unread > 0 && <em>{r.unread > 99 ? '99+' : r.unread}</em>}</button></li>
+	return <nav class="rtv-nav" aria-label={t('Rooms')}>
+		<button class={'today' + (active ? '' : ' on')} onClick={home}><Icon name="table" />{t('Today')}</button>
+		<div class="find"><input type="search" value={q} placeholder={t('Find a room')} aria-label={t('Find a room')} onInput={(e) => setQ(e.currentTarget.value)} /><button class="rtv-ib" aria-label={t('New meeting or room')} title={t('New meeting or room')} onClick={plan}><Icon name="plus" /></button></div>
+		<ul>{list.filter((r) => !old(r)).map(row)}</ul>
+		{list.some(old) && <details open={!!q}><summary>{t('Past meetings')}</summary><ul>{list.filter(old).map(row)}</ul></details>}
+	</nav>
+}
+
+function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string) => Promise<unknown> }) {
+	const [info, setInfo] = useState<any>(null), [err, setErr] = useState('')
+	const [name, setName] = useState(() => { try { return localStorage.getItem('ritrovo.name') ?? '' } catch { return '' } }), [pw, setPw] = useState('')
+	useEffect(() => { api('GET', `/r/${token}/info`).then(setInfo).catch((e) => setErr(explain(e))) }, [])
+	if (!info) return <div class="rtv-gate">{err ? <p>{err}</p> : <div class="rtv-wait" />}</div>
+	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('ritrovo.name', name) } catch { /* private window */ } try { await onIn(name, pw) } catch (x) { setErr(explain(x)) } }}>
+		<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && ' ' + t('The call is running.')}</p>
+		{!start.uid && <label class="f"><span>{t('Your name')}</span><input autofocus required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
+		{info.password && <label class="f"><span>{t('Password')}</span><input type="password" required value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>}
+		{err && <p class="warn" role="alert">{err}</p>}
+		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : t('Come in')}</button></form></div>
+}
+
+function App() {
+	const [token, setToken] = useState(start.token)
+	const [conn, setConn] = useState<RoomConn | null>(null)
+	const [callConn, setCallConn] = useState<RoomConn | null>(null)
+	const [call, setCall] = useState<Call | null>(null)
+	const [pre, setPre] = useState(false), [gate, setGate] = useState(false), [mini, setMini] = useState(false)
+	const [plan, setPlan] = useState<{ people?: Person[] } | null>(null)
+	const [fail, setFail] = useState('')
+	const [, draw] = useState(0)
+	const wantCall = useRef(location.hash === '#call')
+	const { home, load } = start.uid ? useHome(!token) : { home: null, load: () => {} }
+	const callRef = useRef<{ call: Call | null, conn: RoomConn | null }>({ call: null, conn: null })
+	callRef.current = { call, conn: callConn }
+
+	useEffect(() => {
+		setFail(''); setGate(false); setPre(false)
+		if (!token) { setConn(null); return }
+		if (callRef.current.conn?.token === token) { setConn(callRef.current.conn); setMini(false); return }
+		const c = new RoomConn(token)
+		const un = c.subscribe(() => draw((x) => x + 1))
+		setConn(c)
+		const enter = () => c.open().then(() => { if (wantCall.current) { wantCall.current = false; setPre(true) } })
+		if (start.uid) api('GET', `/r/${token}/info`).then((i) => (i.member ? enter() : setGate(true))).catch((e) => setFail(explain(e)))
+		else setGate(true)
+		return () => { if (callRef.current.conn !== c) { un(); c.close() } }
+	}, [token])
+
+	useEffect(() => {
+		const pop = () => setToken(location.pathname.match(/\/apps\/ritrovo\/r\/(\w+)/)?.[1] ?? '')
+		addEventListener('popstate', pop)
+		const h = location.hash.match(/^#with=(.+)$/)
+		if (h) api<Person[]>('GET', '/people?q=' + h[1]).then((l) => setPlan({ people: l.filter((p) => p.id === decodeURIComponent(h[1])) })).catch(() => setPlan({}))
+		if (location.hash === '#new') setPlan({})
+		return () => removeEventListener('popstate', pop)
+	}, [])
+
+	const open = (tk: string, join = false) => { wantCall.current = join; if (tk !== token) { history.pushState(null, '', url(tk ? `/r/${tk}` : '/')); setToken(tk) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
+	const leave = async () => {
+		const c = callConn
+		await call?.stop()
+		setCall(null); setCallConn(null); setMini(false)
+		if (c && c !== conn) c.close()
+		load()
+	}
+	const join = async (tr: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => {
+		if (call) await leave()
+		const c = new Call(conn!)
+		setPre(false); setCall(c); setCallConn(conn); setMini(false)
+		if (!await attempt(() => c.start(tr))) { await c.stop(); setCall(null); setCallConn(null) }
+	}
+	// Somebody ended the call for all.
+	const running = useRef(0)
+	useEffect(() => {
+		const id = callConn?.state?.call?.id ?? 0
+		if (call && running.current && id !== running.current) { running.current = 0; leave() } else running.current = call ? id || running.current : 0
+	})
+	const s = conn?.state
+	const title = useMemo(() => document.title, [])
+	useEffect(() => { document.title = s && token ? `${s.room.name} – Ritrovo` : title }, [s?.room.name, token])
+
+	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '')}>
+		{start.uid && <Rooms rooms={home?.rooms ?? []} active={token} open={open} home={() => open('')} plan={() => setPlan({})} />}
+		{!token ? <HomeView home={home} open={open} plan={() => setPlan({})} reload={load} />
+			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
+				: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p) => { await conn!.open(n, p); if (location.hash === '#call') setPre(true) }} />
+					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
+						: conn && s ? <RoomView key={token} conn={conn} s={s} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} gone={() => { conn.close(); open(''); load() }} />
+							: <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>}
+		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
+		{plan && <Composer people={plan.people} onClose={() => setPlan(null)} onDone={(tk) => { setPlan(null); load(); open(tk) }} />}
+		{createPortal(<>
+			{pre && conn && s && <Prejoin conn={conn} s={s} onJoin={join} onClose={() => setPre(false)} />}
+			{call && callConn?.state && <Stage call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={leave} />}
+			<Toasts />
+		</>, layer)}
+	</div>
+}
+
+const el = document.getElementById('ritrovo')
+if (el) document.body.append(layer)
+if (el) render(<App />, el)

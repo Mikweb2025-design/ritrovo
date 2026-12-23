@@ -9,6 +9,7 @@ namespace OCA\Ritrovo\BackgroundJob;
 
 use OCA\Ritrovo\Service\Db;
 use OCA\Ritrovo\Service\MeetingService;
+use OCA\Ritrovo\Service\SpeechService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 
@@ -18,6 +19,7 @@ class Sweep extends TimedJob {
 		ITimeFactory $time,
 		private Db $db,
 		private MeetingService $meetings,
+		private SpeechService $speech,
 	) {
 		parent::__construct($time);
 		$this->setInterval(300);
@@ -28,6 +30,12 @@ class Sweep extends TimedJob {
 			$room = $this->db->one('rtv_rooms', ['id' => $c['room_id']]);
 			if ($room !== null) {
 				$this->meetings->sweep($room);
+			}
+		}
+		foreach ($this->db->all('rtv_calls', ['transcript' => [1, 2], 'transcript_file' => 0]) as $c) {
+			$room = $this->db->one('rtv_rooms', ['id' => $c['room_id']]);
+			if ($room !== null) {
+				$this->speech->settle($room);
 			}
 		}
 		$this->db->delete('rtv_sessions', ['seen_at' => ['<', time() - 3600]]);

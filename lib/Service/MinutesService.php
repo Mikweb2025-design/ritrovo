@@ -99,6 +99,9 @@ class MinutesService {
 			$sections[] = ['title' => $l->t('Silent round: %s', [$this->line($r['question'])]),
 				'items' => array_map(fn ($a) => $this->line($a['actor_name']) . ': ' . $this->line($a['body']), $this->db->all('rtv_answers', ['round_id' => $r['id']]))];
 		}
+		if (($call['summary'] ?? '') !== '') {
+			$sections[] = ['title' => $l->t('Summary, written by a machine from the transcript'), 'items' => array_values(array_filter(array_map(fn ($x) => $this->line(ltrim($x, " -*•#\t")), explode("\n", $call['summary']))))];
+		}
 		return ['title' => $this->line($room['name']), 'intro' => $intro, 'sections' => $sections];
 	}
 
@@ -130,6 +133,48 @@ class MinutesService {
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
 			$this->logger->warning('Ritrovo could not save the minutes', ['app' => 'ritrovo', 'exception' => $e]);
+			return null;
+		}
+	}
+
+	/** @param list<array> $lines @return array{fileId:int,uid:string,name:string,mime:string,size:int}|null */
+	public function storeTranscript(array $room, array $call, array $lines): ?array {
+		if (!$lines) {
+			return null;
+		}
+		$members = $this->rooms->memberIds($room);
+		$uid = in_array($call['starter'], $members, true) ? $call['starter'] : $room['owner'];
+		try {
+			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($this->users->get($uid)));
+			$zone = $this->zone($uid);
+			$clock = fn (int $t, string $f): string => (new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format($f);
+			$titles = array_column($this->db->all('rtv_points', ['room_id' => $room['id']]), 'title', 'id');
+			$body = '# ' . $this->line($room['name']) . "\n\n" . $this->dates->formatDateTime($call['started_at'], 'long', 'short', $zone, $l) . "\n\n"
+				. $l->t('Written down by speech recognition. It may contain mistakes.') . "\n";
+			$blocks = [];
+			$point = $who = null;
+			foreach ($lines as $x) {
+				if ($x['point_id'] !== $point) {
+					$point = $x['point_id'];
+					$who = null;
+					if (isset($titles[$point])) {
+						$blocks[] = '## ' . $this->line($titles[$point]);
+					}
+				}
+				if ($x['actor'] === $who) {
+					$blocks[count($blocks) - 1] .= ' ' . $this->line($x['body']);
+				} else {
+					$blocks[] = '**' . $clock($x['at'], 'H:i') . ' ' . $this->line($x['actor_name']) . ':** ' . $this->line($x['body']);
+				}
+				$who = $x['actor'];
+			}
+			$body .= "\n" . implode("\n\n", $blocks) . "\n";
+			$folder = $this->folder($uid, $room['name']);
+			$name = $folder->getNonExistingName($clock($call['started_at'], 'Y-m-d H.i') . ' ' . $l->t('Transcript') . '.md');
+			$file = $folder->newFile($name, $body);
+			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
+		} catch (\Throwable $e) {
+			$this->logger->warning('Ritrovo could not save the transcript', ['app' => 'ritrovo', 'exception' => $e]);
 			return null;
 		}
 	}

@@ -50,7 +50,8 @@ class Version000100Date20261223000000 extends SimpleMigrationStep {
 				['rtv_sig_to' => [['to_sid'], false], 'rtv_sig_c' => [['created_at'], false]],
 			],
 			'rtv_calls' => [
-				['room_id' => 'i', 'started_at' => 'i', 'ended_at' => 'i', 'starter' => 's80', 'starter_name' => 's128', 'people' => 't', 'minutes_file' => 'i'],
+				['room_id' => 'i', 'started_at' => 'i', 'ended_at' => 'i', 'starter' => 's80', 'starter_name' => 's128', 'people' => 't', 'minutes_file' => 'i',
+					'transcript' => 'b', 'transcript_file' => 'i', 'summary' => 't', 'summary_state' => 'b'],
 				['rtv_call_r' => [['room_id', 'ended_at'], false]],
 			],
 			'rtv_points' => [
@@ -74,6 +75,11 @@ class Version000100Date20261223000000 extends SimpleMigrationStep {
 			'rtv_answers' => [
 				['room_id' => 'i', 'round_id' => 'i', 'actor' => 's80', 'actor_name' => 's128', 'body' => 't'],
 				['rtv_ans_ra' => [['round_id', 'actor'], true], 'rtv_ans_r' => [['room_id'], false]],
+			],
+			'rtv_lines' => [
+				['room_id' => 'i', 'call_id' => 'i', 'point_id' => 'i', 'actor' => 's80', 'actor_name' => 's128', 'at' => 'i', 'seconds' => 'i',
+					'body' => 't', 'state' => 's12', 'uid' => 's64', 'file_id' => 'i'],
+				['rtv_lin_c' => [['call_id'], false], 'rtv_lin_r' => [['room_id'], false]],
 			],
 		];
 

@@ -50,6 +50,10 @@ return ['routes' => [
 	['name' => 'meeting#sendMinutes', 'url' => $r . '/minutes', 'verb' => 'POST'],
 	['name' => 'meeting#cancel', 'url' => $r . '/cancel', 'verb' => 'POST'],
 
+	['name' => 'speech#turn', 'url' => $r . '/transcript', 'verb' => 'POST'],
+	['name' => 'speech#hear', 'url' => $r . '/speech', 'verb' => 'POST'],
+	['name' => 'speech#summary', 'url' => $r . '/calls/{id}/summary', 'verb' => 'POST'],
+
 	['name' => 'media#config', 'url' => $r . '/media', 'verb' => 'POST'],
 	['name' => 'media#backend', 'url' => '/api/signaling/backend', 'verb' => 'POST'],
 ]];

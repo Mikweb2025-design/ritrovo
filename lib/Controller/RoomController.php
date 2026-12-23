@@ -17,6 +17,7 @@ use OCA\Ritrovo\Service\MeetingService;
 use OCA\Ritrovo\Service\Notifier;
 use OCA\Ritrovo\Service\RoomService;
 use OCA\Ritrovo\Service\Shrink;
+use OCA\Ritrovo\Service\SpeechService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\BruteForceProtection;
@@ -43,6 +44,7 @@ class RoomController extends Base {
 		private RoomService $rooms,
 		private MeetingService $meetings,
 		private FileService $files,
+		private SpeechService $speech,
 		private Notifier $notifier,
 		private IUserSession $users,
 		private IHasher $hasher,
@@ -128,6 +130,7 @@ class RoomController extends Base {
 		return $this->answer(function () use ($token): array {
 			[$room, $me] = $this->access->enter($token);
 			$this->meetings->sweep($room);
+			$this->speech->settle($room);
 			$room = $this->access->room($token);
 			$members = array_map(fn ($m) => ['id' => $m['uid'], 'name' => $this->rooms->name($m['uid']), 'role' => $m['role']], $this->db->all('rtv_members', ['room_id' => $room['id']]));
 			$stances = [];
@@ -140,6 +143,8 @@ class RoomController extends Base {
 			foreach ($this->db->all('rtv_answers', ['room_id' => $room['id']]) as $a) {
 				$answers[$a['round_id']][] = $a;
 			}
+			// The words of the running call, or of the last one that was written down.
+			$heard = $call !== null && $call['transcript'] > 0 ? $call : $this->db->one('rtv_calls', ['room_id' => $room['id'], 'transcript' => [1, 2]], 'id', true);
 			$last = $this->db->one('rtv_messages', ['room_id' => $room['id']], 'id', true);
 			return [
 				'now' => time(),
@@ -163,7 +168,10 @@ class RoomController extends Base {
 					// Nobody, not even a moderator, sees an answer before the round is revealed.
 					'answers' => $r['state'] === 'revealed' ? array_map(fn ($a) => ['name' => $a['actor_name'], 'body' => $a['body']], $answers[$r['id']] ?? []) : []],
 					array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
-				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: []] : null,
+				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1] : null,
+				'speech' => ['can' => $this->speech->canWrite(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
+					'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0,
+					'lines' => $heard ? array_map(fn ($x) => ['id' => $x['id'], 'actor' => $x['actor'], 'name' => $x['actor_name'], 'at' => $x['at'], 'body' => $x['body']], $this->speech->lines($heard['id'], 400)) : []],
 				'messages' => $this->rooms->messages($room, 120),
 				'lastId' => $last['id'] ?? 0,
 			];
@@ -172,13 +180,17 @@ class RoomController extends Base {
 
 	/** The heartbeat: presence, new messages and connection signals in one request. */
 	#[PublicPage]
-	public function sync(string $token, int $after = 0, bool $inCall = false, array $live = [], int $read = 0): JSONResponse {
-		return $this->answer(function () use ($token, $after, $inCall, $live, $read): array {
+	public function sync(string $token, int $after = 0, bool $inCall = false, array $live = [], int $read = 0, int $callId = 0): JSONResponse {
+		return $this->answer(function () use ($token, $after, $inCall, $live, $read, $callId): array {
 			[$room, $me] = $this->access->enter($token, true);
 			$s = $me->session ?? throw new Refused('join_first', 401);
 			if ($s['admitted'] !== 1) {
 				$this->db->update('rtv_sessions', ['seen_at' => time()], ['id' => $s['id']]);
 				return ['now' => time(), 'admitted' => false];
+			}
+			// Somebody ended this call for everyone: a late heartbeat must not start a new one.
+			if ($inCall && $callId > 0 && ($this->meetings->call($room)['id'] ?? 0) !== $callId) {
+				$inCall = false;
 			}
 			$clean = ['mic' => !empty($live['mic']), 'cam' => !empty($live['cam']), 'screen' => !empty($live['screen']), 'rec' => !empty($live['rec']),
 				'hand' => max(0, (int)($live['hand'] ?? 0)), 'talk' => max(0, min(86400, (int)($live['talk'] ?? 0)))];
@@ -190,6 +202,7 @@ class RoomController extends Base {
 			}
 			if (random_int(0, 7) === 0) {
 				$this->meetings->sweep($room);
+				$this->speech->settle($room);
 			}
 			if ($read > 0 && $me->isMember()) {
 				$this->db->update('rtv_members', ['last_read' => $read], ['room_id' => $room['id'], 'uid' => $me->uid, 'last_read' => ['<', $read]]);
@@ -410,6 +423,7 @@ class RoomController extends Base {
 				if ($room['cal_object'] !== '' && $room['starts_at'] > time() && $room['state'] === 'open') {
 					$this->meetings->cancel($room, $me);
 				}
+				$this->speech->forgetRoom($room['id']);
 				$this->rooms->delete($room);
 				return;
 			}

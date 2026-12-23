@@ -1,0 +1,2 @@
+<?xml version="1.0"?>
+<info><id>rtvspeech</id><name>Test speech</name><summary>Only for tests</summary><description>Only for tests</description><version>1.0.0</version><licence>agpl</licence><author>test</author><namespace>RtvSpeech</namespace><category>tools</category><bugs>http://localhost</bugs><dependencies><nextcloud min-version="32" max-version="35"/></dependencies></info>

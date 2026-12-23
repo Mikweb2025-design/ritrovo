@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { Bubbles } from './bubbles'
+import { parsePoint } from './logic'
+import { n, t, when } from './nc'
+import { call } from './room'
+import type { Person } from './types'
+import { Avatar, Icon, Modal, Switch, attempt } from './ui'
+
+export function PeoplePicker({ value, set, exclude = [] }: { value: Person[], set: (p: Person[]) => void, exclude?: string[] }) {
+	const [q, setQ] = useState('')
+	const [hits, setHits] = useState<Person[]>([])
+	const [open, setOpen] = useState(false)
+	const [at, setAt] = useState(0)
+	useEffect(() => {
+		if (!open) return
+		const i = setTimeout(() => call<Person[]>('GET', '/people?q=' + encodeURIComponent(q)).then((h) => { setHits(h); setAt(0) }).catch(() => setHits([])), 160)
+		return () => clearTimeout(i)
+	}, [q, open])
+	const list = hits.filter((h) => !value.some((v) => v.id === h.id) && !exclude.includes(h.id)).slice(0, 7)
+	const add = (p: Person) => { set([...value, p]); setQ('') }
+	return <div class="rtv-people">
+		{value.map((p) => <span class="chip" key={p.id}><Avatar id={p.group ? '' : p.id} name={p.name} size={22} />{p.name}<button type="button" aria-label={t('Remove {name}', { name: p.name })} onClick={() => set(value.filter((x) => x !== p))}><Icon name="x" /></button></span>)}
+		<input value={q} placeholder={value.length ? '' : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits"
+			onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onInput={(e) => setQ(e.currentTarget.value)}
+			onKeyDown={(e) => {
+				if (e.key === 'ArrowDown') { e.preventDefault(); setAt(Math.min(at + 1, list.length - 1)) }
+				if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, at - 1)) }
+				if (e.key === 'Enter' && list[at]) { e.preventDefault(); add(list[at]) }
+				if (e.key === 'Backspace' && !q && value.length) set(value.slice(0, -1))
+			}} />
+		{open && list.length > 0 && <ul id="rtv-hits" role="listbox">{list.map((p, i) => <li key={p.id} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); add(p) }}><Avatar id={p.group ? '' : p.id} name={p.name} size={26} />{p.name}{p.group && <small>{t('Group')}</small>}</li>)}</ul>}
+	</div>
+}
+
+const local = (s: number) => { const d = new Date(s * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
+
+export function Composer({ onClose, onDone, start, people = [] }: { onClose: () => void, onDone: (token: string) => void, start?: number, people?: Person[] }) {
+	const [mode, setMode] = useState<'meeting' | 'space'>('meeting')
+	const [name, setName] = useState('')
+	const [who, setWho] = useState<Person[]>(people)
+	const [points, setPoints] = useState<{ title: string, minutes: number }[]>([])
+	const [line, setLine] = useState('')
+	const [at, setAt] = useState(start ?? (Math.ceil(Date.now() / 36e5) + 1) * 3600)
+	const [slots, setSlots] = useState<{ start: number }[] | null>(null)
+	const [guests, setGuests] = useState(false)
+	const [lobby, setLobby] = useState(true)
+	const [password, setPassword] = useState('')
+	const [emails, setEmails] = useState('')
+	const [shrink, setShrink] = useState(true)
+	const [cal, setCal] = useState(true)
+	const [busy, setBusy] = useState(false)
+	const lineRef = useRef<HTMLInputElement>(null)
+	const minutes = points.reduce((s, p) => s + p.minutes, 0) || 30
+	const addLine = (text: string) => {
+		const more = text.split('\n').map(parsePoint).filter(Boolean) as { title: string, minutes: number }[]
+		if (more.length) setPoints((p) => [...p, ...more])
+		setLine('')
+	}
+	useEffect(() => {
+		if (mode !== 'meeting' || !who.length) { setSlots(null); return }
+		const i = setTimeout(() => call('POST', '/slots', { members: who.map((p) => p.id), minutes, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then(setSlots).catch(() => setSlots(null)), 500)
+		return () => clearTimeout(i)
+	}, [who, minutes, mode])
+	const save = async (e: Event) => {
+		e.preventDefault()
+		const last = parsePoint(line)
+		setBusy(true)
+		await attempt(async () => {
+			const r = await call('POST', '/rooms', {
+				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, members: who.map((p) => p.id), points: mode === 'meeting' ? [...points, ...(last ? [last] : [])] : [],
+				start: mode === 'meeting' ? at : 0, minutes: points.length || last ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, calendar: cal,
+			})
+			onDone(r.token)
+		})
+		setBusy(false)
+	}
+	return <Modal title={mode === 'meeting' ? t('Plan a meeting') : t('New room')} onClose={onClose} wide>
+		<form class="rtv-compose" onSubmit={save}>
+			<div class="fields">
+				<div class="rtv-seg" role="radiogroup" aria-label={t('Kind')}>
+					<button type="button" role="radio" aria-checked={mode === 'meeting'} onClick={() => setMode('meeting')}>{t('Meeting with a time')}</button>
+					<button type="button" role="radio" aria-checked={mode === 'space'} onClick={() => setMode('space')}>{t('Permanent room')}</button>
+				</div>
+				<label class="f"><span>{t('What is it about?')}</span><input autofocus value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>
+				<div class="f"><span>{t('Who')}</span><PeoplePicker value={who} set={setWho} /></div>
+				{mode === 'meeting' && <>
+					<div class="f"><span>{t('When')}</span>
+						<input type="datetime-local" aria-label={t('When')} value={local(at)} onChange={(e) => { const d = new Date(e.currentTarget.value); if (+d) setAt(Math.floor(+d / 1000)) }} />
+						{slots && slots.length > 0 && <div class="slots"><small>{t('Everyone is free')}</small>{slots.map((s) => <button type="button" class={s.start === at ? 'on' : ''} key={s.start} onClick={() => setAt(s.start)}>{when(s.start)}</button>)}</div>}
+					</div>
+					<label class="f"><span>{t('Points')}</span>
+						<input ref={lineRef} value={line} placeholder={t('For example: Budget 20')} onInput={(e) => setLine(e.currentTarget.value)}
+							onPaste={(e) => { const s = e.clipboardData?.getData('text') ?? ''; if (s.includes('\n')) { e.preventDefault(); addLine(s) } }}
+							onKeyDown={(e) => { if (e.key === 'Enter' && line.trim()) { e.preventDefault(); addLine(line) } }} />
+						<small>{t('Topic and minutes, then Enter. The length of the meeting follows.')}</small>
+					</label>
+				</>}
+				<Switch on={guests} set={setGuests} label={t('People without an account can join by link')} />
+				{guests && <div class="sub">
+					<Switch on={lobby} set={setLobby} label={t('Guests wait until someone lets them in')} />
+					<label class="f"><span>{t('Password (optional)')}</span><input type="text" autocomplete="off" value={password} onInput={(e) => setPassword(e.currentTarget.value)} /></label>
+					{mode === 'meeting' && cal && <label class="f"><span>{t('Invite by mail')}</span><input value={emails} placeholder="name@example.org" onInput={(e) => setEmails(e.currentTarget.value)} /></label>}
+				</div>}
+				{mode === 'meeting' && <>
+					<Switch on={cal} set={setCal} label={t('Put it into the calendar and invite everyone')} />
+					<Switch on={shrink} set={setShrink} label={t('Shorten the meeting when points are settled')} hint={t('The calendar entry gets shorter for everybody.')} />
+				</>}
+			</div>
+			{mode === 'meeting' && <aside>
+				<div class="len"><strong>{points.length ? minutes : 30}</strong><span>{t('minutes')}</span></div>
+				{points.length ? <Bubbles points={points.map((p, i) => ({ ...p, id: i, state: 'open' }))} height={300} onPick={(i) => { setPoints(points.filter((_, k) => k !== i)) }} />
+					: <p>{t('Every point becomes a drop. The bigger the drop, the more time it takes.')}</p>}
+				{points.length > 0 && <small>{t('Click a drop to remove it.')}</small>}
+			</aside>}
+			<footer><button type="button" class="rtv-btn" onClick={onClose}>{t('Cancel')}</button><button class="rtv-btn go" disabled={busy}>{mode === 'meeting' ? t('Plan it') : t('Create room')}</button></footer>
+		</form>
+	</Modal>
+}

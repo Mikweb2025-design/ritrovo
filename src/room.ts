@@ -1,0 +1,150 @@
+import { boot, token as csrf, url } from './nc'
+import type { Message, Session, State } from './types'
+
+export class ApiError extends Error {
+	constructor(public key: string, public status: number) { super(key) }
+}
+
+export async function call<T = any>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+	const form = body instanceof FormData
+	const r = await fetch(url('/api' + path), {
+		method, headers: { requesttoken: csrf(), Accept: 'application/json', ...(form || body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+		body: body === undefined ? undefined : form ? body : JSON.stringify(body),
+	})
+	const data = await r.json().catch(() => ({}))
+	if (!r.ok) throw new ApiError(data.error ?? 'failed', r.status)
+	return data
+}
+
+export interface Live { mic: boolean, cam: boolean, screen: boolean, rec: boolean, hand: number, talk: number }
+
+/** One open room: keeps state, presence and messages fresh and carries signals between browsers. */
+export class RoomConn {
+	state: State | null = null
+	sessions: Session[] = []
+	sid = ''
+	admitted = true
+	error = ''
+	inCall = false
+	skew = 0
+	live: Live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0 }
+	onSignal: (from: string, data: any) => void = () => {}
+	onSessions: () => void = () => {}
+	urgent = false
+	private key = ''
+	private rev = -1
+	private last = 0
+	private timer = 0
+	private busy = false
+	private again = false
+	/** The call this window is part of; 0 until the server has confirmed it. */
+	callId = 0
+	private closed = false
+	private out: { to: string, data: any }[] = []
+	private flushTimer = 0
+	private subs = new Set<() => void>()
+
+	constructor(public token: string) {
+		window.addEventListener('pagehide', this.bye)
+		document.addEventListener('visibilitychange', this.wake)
+	}
+
+	subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn) } }
+	emit() { this.subs.forEach((f) => f()) }
+	get headers(): Record<string, string> { return this.sid ? { 'X-Ritrovo-Sid': this.sid, 'X-Ritrovo-Key': this.key } : {} }
+	api<T = any>(method: string, path: string, body?: unknown) { return call<T>(method, `/r/${this.token}${path}`, body, this.headers) }
+	now() { return Date.now() / 1000 + this.skew }
+	get me() { return this.state?.me.id ?? boot().uid ?? '' }
+	get moderator() { return this.state?.me.role === 'owner' || this.state?.me.role === 'moderator' }
+	get member() { return !!this.state && this.state.me.role !== 'guest' }
+
+	async open(name = '', password = '') {
+		const j = await call('POST', `/r/${this.token}/join`, { name, password })
+		this.sid = j.sid; this.key = j.key; this.admitted = j.admitted
+		if (this.admitted) await this.refresh()
+		this.loop()
+		this.emit()
+	}
+
+	async refresh() {
+		const s = await this.api<State>('GET', '/state')
+		this.skew = s.now - Date.now() / 1000
+		if (this.inCall && !this.callId) this.callId = s.call?.id ?? 0
+		this.state = s; this.rev = s.room.rev; this.last = Math.max(this.last, s.lastId)
+		this.emit()
+	}
+
+	/** Do something, then show the result at once. */
+	async act(method: string, path: string, body?: unknown) {
+		const r = await this.api(method, path, body)
+		await this.refresh()
+		this.poke()
+		return r
+	}
+
+	poke: () => void = () => {}
+	private wake = () => { if (!document.hidden) this.soon() }
+	soon() { if (this.busy) this.again = true; else this.loop() }
+
+	private delay() {
+		if (this.inCall) return this.urgent ? 900 : 2500
+		if (!this.admitted) return 2500
+		return document.hidden ? 15000 : 3000
+	}
+
+	private async loop() {
+		clearTimeout(this.timer)
+		if (this.closed || this.busy) return
+		this.busy = true
+		try {
+			const visible = !document.hidden
+			const r = await this.api('POST', '/sync', { after: this.last, inCall: this.inCall, callId: this.inCall ? this.callId : 0, live: this.live, read: visible ? this.last : 0 })
+			this.error = ''
+			if (r.admitted && !this.admitted) { this.admitted = true; await this.refresh() }
+			if (r.admitted) {
+				this.sessions = r.sessions
+				if (r.messages.length && this.state) {
+					const known = new Set(this.state.messages.map((m) => m.id))
+					this.state = { ...this.state, messages: [...this.state.messages, ...r.messages.filter((m: Message) => !known.has(m.id))] }
+					this.last = Math.max(this.last, ...r.messages.map((m: Message) => m.id))
+				}
+				this.onSessions()
+				for (const s of r.signals) this.onSignal(s.from, s.data)
+				if (r.rev !== this.rev) await this.refresh()
+			}
+			this.emit()
+		} catch (e) {
+			const key = e instanceof ApiError ? e.key : 'offline'
+			if (key === 'join_first' && boot().uid) {
+				// The laptop slept too long: come back quietly with a new session.
+				await this.open().catch(() => {})
+			}
+			if (key !== this.error) { this.error = key; this.emit() }
+		}
+		this.busy = false
+		if (this.closed) return
+		if (this.again) { this.again = false; this.timer = window.setTimeout(() => this.loop(), 60) } else this.timer = window.setTimeout(() => this.loop(), this.delay())
+	}
+
+	signal(to: string, data: any) {
+		this.out.push({ to, data })
+		clearTimeout(this.flushTimer)
+		this.flushTimer = window.setTimeout(() => {
+			const signals = this.out.splice(0)
+			this.api('POST', '/signal', { signals }).catch(() => { /* the next connection attempt sends it again */ })
+		}, 40)
+	}
+
+	private bye = () => {
+		if (this.sid) fetch(url(`/api/r/${this.token}/leave`), { method: 'POST', keepalive: true, headers: { ...this.headers, requesttoken: csrf() } }).catch(() => {})
+	}
+
+	close() {
+		this.closed = true
+		clearTimeout(this.timer)
+		window.removeEventListener('pagehide', this.bye)
+		document.removeEventListener('visibilitychange', this.wake)
+		this.bye()
+		this.subs.clear()
+	}
+}
