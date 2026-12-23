@@ -27,7 +27,7 @@ export class Sfu implements Transport {
 	private asked = new Map<string, number>()
 	private timer = 0
 
-	constructor(private sid: string, private ice: RTCIceServer[], private info: ServerInfo) {}
+	constructor(private sid: string, private ice: RTCIceServer[], private info: ServerInfo, private entered: () => Promise<unknown>) {}
 
 	connect(): Promise<void> {
 		return new Promise((ok, fail) => {
@@ -40,7 +40,10 @@ export class Sfu implements Transport {
 				const m = JSON.parse(e.data)
 				if (m.type === 'error' || (m.type === 'bye')) { clearTimeout(giveUp); fail(new Error(m.error?.code ?? 'bye')); return }
 				if (m.type === 'hello') { this.own = m.hello.sessionid; this.tx({ type: 'room', room: { roomid: this.info.room, sessionid: this.sid } }) }
-				if (m.type === 'room' && !this.joined) { this.joined = true; clearTimeout(giveUp); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.publish('video') }
+				if (m.type === 'room' && !this.joined) { 
+					this.joined = true; this.publish('video')
+					this.entered().then(() => { clearTimeout(giveUp); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.nudge() }, (e) => { clearTimeout(giveUp); fail(e); this.close() })
+				}
 				if (m.type === 'event') this.event(m.event)
 				if (m.type === 'message') this.message(m.message.sender.sessionid, m.message.data)
 			}

@@ -20,7 +20,7 @@ export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brus
 	const known = new Map<string, WebGLUniformLocation | null>()
 	const u = (k: string) => { if (!known.has(k)) known.set(k, gl.getUniformLocation(prog, k)); return known.get(k)! }
 	const gap = 1000 / (o.fps ?? 60) - 3
-	let quality = 1, slow = 0, raf = 0, last = 0, seen = true, over = false, begun = performance.now()
+	let quality = 1, slow = 0, good = 0, raf = 0, last = 0, seen = true, over = false, begun = performance.now()
 	const frame = (t: number) => {
 		raf = 0
 		if (over) return
@@ -28,7 +28,8 @@ export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brus
 		if (t - last < gap) return
 		const dt = Math.min(0.05, (t - last) / 1000)
 		// A weak machine gets fewer pixels, not fewer pictures.
-		if (last && t - last > gap * 2.2 && t - last < 400) { if (++slow > 24 && quality > 0.4) { quality *= 0.75; slow = 0 } } else slow = Math.max(0, slow - 0.5)
+		if (last && t - last > gap * 2.2 && t - last < 400) { good = 0; if (++slow > 24 && quality > 0.6) { quality = Math.max(0.6, quality * 0.8); slow = 0 } }
+		else { slow = Math.max(0, slow - 0.5); if (quality < 1 && ++good > 240) { quality = Math.min(1, quality * 1.25); good = 0 } } // a short rush must not blur it for good
 		last = t
 		const scale = (o.scale ?? Math.min(1.5, devicePixelRatio || 1)) * quality, w = canvas.clientWidth, h = canvas.clientHeight
 		if (!w || !h) return

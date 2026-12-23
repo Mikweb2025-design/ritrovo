@@ -67,6 +67,7 @@ export class Call {
 	writeMe = true
 	private scribe: Scribe | null = null
 	private meters = new Map<string, { track: MediaStreamTrack, level: () => number, stop: () => void, dead: () => boolean }>()
+	private direct: (() => void) | null = null
 	private tick = 0
 	private flyId = 0
 	private quiet = 0
@@ -80,13 +81,14 @@ export class Call {
 		audio().resume().catch(() => {}); ears()
 		const cfg = await this.conn.api('POST', '/media')
 		if (cfg.server) {
-			const sfu = new Sfu(this.conn.sid, cfg.ice, cfg.server)
+			const sfu = new Sfu(this.conn.sid, cfg.ice, cfg.server, () => this.conn.api('POST', '/media/entered'))
 			try {
 				await sfu.connect()
-				sfu.onLost = () => this.fallback(cfg.ice)
+				sfu.onLost = this.direct = () => this.fallback(cfg.ice)
 				this.use(sfu)
 			} catch (e) {
 				console.warn('ritrovo: media server not usable, connecting directly', e)
+				this.conn.live.direct = true
 				this.use(new Mesh(this.conn.sid, cfg.ice, (to, d) => this.conn.signal(to, d)))
 			}
 		} else this.use(new Mesh(this.conn.sid, cfg.ice, (to, d) => this.conn.signal(to, d)))
@@ -112,6 +114,7 @@ export class Call {
 	}
 
 	private fallback(ice: RTCIceServer[]) {
+		this.conn.live.direct = true
 		this.transport?.close()
 		this.use(new Mesh(this.conn.sid, ice, (to, d) => this.conn.signal(to, d)))
 	}
@@ -120,6 +123,8 @@ export class Call {
 	private urgent() { this.conn.urgent = [...(this.transport?.remotes.values() ?? [])].some((r) => !r.ready) || this.conn.now() - this.joinedAt < 8 }
 
 	private sync() {
+		// One who can not reach the media server would sit alone: then all of them connect directly.
+		if (this.transport instanceof Sfu && this.conn.sessions.some((s) => s.inCall && s.sid !== this.conn.sid && s.direct)) { this.direct?.(); return }
 		const here = this.conn.sessions.filter((s) => s.inCall).map((s) => s.sid)
 		const fresh = here.some((s) => !this.transport?.remotes.has(s))
 		this.transport?.update(here)
@@ -269,7 +274,7 @@ export class Call {
 		this.mic = this.cam = this.screen = null
 		this.transport?.close(); this.transport = null
 		this.conn.inCall = false; this.conn.callId = 0
-		this.conn.live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0 }
+		this.conn.live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0, direct: false }
 		this.conn.onSignal = () => {}; this.conn.onSessions = () => {}; this.conn.poke = () => {}
 		this.conn.soon()
 	}

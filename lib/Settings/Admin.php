@@ -29,7 +29,8 @@ class Admin implements ISettings {
 		return new TemplateResponse(Application::APP_ID, 'admin', [
 			'useTalk' => $this->config->getAppValueBool('use_talk', true),
 			'talk' => $this->apps->isEnabledForAnyone('spreed'),
-			'server' => $this->media->server() !== null,
+			'server' => $this->media->server()['url'] ?? '',
+			'backend' => $this->media->backendUrl(),
 			'ice' => count($this->media->ice(time())),
 			'stun' => $this->config->getAppValueString('stun'),
 			'turnHost' => $this->config->getAppValueString('turn_host'),

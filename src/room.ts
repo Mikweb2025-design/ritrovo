@@ -16,7 +16,7 @@ export async function call<T = any>(method: string, path: string, body?: unknown
 	return data
 }
 
-export interface Live { mic: boolean, cam: boolean, screen: boolean, rec: boolean, hand: number, talk: number }
+export interface Live { mic: boolean, cam: boolean, screen: boolean, rec: boolean, hand: number, talk: number, direct: boolean }
 
 /** One open room: keeps state, presence and messages fresh and carries signals between browsers. */
 export class RoomConn {
@@ -27,7 +27,7 @@ export class RoomConn {
 	error = ''
 	inCall = false
 	skew = 0
-	live: Live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0 }
+	live: Live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0, direct: false }
 	onSignal: (from: string, data: any) => void = () => {}
 	onSessions: () => void = () => {}
 	urgent = false

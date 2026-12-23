@@ -192,7 +192,7 @@ class RoomController extends Base {
 			if ($inCall && $callId > 0 && ($this->meetings->call($room)['id'] ?? 0) !== $callId) {
 				$inCall = false;
 			}
-			$clean = ['mic' => !empty($live['mic']), 'cam' => !empty($live['cam']), 'screen' => !empty($live['screen']), 'rec' => !empty($live['rec']),
+			$clean = ['mic' => !empty($live['mic']), 'cam' => !empty($live['cam']), 'screen' => !empty($live['screen']), 'rec' => !empty($live['rec']), 'direct' => !empty($live['direct']),
 				'hand' => max(0, (int)($live['hand'] ?? 0)), 'talk' => max(0, min(86400, (int)($live['talk'] ?? 0)))];
 			$this->db->update('rtv_sessions', ['seen_at' => time(), 'in_call' => (int)$inCall, 'live' => json_encode($clean)], ['id' => $s['id']]);
 			if ($inCall && $s['in_call'] !== 1) {

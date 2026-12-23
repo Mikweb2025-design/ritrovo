@@ -13,11 +13,15 @@ use OCA\Ritrovo\Service\Access;
 use OCA\Ritrovo\Service\Db;
 use OCA\Ritrovo\Service\MediaService;
 use OCA\Ritrovo\Service\RoomService;
+use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\BruteForceProtection;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
+use OCP\ServerVersion;
+use Psr\Log\LoggerInterface;
 
 class MediaController extends Base {
 	public function __construct(
@@ -25,6 +29,8 @@ class MediaController extends Base {
 		private Access $access,
 		private Db $db,
 		private MediaService $media,
+		private ServerVersion $version,
+		private LoggerInterface $logger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -44,6 +50,23 @@ class MediaController extends Base {
 		});
 	}
 
+	/** This browser has arrived on the media server and may now receive the others. */
+	#[PublicPage]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[AnonRateLimit(limit: 30, period: 60)]
+	public function entered(string $token): JSONResponse {
+		return $this->answer(function () use ($token): void {
+			[$room, $me] = $this->access->enter($token);
+			$s = $me->session ?? throw new Refused('join_first', 401);
+			try {
+				$this->media->entered($room['token'], $s['sid']);
+			} catch (\Exception $e) {
+				$this->logger->warning('Ritrovo: the media server did not accept a participant', ['app' => 'ritrovo', 'exception' => $e]);
+				throw new Refused('media_server', 502);
+			}
+		});
+	}
+
 	/** Called by the media server, never by a browser. Every request is signed with the shared secret. */
 	#[PublicPage]
 	#[NoCSRFRequired]
@@ -52,12 +75,12 @@ class MediaController extends Base {
 		$server = $this->media->server();
 		$body = (string)file_get_contents('php://input');
 		if ($server === null || !$this->media->checksumOk($this->request->getHeader('Spreed-Signaling-Random'), $this->request->getHeader('Spreed-Signaling-Checksum'), $body, $server['secret'])) {
-			$r = new JSONResponse(['type' => 'error', 'error' => ['code' => 'invalid_request', 'message' => 'The request could not be authenticated.']]);
+			$r = $this->ocs(['type' => 'error', 'error' => ['code' => 'invalid_request', 'message' => 'The request could not be authenticated.']]);
 			$r->throttle();
 			return $r;
 		}
 		$in = json_decode($body, true) ?: [];
-		$no = fn (string $code) => new JSONResponse(['type' => 'error', 'error' => ['code' => $code, 'message' => $code]]);
+		$no = fn (string $code) => $this->ocs(['type' => 'error', 'error' => ['code' => $code, 'message' => $code]]);
 		switch ($in['type'] ?? '') {
 			case 'auth':
 				$t = $this->media->readTicket((string)($in['auth']['params']['ticket'] ?? ''), $server['secret'], time());
@@ -65,11 +88,11 @@ class MediaController extends Base {
 				if ($s === null) {
 					return $no('invalid_ticket');
 				}
-				return new JSONResponse(['type' => 'auth', 'auth' => ['version' => '1.0', 'userid' => 'ritrovo:' . $s['sid'], 'user' => ['sid' => $s['sid']]]]);
+				return $this->ocs(['type' => 'auth', 'auth' => ['version' => '1.0', 'userid' => 'ritrovo:' . $s['sid'], 'user' => ['sid' => $s['sid']]]]);
 			case 'room':
 				$q = $in['room'] ?? [];
 				if (($q['action'] ?? 'join') === 'leave') {
-					return new JSONResponse(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'] ?? '']]);
+					return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'] ?? '']]);
 				}
 				$token = preg_replace('/^ritrovo-/', '', (string)($q['roomid'] ?? ''));
 				$room = $this->db->one('rtv_rooms', ['token' => $token]);
@@ -77,13 +100,25 @@ class MediaController extends Base {
 				if ($s === null || ($q['userid'] ?? '') !== 'ritrovo:' . $s['sid']) {
 					return $no('no_such_room');
 				}
-				return new JSONResponse(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'], 'properties' => ['name' => ''],
+				return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'], 'properties' => ['name' => ''],
 					'permissions' => ['publish-audio', 'publish-video', 'publish-screen', 'transient-data'], 'session' => ['sid' => $s['sid']]]]);
 			case 'ping':
-				return new JSONResponse(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $in['ping']['roomid'] ?? '']]);
+				return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $in['ping']['roomid'] ?? '']]);
 			case 'session':
-				return new JSONResponse(['type' => 'session', 'session' => ['version' => '1.0', 'roomid' => $in['session']['roomid'] ?? '']]);
+				return $this->ocs(['type' => 'session', 'session' => ['version' => '1.0', 'roomid' => $in['session']['roomid'] ?? '']]);
 		}
 		return $no('unknown_type');
+	}
+
+	/** The media server asks this before the first call; there is nothing special to announce. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function capabilities(): JSONResponse {
+		return $this->ocs(['version' => ['major' => $this->version->getMajorVersion()], 'capabilities' => ['spreed' => ['features' => [], 'config' => ['signaling' => ['session-ping-limit' => 200]]]]]);
+	}
+
+	/** The envelope the media server expects from a Nextcloud. */
+	private function ocs(array $data): JSONResponse {
+		return new JSONResponse(['ocs' => ['meta' => ['status' => 'ok', 'statuscode' => 200, 'message' => 'OK'], 'data' => $data]]);
 	}
 }

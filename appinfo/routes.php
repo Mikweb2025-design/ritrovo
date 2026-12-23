@@ -55,5 +55,8 @@ return ['routes' => [
 	['name' => 'speech#summary', 'url' => $r . '/calls/{id}/summary', 'verb' => 'POST'],
 
 	['name' => 'media#config', 'url' => $r . '/media', 'verb' => 'POST'],
-	['name' => 'media#backend', 'url' => '/api/signaling/backend', 'verb' => 'POST'],
+	['name' => 'media#entered', 'url' => $r . '/media/entered', 'verb' => 'POST'],
+	// The signaling server adds Talk's own path to the address it is given.
+	['name' => 'media#backend', 'url' => '/api/signaling/backend/ocs/v2.php/apps/spreed/api/v1/signaling/backend', 'verb' => 'POST'],
+	['name' => 'media#capabilities', 'url' => '/api/signaling/backend/ocs/v2.php/cloud/capabilities', 'verb' => 'GET'],
 ]];

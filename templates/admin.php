@@ -5,6 +5,9 @@
 		? $l->t('A media server is ready: large calls run through it.')
 		: $l->t('No media server: browsers connect directly to each other. That works well for up to about six people.')); ?>
 		<?php p($l->n('%n STUN or TURN server in use.', '%n STUN or TURN servers in use.', $_['ice'])); ?></p>
+	<?php if ($_['server']): ?>
+	<p><code><?php p($_['server']); ?></code> <button id="rtv-test" data-url="<?php p($_['server']); ?>" data-backend="<?php p($_['backend']); ?>"><?php p($l->t('Test the media server')); ?></button> <span id="rtv-tested" role="status"></span></p>
+	<?php endif; ?>
 	<?php if ($_['talk']): ?>
 	<p><input type="checkbox" class="checkbox" id="rtv-usetalk" <?php if ($_['useTalk']) { p('checked'); } ?>>
 		<label for="rtv-usetalk"><?php p($l->t('Use the servers already set up for Nextcloud Talk')); ?></label></p>

@@ -10,6 +10,7 @@ namespace OCA\Ritrovo\Service;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\IAppConfig as IGlobalConfig;
+use OCP\Http\Client\IClientService;
 use OCP\IURLGenerator;
 
 /**
@@ -22,32 +23,36 @@ class MediaService {
 		private IGlobalConfig $global,
 		private IAppManager $apps,
 		private IURLGenerator $urls,
+		private IClientService $http,
 	) {
 	}
 
-	private function talk(string $key): array {
+	/** Talk's own settings, read each time so that a change there counts here at once. The fallback is Talk's own default. */
+	private function talk(string $key, array $default = []): array {
 		if (!$this->config->getAppValueBool('use_talk', true) || !$this->apps->isEnabledForAnyone('spreed')) {
 			return [];
 		}
-		return json_decode($this->global->getValueString('spreed', $key, ''), true) ?: [];
+		return json_decode($this->global->getValueString('spreed', $key, ''), true) ?? $default;
 	}
 
-	/** @return array{url:string,secret:string}|null */
+	/** @return array{url:string,secret:string,verify:bool}|null */
 	public function server(): ?array {
 		$url = $this->config->getAppValueString('hpb_url');
 		$secret = $this->config->getAppValueString('hpb_secret');
+		$verify = true;
 		if ($url === '' || $secret === '') {
 			$t = $this->talk('signaling_servers');
 			$url = (string)($t['servers'][0]['server'] ?? '');
 			$secret = (string)($t['secret'] ?? '');
+			$verify = !empty($t['servers'][0]['verify']);
 		}
-		return $url !== '' && $secret !== '' ? ['url' => rtrim($url, '/'), 'secret' => $secret] : null;
+		return $url !== '' && $secret !== '' ? ['url' => rtrim($url, '/'), 'secret' => $secret, 'verify' => $verify] : null;
 	}
 
 	/** @return list<array{urls:list<string>,username?:string,credential?:string}> */
 	public function ice(int $now): array {
 		$out = [];
-		$stun = array_values(array_filter(array_map('trim', explode(',', $this->config->getAppValueString('stun'))))) ?: $this->talk('stun_servers');
+		$stun = array_values(array_filter(array_map('trim', explode(',', $this->config->getAppValueString('stun'))))) ?: $this->talk('stun_servers', ['stun.nextcloud.com:443']);
 		foreach ($stun as $s) {
 			$out[] = ['urls' => ['stun:' . preg_replace('/^stuns?:/', '', (string)$s)]];
 		}
@@ -72,7 +77,26 @@ class MediaService {
 	}
 
 	public function backendUrl(): string {
-		return $this->urls->linkToRouteAbsolute('ritrovo.media.backend');
+		// With index.php on purpose: that way every web server set-up finds it.
+		return $this->urls->getAbsoluteURL('/index.php/apps/ritrovo/api/signaling/backend');
+	}
+
+	/** Only who is known to be in the call may hear the others; the media server learns it from here. */
+	public function entered(string $token, string $sid): void {
+		$server = $this->server();
+		if ($server === null) {
+			return;
+		}
+		$one = [['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 7, 'lastPing' => time()]];
+		$body = json_encode(['type' => 'incall', 'incall' => ['incall' => 7, 'changed' => $one, 'users' => $one]], JSON_THROW_ON_ERROR);
+		$random = bin2hex(random_bytes(32));
+		$this->http->newClient()->post($server['url'] . '/api/v1/room/ritrovo-' . $token, [
+			'body' => $body,
+			'headers' => ['Content-Type' => 'application/json', 'Spreed-Signaling-Random' => $random, 'Spreed-Signaling-Checksum' => hash_hmac('sha256', $random . $body, $server['secret']), 'Spreed-Signaling-Backend' => $this->backendUrl()],
+			'verify' => $server['verify'],
+			'timeout' => 8,
+			'nextcloud' => ['allow_local_address' => true], // the administrator chose this address, often one in the own network
+		]);
 	}
 
 	/** A short-lived proof that this browser session may enter this room on the media server. */
