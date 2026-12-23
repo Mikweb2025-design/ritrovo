@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>ritrovo</id>
+	<name>Ritrovo – Meetings that shrink</name>
+	<summary>Rooms, chat and video calls. Settle points beforehand and the meeting shrinks, or get called only for your topic</summary>
+	<description><![CDATA[PLACEHOLDER]]></description>
+	<version>0.1.0</version>
+	<licence>AGPL-3.0-or-later</licence>
+	<author>Ritrovo contributors</author>
+	<namespace>Ritrovo</namespace>
+	<category>social</category>
+	<category>organization</category>
+	<category>office</category>
+	<website>https://github.com/Mikweb2025-design/ritrovo</website>
+	<bugs>https://github.com/Mikweb2025-design/ritrovo/issues</bugs>
+	<repository type="git">https://github.com/Mikweb2025-design/ritrovo.git</repository>
+	<dependencies>
+		<php min-version="8.2"/>
+		<nextcloud min-version="32" max-version="35"/>
+	</dependencies>
+	<background-jobs>
+		<job>OCA\Ritrovo\BackgroundJob\Sweep</job>
+	</background-jobs>
+	<settings>
+		<admin>OCA\Ritrovo\Settings\Admin</admin>
+		<admin-section>OCA\Ritrovo\Settings\Section</admin-section>
+	</settings>
+	<navigations>
+		<navigation>
+			<name>Ritrovo</name>
+			<route>ritrovo.page.index</route>
+			<icon>app.svg</icon>
+			<order>6</order>
+		</navigation>
+	</navigations>
+	<contactsmenu>
+		<provider>OCA\Ritrovo\ContactsMenu\Provider</provider>
+	</contactsmenu>
+</info>

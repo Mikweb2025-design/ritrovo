@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Controller;
+
+use OCA\Ritrovo\AppInfo\Application;
+use OCA\Ritrovo\Exception\Refused;
+use OCA\Ritrovo\Service\CalendarService;
+use OCA\Ritrovo\Service\Db;
+use OCA\Ritrovo\Service\FileService;
+use OCA\Ritrovo\Service\MeetingService;
+use OCA\Ritrovo\Service\RoomService;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\JSONResponse;
+use OCP\Collaboration\Collaborators\ISearch;
+use OCP\IRequest;
+use OCP\Share\IShare;
+
+class HomeController extends Base {
+	public function __construct(
+		IRequest $request,
+		private Db $db,
+		private RoomService $rooms,
+		private MeetingService $meetings,
+		private CalendarService $calendar,
+		private FileService $files,
+		private ISearch $search,
+		private ?string $userId,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	#[NoAdminRequired]
+	public function home(int $from = 0, int $to = 0): JSONResponse {
+		return $this->answer(function () use ($from, $to): array {
+			$now = time();
+			$from = $from ?: $now - 3600;
+			$to = min($to ?: $now + 86400, $from + 8 * 86400);
+			$mine = array_column($this->db->all('rtv_members', ['uid' => $this->userId]), null, 'room_id');
+			$rows = $this->db->all('rtv_rooms', ['id' => array_keys($mine)], 'active_at', true, 200);
+			$ids = array_column($rows, 'id');
+			$unread = $this->db->unread($this->userId, $ids);
+			$calls = array_column($this->db->all('rtv_calls', ['room_id' => $ids, 'ended_at' => 0]), null, 'room_id');
+			foreach ($rows as $r) {
+				if (isset($calls[$r['id']])) {
+					$this->meetings->sweep($r);
+				}
+			}
+			$calls = array_column($this->db->all('rtv_calls', ['room_id' => array_keys($calls), 'ended_at' => 0]), null, 'room_id');
+			$points = [];
+			$soon = array_column(array_filter($rows, fn ($r) => $r['kind'] === 'meeting' && $r['ends_at'] > $now - 3600), 'id');
+			$stances = [];
+			foreach ($this->db->all('rtv_stances', ['room_id' => $soon, 'uid' => $this->userId]) as $s) {
+				$stances[$s['point_id']] = $s;
+			}
+			foreach ($this->db->all('rtv_points', ['room_id' => $soon], 'ord') as $p) {
+				$points[$p['room_id']][] = ['id' => $p['id'], 'title' => $p['title'], 'minutes' => $p['minutes'], 'state' => $p['state'],
+					'mine' => $stances[$p['id']]['stance'] ?? '', 'callMe' => ($stances[$p['id']]['call_me'] ?? 0) === 1];
+			}
+			$saved = 0;
+			$out = [];
+			foreach ($rows as $r) {
+				$saved += $r['saved_min'];
+				$out[] = ['token' => $r['token'], 'name' => $r['name'], 'kind' => $r['kind'], 'hue' => $r['hue'], 'state' => $r['state'], 'startsAt' => $r['starts_at'],
+					'endsAt' => $r['ends_at'], 'plannedEnd' => $r['planned_end'], 'savedMin' => $r['saved_min'], 'unread' => $unread[$r['id']] ?? 0,
+					'live' => isset($calls[$r['id']]) ? ['since' => $calls[$r['id']]['started_at'], 'people' => json_decode($calls[$r['id']]['people'], true) ?: []] : null,
+					'points' => $points[$r['id']] ?? [], 'activeAt' => $r['active_at'], 'role' => $mine[$r['id']]['role']];
+			}
+			$names = array_column($rows, null, 'id');
+			$tasks = [];
+			foreach ($this->db->all('rtv_moments', ['assignee' => $this->userId, 'kind' => 'task', 'task_uri' => ''], 'id', true, 20) as $m) {
+				if (isset($names[$m['room_id']])) {
+					$tasks[] = ['id' => $m['id'], 'title' => $m['body'], 'due' => $m['due'], 'room' => $names[$m['room_id']]['name'], 'token' => $names[$m['room_id']]['token']];
+				}
+			}
+			return ['now' => $now, 'rooms' => $out, 'day' => $this->calendar->agenda($this->userId, $from, $to), 'savedMinutes' => $saved, 'tasks' => $tasks];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 3600)]
+	public function create(): JSONResponse {
+		return $this->answer(fn () => ['token' => $this->rooms->create($this->userId, $this->request->getParams())['token']]);
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 240, period: 60)]
+	public function people(string $q = ''): JSONResponse {
+		return $this->answer(function () use ($q): array {
+			$q = trim($q);
+			// The normal sharing search respects every privacy setting of the server.
+			[$res] = $this->search->search($q, [IShare::TYPE_USER, IShare::TYPE_GROUP], false, 12, 0);
+			$out = [];
+			foreach ([...($res['exact']['users'] ?? []), ...($res['users'] ?? [])] as $u) {
+				if ($u['value']['shareWith'] !== $this->userId) {
+					$out[$u['value']['shareWith']] = ['id' => $u['value']['shareWith'], 'name' => $u['label'], 'group' => false];
+				}
+			}
+			foreach ([...($res['exact']['groups'] ?? []), ...($res['groups'] ?? [])] as $g) {
+				$out['group:' . $g['value']['shareWith']] = ['id' => 'group:' . $g['value']['shareWith'], 'name' => $g['label'], 'group' => true];
+			}
+			return array_values($out);
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 300)]
+	public function slots(array $members = [], int $minutes = 30, string $tz = 'UTC'): JSONResponse {
+		return $this->answer(fn () => $this->calendar->slots($this->userId, array_slice($this->rooms->expand($members, $this->userId), 0, 25), max(5, min(480, $minutes)), $tz, time()));
+	}
+
+	#[NoAdminRequired]
+	public function files(string $path = '/'): JSONResponse {
+		return $this->answer(fn () => $this->files->listing($this->userId, $path));
+	}
+
+	#[NoAdminRequired]
+	public function task(int $id): JSONResponse {
+		return $this->answer(function () use ($id): array {
+			$m = $this->db->one('rtv_moments', ['id' => $id, 'assignee' => $this->userId]) ?? throw new Refused('not_found', 404);
+			$room = $this->db->one('rtv_rooms', ['id' => $m['room_id']]);
+			return ['added' => $this->meetings->takeTask($m, $room, $this->userId)];
+		});
+	}
+}

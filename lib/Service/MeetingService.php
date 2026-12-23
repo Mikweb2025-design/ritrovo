@@ -1,0 +1,290 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Service;
+
+use OCA\Ritrovo\Exception\Refused;
+use OCA\UserStatus\Service\StatusService;
+use OCP\Server;
+use OCP\UserStatus\IManager as IStatusManager;
+use OCP\UserStatus\IUserStatus;
+use Psr\Log\LoggerInterface;
+
+/** Calls, points, moments and silent rounds. */
+class MeetingService {
+	public const MOMENTS = ['decision', 'task', 'question', 'note'];
+
+	public function __construct(
+		private Db $db,
+		private RoomService $rooms,
+		private CalendarService $calendar,
+		private Notifier $notifier,
+		private MinutesService $minutes,
+		private IStatusManager $status,
+		private LoggerInterface $logger,
+	) {
+	}
+
+	// ------------------------------------------------------------------ calls
+
+	public function call(array $room): ?array {
+		return $this->db->one('rtv_calls', ['room_id' => $room['id'], 'ended_at' => 0]);
+	}
+
+	public function enterCall(array $room, Actor $actor): array {
+		$call = $this->call($room);
+		if ($call === null) {
+			$last = $this->db->one('rtv_calls', ['room_id' => $room['id']], 'id', true);
+			$call = ['room_id' => $room['id'], 'started_at' => time(), 'ended_at' => 0, 'starter' => $actor->id, 'starter_name' => $actor->name, 'people' => '[]', 'minutes_file' => 0];
+			$call['id'] = $this->db->insert('rtv_calls', $call);
+			$this->rooms->system($room, $actor, 'call_started');
+			// Do not ring twice when a call is restarted right away.
+			if ($last === null || $last['ended_at'] < time() - 300) {
+				$later = [];
+				$open = array_column($this->db->all('rtv_points', ['room_id' => $room['id'], 'state' => ['open', 'active']]), 'id');
+				foreach ($this->db->all('rtv_stances', ['room_id' => $room['id'], 'call_me' => 1]) as $s) {
+					if (in_array($s['point_id'], $open, true)) {
+						$later[] = $s['uid'];
+					}
+				}
+				$ring = array_diff($this->rooms->memberIds($room), $later, [$actor->id]);
+				$this->notifier->send($ring, 'call', $room, ['by' => $actor->uid ?? '', 'byName' => $actor->name]);
+			}
+		}
+		$people = json_decode($call['people'], true) ?: [];
+		if (!in_array($actor->name, $people, true)) {
+			$people[] = $actor->name;
+			$this->db->update('rtv_calls', ['people' => json_encode($people)], ['id' => $call['id']]);
+		}
+		if ($actor->isMember()) {
+			$this->notifier->withdraw($room, 'room', '', $actor->uid);
+			try {
+				$this->status->setUserStatus($actor->uid, IUserStatus::MESSAGE_CALL, IUserStatus::BUSY, true);
+			} catch (\Throwable $e) {
+				$this->logger->debug('No user status', ['app' => 'ritrovo', 'exception' => $e]);
+			}
+		}
+		$this->db->bump($room['id']);
+		return $call;
+	}
+
+	public function leftCall(array $room, string $actorId): void {
+		$this->freeStatus($actorId);
+		$this->endIfEmpty($room);
+		$this->db->bump($room['id']);
+	}
+
+	/** Gives people the status back they had before the call. */
+	private function freeStatus(string $actorId): void {
+		if (str_starts_with($actorId, 'guest:')) {
+			return;
+		}
+		try {
+			$this->status->revertUserStatus($actorId, IUserStatus::MESSAGE_CALL, IUserStatus::BUSY);
+			// Without an earlier status there is nothing to go back to, and "In a call" would stay forever.
+			if (class_exists(StatusService::class)) {
+				$service = Server::get(StatusService::class);
+				if ($service->findByUserId($actorId)->getMessageId() === IUserStatus::MESSAGE_CALL) {
+					$service->removeUserStatus($actorId);
+				}
+			}
+		} catch (\Throwable $e) {
+			$this->logger->debug('No user status', ['app' => 'ritrovo', 'exception' => $e]);
+		}
+	}
+
+	/** Removes sessions that went silent and closes a call nobody is in any more. */
+	public function sweep(array $room): void {
+		$old = $this->db->all('rtv_sessions', ['room_id' => $room['id'], 'seen_at' => ['<', time() - RoomService::SESSION_TTL]]);
+		if ($old) {
+			$this->db->delete('rtv_sessions', ['id' => array_column($old, 'id')]);
+			$this->db->delete('rtv_signals', ['to_sid' => array_column($old, 'sid')]);
+			foreach ($old as $s) {
+				if ($s['in_call'] === 1) {
+					$this->leftCall($room, $s['actor']);
+				}
+			}
+		}
+		$this->endIfEmpty($room);
+	}
+
+	private function endIfEmpty(array $room): void {
+		$call = $this->call($room);
+		if ($call !== null && $call['started_at'] < time() - 5 && $this->db->count('rtv_sessions', ['room_id' => $room['id'], 'in_call' => 1]) === 0) {
+			$this->endCall($room, $call);
+		}
+	}
+
+	public function endCall(array $room, array $call): void {
+		// Only one request may close a call, even if several clients notice at once.
+		if ($this->db->update('rtv_calls', ['ended_at' => time()], ['id' => $call['id'], 'ended_at' => 0]) !== 1) {
+			return;
+		}
+		$now = time();
+		$call['ended_at'] = $now;
+		foreach ($this->db->all('rtv_points', ['room_id' => $room['id'], 'state' => 'active']) as $p) {
+			$this->db->update('rtv_points', ['state' => 'done', 'spent' => $p['spent'] + $now - $p['started_at']], ['id' => $p['id']]);
+		}
+		foreach ($this->db->all('rtv_sessions', ['room_id' => $room['id'], 'in_call' => 1]) as $s) {
+			$this->freeStatus($s['actor']);
+		}
+		$this->db->update('rtv_sessions', ['in_call' => 0, 'live' => ''], ['room_id' => $room['id']]);
+		$this->db->update('rtv_rounds', ['state' => 'revealed'], ['room_id' => $room['id'], 'state' => 'open']);
+		$by = new Actor($call['starter'], $call['starter_name'], null, 'member');
+		$this->rooms->system($room, $by, 'call_ended', ['seconds' => $now - $call['started_at'], 'people' => count(json_decode($call['people'], true) ?: [])]);
+		$this->notifier->withdraw($room);
+		$file = $this->minutes->store($room, $call);
+		if ($file !== null) {
+			$this->db->update('rtv_calls', ['minutes_file' => $file['fileId']], ['id' => $call['id']]);
+			$owner = new Actor($file['uid'], $this->rooms->name($file['uid']), $file['uid'], 'member');
+			$this->rooms->post($room, $owner, 'file', $file['name'], $file + ['minutes' => true]);
+		}
+		$this->db->bump($room['id']);
+	}
+
+	// ----------------------------------------------------------------- points
+
+	/** @return list<array> in agenda order */
+	public function points(array $room): array {
+		return $this->db->all('rtv_points', ['room_id' => $room['id']], 'ord');
+	}
+
+	public function stance(array $room, Actor $actor, array $point, ?string $stance, ?bool $callMe, ?string $remark): void {
+		$old = $this->db->one('rtv_stances', ['point_id' => $point['id'], 'uid' => $actor->id]);
+		$row = ['stance' => $stance === null ? ($old['stance'] ?? '') : (in_array($stance, ['ok', 'talk'], true) ? $stance : ''),
+			'call_me' => $callMe === null ? ($old['call_me'] ?? 0) : (int)$callMe,
+			'remark' => $remark === null ? ($old['remark'] ?? '') : RoomService::clean($remark, 1000), 'updated_at' => time()];
+		if ($old) {
+			$this->db->update('rtv_stances', $row, ['id' => $old['id']]);
+		} else {
+			$this->db->insert('rtv_stances', $row + ['room_id' => $room['id'], 'point_id' => $point['id'], 'uid' => $actor->id]);
+		}
+		$settled = Shrink::isSettled($this->db->all('rtv_stances', ['point_id' => $point['id']]), $this->rooms->memberIds($room));
+		if ($settled && $point['state'] === 'open') {
+			$this->db->update('rtv_points', ['state' => 'settled'], ['id' => $point['id']]);
+			$this->rooms->system($room, $actor, 'settled', ['title' => $point['title'], 'minutes' => $point['minutes']]);
+			$this->reshape($room, $actor);
+		} elseif (!$settled && $point['state'] === 'settled') {
+			$this->db->update('rtv_points', ['state' => 'open'], ['id' => $point['id']]);
+			$this->reshape($room, $actor);
+		}
+		$this->db->bump($room['id']);
+	}
+
+	/** Recalculates the end of a planned meeting and tells the calendar. */
+	public function reshape(array $room, Actor $actor): void {
+		$room = $this->db->one('rtv_rooms', ['id' => $room['id']]);
+		if ($room['starts_at'] === 0 || $room['starts_at'] <= time() || $room['state'] !== 'open' || $room['auto_shrink'] !== 1) {
+			return;
+		}
+		$points = $this->points($room);
+		$end = Shrink::newEnd($room['starts_at'], $room['planned_end'], $points);
+		$empty = $end === $room['starts_at'];
+		if ($empty) {
+			$end = $room['starts_at'] + Shrink::MIN_MINUTES * 60;
+			$this->notifier->send([$room['owner']], 'dissolved', $room, [], 'invite');
+		}
+		$end = min($end, $room['planned_end']);
+		if ($end === $room['ends_at']) {
+			return;
+		}
+		$saved = intdiv($room['planned_end'] - $end, 60);
+		$this->db->update('rtv_rooms', ['ends_at' => $end, 'saved_min' => $saved], ['id' => $room['id']]);
+		$ok = $this->calendar->change($room, $end);
+		$this->rooms->system($room, $actor, 'reshaped', ['minutes' => intdiv($end - $room['starts_at'], 60), 'before' => intdiv($room['ends_at'] - $room['starts_at'], 60), 'calendar' => $ok]);
+	}
+
+	public function cancel(array $room, Actor $actor): void {
+		$planned = intdiv($room['planned_end'] - $room['starts_at'], 60);
+		$this->db->update('rtv_rooms', ['state' => 'cancelled', 'saved_min' => max(0, $planned)], ['id' => $room['id']]);
+		$this->calendar->change($room, null, true);
+		$this->rooms->system($room, $actor, 'cancelled', ['minutes' => $planned]);
+		$this->notifier->withdraw($room, 'invite');
+		$this->notifier->send(array_diff($this->rooms->memberIds($room), [$actor->id]), 'cancelled', $room, ['by' => $actor->id, 'minutes' => $planned], 'invite');
+		$this->db->bump($room['id']);
+	}
+
+	/** Moves the running meeting to a point, finishing whatever ran before. */
+	public function go(array $room, ?array $point): void {
+		$now = time();
+		foreach ($this->db->all('rtv_points', ['room_id' => $room['id'], 'state' => 'active']) as $p) {
+			if ($point === null || $p['id'] !== $point['id']) {
+				$this->db->update('rtv_points', ['state' => 'done', 'spent' => $p['spent'] + $now - $p['started_at']], ['id' => $p['id']]);
+			}
+		}
+		if ($point !== null && $point['state'] !== 'active') {
+			$this->db->update('rtv_points', ['state' => 'active', 'started_at' => $now], ['id' => $point['id']]);
+			$this->ringTopic($room, $point, 2, 0);
+		}
+		$points = $this->points($room);
+		$in = Shrink::startsIn($points, $now);
+		foreach ($points as $p) {
+			if ($p['state'] === 'open') {
+				$this->ringTopic($room, $p, 1, intdiv($in[$p['id']] + 30, 60));
+				break;
+			}
+		}
+		$this->db->bump($room['id']);
+	}
+
+	private function ringTopic(array $room, array $point, int $level, int $minutes): void {
+		if ($point['rung'] >= $level) {
+			return;
+		}
+		$this->db->update('rtv_points', ['rung' => $level], ['id' => $point['id']]);
+		$here = array_column(array_filter($this->rooms->sessions($room), fn ($s) => $s['in_call'] === 1), 'actor');
+		$who = array_column($this->db->all('rtv_stances', ['point_id' => $point['id'], 'call_me' => 1]), 'uid');
+		$who = array_values(array_diff(array_intersect($who, $this->rooms->memberIds($room)), $here));
+		if ($who) {
+			$this->notifier->withdraw($room, 'point', (string)$point['id']);
+			$this->notifier->send($who, $level === 2 ? 'topic' : 'topic_soon', $room, ['title' => $point['title'], 'minutes' => $minutes], 'point', (string)$point['id']);
+		}
+	}
+
+	// ---------------------------------------------------------------- moments
+
+	public function moment(array $room, Actor $actor, string $kind, string $body, string $assignee, string $due): void {
+		$body = RoomService::clean($body, 2000);
+		if (!in_array($kind, self::MOMENTS, true) || $body === '') {
+			throw new Refused('bad_moment', 400);
+		}
+		if ($assignee !== '' && ($kind !== 'task' || !in_array($assignee, $this->rooms->memberIds($room), true))) {
+			$assignee = '';
+		}
+		$active = $this->db->one('rtv_points', ['room_id' => $room['id'], 'state' => 'active']);
+		$row = ['room_id' => $room['id'], 'call_id' => $this->call($room)['id'] ?? 0, 'point_id' => $active['id'] ?? 0, 'kind' => $kind, 'body' => $body,
+			'assignee' => $assignee, 'due' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) ? $due : '', 'actor' => $actor->id, 'actor_name' => $actor->name,
+			'created_at' => time(), 'task_uri' => ''];
+		$row['id'] = $this->db->insert('rtv_moments', $row);
+		if ($assignee !== '') {
+			if ($assignee === $actor->uid) {
+				$this->takeTask($row, $room, $assignee);
+			} else {
+				$this->notifier->send([$assignee], 'task', $room, ['title' => $body, 'by' => $actor->uid ?? '', 'byName' => $actor->name, 'id' => $row['id']], 'task', (string)$row['id']);
+			}
+		}
+		$this->db->bump($room['id']);
+	}
+
+	/** The assignee takes a task into the own task list. Nobody else can write there. */
+	public function takeTask(array $moment, array $room, string $uid): bool {
+		if ($moment['kind'] !== 'task' || $moment['assignee'] !== $uid) {
+			throw new Refused('not_yours');
+		}
+		if ($moment['task_uri'] !== '') {
+			return true;
+		}
+		$uri = $this->calendar->addTask($uid, $moment['body'], $moment['due'], $room['name'] . "\n" . $this->rooms->link($room));
+		if ($uri === null) {
+			return false;
+		}
+		$this->db->update('rtv_moments', ['task_uri' => $uri], ['id' => $moment['id']]);
+		$this->notifier->withdraw($room, 'task', (string)$moment['id'], $uid);
+		$this->db->bump($room['id']);
+		return true;
+	}
+}

@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Listener;
+
+use OCA\Ritrovo\Service\Db;
+use OCA\Ritrovo\Service\RoomService;
+use OCP\EventDispatcher\Event;
+use OCP\EventDispatcher\IEventListener;
+use OCP\User\Events\UserDeletedEvent;
+
+/** A deleted account leaves no memberships behind. Rooms pass to the next member, empty rooms go. */
+class UserDeletedListener implements IEventListener {
+	public function __construct(
+		private Db $db,
+		private RoomService $rooms,
+	) {
+	}
+
+	public function handle(Event $event): void {
+		if (!$event instanceof UserDeletedEvent) {
+			return;
+		}
+		$uid = $event->getUser()->getUID();
+		$this->db->delete('rtv_members', ['uid' => $uid]);
+		$this->db->delete('rtv_stances', ['uid' => $uid]);
+		$this->db->delete('rtv_sessions', ['actor' => $uid]);
+		$this->db->update('rtv_points', ['owner' => ''], ['owner' => $uid]);
+		$this->db->update('rtv_moments', ['assignee' => ''], ['assignee' => $uid]);
+		foreach ($this->db->all('rtv_rooms', ['owner' => $uid]) as $room) {
+			$next = $this->db->one('rtv_members', ['room_id' => $room['id'], 'role' => 'moderator']) ?? $this->db->one('rtv_members', ['room_id' => $room['id']]);
+			if ($next === null) {
+				$this->rooms->delete($room);
+				continue;
+			}
+			$this->db->update('rtv_members', ['role' => 'owner'], ['id' => $next['id']]);
+			$this->db->update('rtv_rooms', ['owner' => $next['uid'], 'cal_uri' => '', 'cal_object' => ''], ['id' => $room['id']]);
+		}
+	}
+}

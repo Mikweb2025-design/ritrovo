@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Service;
+
+use OCA\Ritrovo\Exception\Refused;
+use OCP\IGroupManager;
+use OCP\IURLGenerator;
+use OCP\IUserManager;
+use OCP\Security\IHasher;
+use OCP\Security\ISecureRandom;
+
+class RoomService {
+	public const SESSION_TTL = 40;
+	private const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+
+	/** @var array<string,string> */
+	private array $names = [];
+
+	public function __construct(
+		private Db $db,
+		private IUserManager $users,
+		private IGroupManager $groups,
+		private ISecureRandom $random,
+		private IHasher $hasher,
+		private IURLGenerator $urls,
+		private CalendarService $calendar,
+		private Notifier $notifier,
+	) {
+	}
+
+	public function link(array $room): string {
+		return $this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $room['token']]);
+	}
+
+	public function name(string $uid): string {
+		return $this->names[$uid] ??= $this->users->getDisplayName($uid) ?? $uid;
+	}
+
+	public static function clean(string $s, int $max): string {
+		$s = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $s) ?? '');
+		return mb_substr($s, 0, $max);
+	}
+
+	/** @param list<string> $ids user ids or "group:<id>" @return string[] existing user ids */
+	public function expand(array $ids, string $self): array {
+		$out = [];
+		foreach (array_slice($ids, 0, 200) as $id) {
+			$id = (string)$id;
+			if (str_starts_with($id, 'group:')) {
+				$g = $this->groups->get(substr($id, 6));
+				// only groups the acting person belongs to
+				if ($g !== null && $g->inGroup($this->users->get($self))) {
+					foreach ($g->getUsers() as $u) {
+						$out[$u->getUID()] = true;
+					}
+				}
+			} elseif ($this->users->userExists($id)) {
+				$out[$this->users->get($id)->getUID()] = true;
+			}
+		}
+		unset($out[$self]);
+		return array_map('strval', array_slice(array_keys($out), 0, 300));
+	}
+
+	public function create(string $uid, array $in): array {
+		$name = self::clean((string)($in['name'] ?? ''), 200);
+		if ($name === '') {
+			throw new Refused('name_missing', 400);
+		}
+		$kind = ($in['kind'] ?? '') === 'meeting' ? 'meeting' : 'space';
+		$points = array_slice(array_values(array_filter((array)($in['points'] ?? []), fn ($p) => is_array($p) && self::clean((string)($p['title'] ?? ''), 250) !== '')), 0, 40);
+		$sum = array_sum(array_map(fn ($p) => max(1, min(240, (int)($p['minutes'] ?? 5))), $points));
+		$start = $kind === 'meeting' ? max(0, (int)($in['start'] ?? 0)) : 0;
+		$minutes = max(5, min(1440, (int)($in['minutes'] ?? 0) ?: ($sum ?: 30)));
+		$guests = !empty($in['guests']) ? 1 : 0;
+		$now = time();
+		$room = [
+			'token' => $this->random->generate(12, self::ALPHABET), 'name' => $name, 'about' => self::clean((string)($in['about'] ?? ''), 4000),
+			'owner' => $uid, 'kind' => $kind, 'hue' => random_int(0, 5), 'guests' => $guests, 'lobby' => !empty($in['lobby']) ? 1 : 0,
+			'pass_hash' => $guests && (string)($in['password'] ?? '') !== '' ? $this->hasher->hash((string)$in['password']) : '',
+			'starts_at' => $start, 'ends_at' => $start ? $start + $minutes * 60 : 0, 'planned_end' => $start ? $start + $minutes * 60 : 0,
+			'cal_uri' => '', 'cal_object' => '', 'auto_shrink' => !empty($in['autoShrink']) ? 1 : 0, 'state' => 'open', 'saved_min' => 0,
+			'rev' => 1, 'created_at' => $now, 'active_at' => $now,
+		];
+		$members = $this->expand((array)($in['members'] ?? []), $uid);
+		$room['id'] = $this->db->transaction(function () use ($room, $members, $points, $uid, $now): int {
+			$id = $this->db->insert('rtv_rooms', $room);
+			$this->db->insert('rtv_members', ['room_id' => $id, 'uid' => $uid, 'role' => 'owner', 'last_read' => 0, 'added_at' => $now]);
+			foreach ($members as $m) {
+				$this->db->insert('rtv_members', ['room_id' => $id, 'uid' => $m, 'role' => 'member', 'last_read' => 0, 'added_at' => $now]);
+			}
+			foreach ($points as $i => $p) {
+				$owner = (string)($p['owner'] ?? '');
+				$this->db->insert('rtv_points', ['room_id' => $id, 'ord' => $i, 'title' => self::clean((string)$p['title'], 250),
+					'minutes' => max(1, min(240, (int)($p['minutes'] ?? 5))), 'owner' => in_array($owner, [...$members, $uid], true) ? $owner : '', 'state' => 'open']);
+			}
+			return $id;
+		});
+		if ($start && !empty($in['calendar'])) {
+			$attendees = [];
+			foreach ($members as $m) {
+				$mail = $this->users->get($m)?->getEMailAddress();
+				if ($mail) {
+					$attendees[] = ['email' => $mail, 'name' => $this->name($m)];
+				}
+			}
+			foreach (array_slice((array)($in['emails'] ?? []), 0, 50) as $mail) {
+				if ($guests && filter_var($mail, FILTER_VALIDATE_EMAIL)) {
+					$attendees[] = ['email' => $mail, 'name' => $mail];
+				}
+			}
+			$ref = $this->calendar->create($uid, $room, $this->link($room), $attendees);
+			if ($ref !== null) {
+				[$room['cal_uri'], $room['cal_object']] = $ref;
+				$this->db->update('rtv_rooms', ['cal_uri' => $ref[0], 'cal_object' => $ref[1]], ['id' => $room['id']]);
+			}
+		}
+		$this->system($room, new Actor($uid, $this->name($uid), $uid, 'owner'), 'created');
+		$this->notifier->send($members, $kind === 'meeting' ? 'invited' : 'added', $room, ['by' => $uid, 'points' => count($points)], 'invite');
+		return $room;
+	}
+
+	public function system(array $room, Actor $by, string $key, array $meta = []): void {
+		$this->post($room, $by, 'system', $key, $meta);
+	}
+
+	public function post(array $room, Actor $by, string $kind, string $body, array $meta = [], int $replyTo = 0): int {
+		$id = $this->db->insert('rtv_messages', ['room_id' => $room['id'], 'actor' => $by->id, 'actor_name' => $by->name, 'kind' => $kind,
+			'body' => $body, 'meta' => $meta ? json_encode($meta, JSON_THROW_ON_ERROR) : '', 'reply_to' => $replyTo, 'created_at' => time()]);
+		$this->db->update('rtv_rooms', ['active_at' => time()], ['id' => $room['id']]);
+		return $id;
+	}
+
+	/** @return string[] */
+	public function memberIds(array $room): array {
+		return array_column($this->db->all('rtv_members', ['room_id' => $room['id']]), 'uid');
+	}
+
+	/** @return list<array> sessions seen lately */
+	public function sessions(array $room): array {
+		return $this->db->all('rtv_sessions', ['room_id' => $room['id'], 'seen_at' => ['>', time() - self::SESSION_TTL]]);
+	}
+
+	public function messageView(array $m, array $reacts = []): array {
+		return ['id' => $m['id'], 'actor' => $m['actor'], 'name' => str_starts_with($m['actor'], 'guest:') ? $m['actor_name'] : $this->name($m['actor']),
+			'kind' => $m['kind'], 'body' => $m['deleted'] ? '' : $m['body'], 'meta' => $m['meta'] !== '' && !$m['deleted'] ? $this->publicMeta($m) : null,
+			'replyTo' => $m['reply_to'], 'at' => $m['created_at'], 'edited' => $m['edited_at'] > 0, 'deleted' => $m['deleted'] === 1, 'reacts' => $reacts];
+	}
+
+	private function publicMeta(array $m): array {
+		$meta = json_decode($m['meta'], true) ?: [];
+		unset($meta['fileId'], $meta['uid']);
+		return $meta;
+	}
+
+	/** @return list<array> newest messages in reading order */
+	public function messages(array $room, int $limit = 100, int $after = 0): array {
+		$where = ['room_id' => $room['id']];
+		if ($after > 0) {
+			$where['id'] = ['>', $after];
+		}
+		$rows = array_reverse($this->db->all('rtv_messages', $where, 'id', true, $limit));
+		$by = [];
+		foreach ($this->db->all('rtv_reacts', ['message_id' => array_column($rows, 'id')]) as $r) {
+			$by[$r['message_id']][$r['emoji']][] = $r['actor'];
+		}
+		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])), $rows);
+	}
+
+	public function delete(array $room): void {
+		$this->notifier->withdraw($room);
+		$this->notifier->withdraw($room, 'invite');
+		$this->db->transaction(function () use ($room): void {
+			foreach (Db::ROOM_TABLES as $t) {
+				$this->db->delete($t, ['room_id' => $room['id']]);
+			}
+			$this->db->delete('rtv_rooms', ['id' => $room['id']]);
+		});
+	}
+}

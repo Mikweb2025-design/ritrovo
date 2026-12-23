@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Service;
+
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\IConfig;
+use OCP\IDateTimeFormatter;
+use OCP\IUserManager;
+use OCP\L10N\IFactory;
+use OCP\Mail\IMailer;
+use Psr\Log\LoggerInterface;
+
+/** Minutes written from what people marked during the call. Nothing is guessed. */
+class MinutesService {
+	public function __construct(
+		private Db $db,
+		private RoomService $rooms,
+		private IRootFolder $root,
+		private IFactory $l10n,
+		private IConfig $config,
+		private IDateTimeFormatter $dates,
+		private IMailer $mailer,
+		private IUserManager $users,
+		private LoggerInterface $logger,
+	) {
+	}
+
+	private function line(string $s): string {
+		return trim(preg_replace('/\s+/u', ' ', $s) ?? '');
+	}
+
+	private function zone(string $uid): \DateTimeZone {
+		try {
+			return new \DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', 'UTC') ?: 'UTC');
+		} catch (\Throwable) {
+			return new \DateTimeZone('UTC');
+		}
+	}
+
+	/** @return array{title:string,intro:list<string>,sections:list<array{title:string,items:list<string>}>} */
+	public function build(array $room, ?array $call, string $forUid): array {
+		$user = $this->users->get($forUid);
+		$l = $this->l10n->get('ritrovo', $user ? $this->l10n->getUserLanguage($user) : null);
+		$zone = $this->zone($forUid);
+		$moments = $this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0]);
+		$points = $this->db->all('rtv_points', ['room_id' => $room['id']], 'ord');
+		$label = ['decision' => $l->t('Decision'), 'task' => $l->t('Task'), 'question' => $l->t('Open question'), 'note' => $l->t('Note')];
+		$text = function (array $m) use ($label): string {
+			$s = $label[$m['kind']] . ': ' . $this->line($m['body']);
+			if ($m['assignee'] !== '') {
+				$s .= ' → ' . $this->rooms->name($m['assignee']);
+			}
+			return $m['due'] !== '' ? $s . ' (' . $m['due'] . ')' : $s;
+		};
+		$intro = [];
+		if ($call) {
+			$intro[] = $this->dates->formatDateTime($call['started_at'], 'long', 'short', $zone, $l) . ' · '
+				. $l->n('%n minute', '%n minutes', max(1, (int)round((($call['ended_at'] ?: time()) - $call['started_at']) / 60)));
+			$intro[] = $l->t('Present: %s', [implode(', ', array_map(fn ($n) => $this->line((string)$n), json_decode($call['people'], true) ?: []))]);
+		}
+		if ($room['saved_min'] > 0) {
+			$intro[] = $l->n('%n minute given back before the meeting', '%n minutes given back before the meeting', $room['saved_min']);
+		}
+		$sections = [];
+		$seen = [];
+		foreach ($points as $p) {
+			$items = [];
+			foreach ($moments as $m) {
+				if ($m['point_id'] === $p['id']) {
+					$items[] = $text($m);
+					$seen[$m['id']] = true;
+				}
+			}
+			if ($p['state'] === 'settled') {
+				$items[] = $l->t('Agreed by everyone before the meeting');
+				foreach ($this->db->all('rtv_stances', ['point_id' => $p['id']]) as $s) {
+					if ($s['remark'] !== '') {
+						$items[] = $this->rooms->name($s['uid']) . ': ' . $this->line($s['remark']);
+					}
+				}
+			} elseif ($p['state'] === 'open') {
+				$items[] = $l->t('Not discussed');
+			} elseif ($p['spent'] > 0) {
+				array_unshift($items, $l->t('%1$s of %2$s planned minutes', [max(1, (int)round($p['spent'] / 60)), $p['minutes']]));
+			}
+			$sections[] = ['title' => $this->line($p['title']), 'items' => $items ?: [$l->t('Discussed')]];
+		}
+		$rest = array_values(array_map($text, array_filter($moments, fn ($m) => !isset($seen[$m['id']]))));
+		if ($rest) {
+			$sections[] = ['title' => $points ? $l->t('Also noted') : $l->t('Noted'), 'items' => $rest];
+		}
+		foreach ($this->db->all('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0, 'state' => 'revealed']) as $r) {
+			$sections[] = ['title' => $l->t('Silent round: %s', [$this->line($r['question'])]),
+				'items' => array_map(fn ($a) => $this->line($a['actor_name']) . ': ' . $this->line($a['body']), $this->db->all('rtv_answers', ['round_id' => $r['id']]))];
+		}
+		return ['title' => $this->line($room['name']), 'intro' => $intro, 'sections' => $sections];
+	}
+
+	public function markdown(array $m): string {
+		$out = '# ' . $m['title'] . "\n\n" . implode("\n\n", $m['intro']) . "\n";
+		foreach ($m['sections'] as $s) {
+			$out .= "\n## " . $s['title'] . "\n\n" . implode("\n", array_map(fn ($i) => '- ' . $i, $s['items'])) . "\n";
+		}
+		return $out;
+	}
+
+	/** Saves the minutes in the files of the member who started the call. @return array{fileId:int,uid:string,name:string,mime:string,size:int}|null */
+	public function store(array $room, array $call): ?array {
+		$noted = $this->db->count('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']])
+			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']])
+			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']);
+		if ($noted === 0) {
+			return null;
+		}
+		$members = $this->rooms->memberIds($room);
+		$uid = in_array($call['starter'], $members, true) ? $call['starter'] : $room['owner'];
+		try {
+			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($this->users->get($uid)));
+			$folder = $this->folder($uid, $room['name']);
+			$when = (new \DateTimeImmutable('@' . $call['started_at']))->setTimezone($this->zone($uid))->format('Y-m-d H.i');
+			$name = $folder->getNonExistingName($when . ' ' . $l->t('Minutes') . '.md');
+			$body = $this->markdown($this->build($room, $call, $uid));
+			$file = $folder->newFile($name, $body);
+			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
+		} catch (\Throwable $e) {
+			$this->logger->warning('Ritrovo could not save the minutes', ['app' => 'ritrovo', 'exception' => $e]);
+			return null;
+		}
+	}
+
+	public function folder(string $uid, string $roomName): Folder {
+		$node = $this->root->getUserFolder($uid);
+		$safe = trim(preg_replace('#[\\\\/:*?"<>|\x00-\x1F]+#u', ' ', $roomName) ?? '', " .");
+		foreach (['Ritrovo', mb_substr($safe !== '' ? $safe : 'Room', 0, 80)] as $part) {
+			$next = $node->nodeExists($part) ? $node->get($part) : $node->newFolder($part);
+			if (!$next instanceof Folder) {
+				$next = $node->newFolder($node->getNonExistingName($part));
+			}
+			$node = $next;
+		}
+		return $node;
+	}
+
+	/** @return int number of mails sent */
+	public function mail(array $room, ?array $call): int {
+		$sent = 0;
+		foreach ($this->rooms->memberIds($room) as $uid) {
+			$user = $this->users->get($uid);
+			$mail = $user?->getEMailAddress();
+			if (!$mail || !$this->mailer->validateMailAddress($mail)) {
+				continue;
+			}
+			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($user));
+			$m = $this->build($room, $call, $uid);
+			$t = $this->mailer->createEMailTemplate('ritrovo.minutes');
+			$t->setSubject($l->t('Minutes: %s', [$m['title']]));
+			$t->addHeader();
+			$t->addHeading($m['title']);
+			foreach ($m['intro'] as $i) {
+				$t->addBodyText($i);
+			}
+			foreach ($m['sections'] as $s) {
+				$t->addBodyText($s['title']);
+				foreach ($s['items'] as $i) {
+					$t->addBodyListItem($i);
+				}
+			}
+			$t->addBodyButton($l->t('Open the room'), $this->rooms->link($room));
+			$t->addFooter();
+			try {
+				$msg = $this->mailer->createMessage();
+				$msg->setTo([$mail => $user->getDisplayName()]);
+				$msg->useTemplate($t);
+				$msg->attach($this->mailer->createAttachment($this->markdown($m), 'minutes.md', 'text/markdown'));
+				$this->mailer->send($msg);
+				$sent++;
+			} catch (\Throwable $e) {
+				$this->logger->warning('Ritrovo could not send minutes', ['app' => 'ritrovo', 'exception' => $e]);
+			}
+		}
+		return $sent;
+	}
+}

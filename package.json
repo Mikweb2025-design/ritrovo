@@ -1,0 +1,25 @@
+{
+  "name": "ritrovo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Meetings that shrink themselves, for Nextcloud",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build": "RITROVO_ENTRY=main vite build && RITROVO_ENTRY=boot vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,264 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Service;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use OCA\DAV\CalDAV\CalDavBackend;
+use OCA\DAV\CalDAV\EmbeddedCalDavServer;
+use OCP\Calendar\ICalendarIsShared;
+use OCP\Calendar\ICalendarIsWritable;
+use OCP\Calendar\ICreateFromString;
+use OCP\Calendar\IManager;
+use OCP\IUserManager;
+use OCP\Server;
+use Psr\Log\LoggerInterface;
+use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\Reader;
+
+/** Everything that touches calendars: events with invitations, their changes, free slots and tasks. */
+class CalendarService {
+	public function __construct(
+		private IManager $manager,
+		private IUserManager $users,
+		private LoggerInterface $logger,
+	) {
+	}
+
+	private function principal(string $uid): string {
+		return 'principals/users/' . $uid;
+	}
+
+	private function own(string $uid): ?ICreateFromString {
+		$first = null;
+		foreach ($this->manager->getCalendarsForPrincipal($this->principal($uid)) as $c) {
+			if (!$c instanceof ICreateFromString || $c->isDeleted()
+				|| ($c instanceof ICalendarIsWritable && !$c->isWritable()) || ($c instanceof ICalendarIsShared && $c->isShared())) {
+				continue;
+			}
+			if ($c->getUri() === 'personal') {
+				return $c;
+			}
+			$first ??= $c;
+		}
+		return $first;
+	}
+
+	/**
+	 * Creates the event in the organiser's calendar. Nextcloud itself invites the attendees.
+	 * @param array{name:string,about:string,starts_at:int,ends_at:int,token:string} $room
+	 * @param list<array{email:string,name:string}> $attendees
+	 * @return array{0:string,1:string}|null calendar uri and object name
+	 */
+	public function create(string $uid, array $room, string $link, array $attendees): ?array {
+		$user = $this->users->get($uid);
+		$cal = $this->own($uid);
+		if ($user === null || $cal === null) {
+			return null;
+		}
+		$v = new VCalendar(['PRODID' => '-//Ritrovo//Nextcloud//EN']);
+		$utc = new DateTimeZone('UTC');
+		$e = $v->add('VEVENT', [
+			'UID' => 'ritrovo-' . $room['token'],
+			'SUMMARY' => $room['name'],
+			'DTSTART' => (new DateTimeImmutable('@' . $room['starts_at']))->setTimezone($utc),
+			'DTEND' => (new DateTimeImmutable('@' . $room['ends_at']))->setTimezone($utc),
+			'LOCATION' => $link,
+			'DESCRIPTION' => trim($room['about'] . "\n\n" . $link),
+			'STATUS' => 'CONFIRMED',
+			'SEQUENCE' => 0,
+		]);
+		$mail = $user->getEMailAddress();
+		if ($mail && $attendees) {
+			$e->add('ORGANIZER', 'mailto:' . $mail, ['CN' => $user->getDisplayName()]);
+			$e->add('ATTENDEE', 'mailto:' . $mail, ['CN' => $user->getDisplayName(), 'PARTSTAT' => 'ACCEPTED', 'ROLE' => 'CHAIR']);
+			foreach ($attendees as $a) {
+				if (strcasecmp($a['email'], $mail) !== 0) {
+					$e->add('ATTENDEE', 'mailto:' . $a['email'], ['CN' => $a['name'], 'PARTSTAT' => 'NEEDS-ACTION', 'RSVP' => 'TRUE', 'ROLE' => 'REQ-PARTICIPANT']);
+				}
+			}
+		}
+		$alarm = $e->add('VALARM', ['ACTION' => 'DISPLAY', 'DESCRIPTION' => $room['name']]);
+		$alarm->add('TRIGGER', '-PT5M');
+		$object = 'ritrovo-' . $room['token'] . '.ics';
+		try {
+			$cal->createFromString($object, $v->serialize());
+			return [$cal->getUri(), $object];
+		} catch (\Throwable $ex) {
+			$this->logger->warning('Ritrovo could not create the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
+			return null;
+		}
+	}
+
+	/** Moves the end or cancels the event as its organiser, so attendees get the usual calendar update. */
+	public function change(array $room, ?int $end, bool $cancel = false): bool {
+		if ($room['cal_object'] === '') {
+			return false;
+		}
+		try {
+			$embedded = new EmbeddedCalDavServer(false);
+			$server = $embedded->getServer();
+			$server->getPlugin('auth')->setCurrentPrincipal($this->principal($room['owner']));
+			$path = 'calendars/' . $room['owner'] . '/' . $room['cal_uri'] . '/' . $room['cal_object'];
+			// The scheduling plugin finds the previous version through the request address.
+			$server->httpRequest->setBaseUrl($server->getBaseUri());
+			$server->httpRequest->setUrl($server->getBaseUri() . $path);
+			$node = $server->tree->getNodeForPath($path);
+			$old = $node->get();
+			$v = Reader::read(is_resource($old) ? (string)stream_get_contents($old) : (string)$old);
+			$e = $v->VEVENT;
+			if ($end !== null) {
+				unset($e->DURATION);
+				$e->DTEND = (new DateTimeImmutable('@' . $end))->setTimezone(new DateTimeZone('UTC'));
+			}
+			if ($cancel) {
+				$e->STATUS = 'CANCELLED';
+			}
+			$e->SEQUENCE = (int)(string)($e->SEQUENCE ?? 0) + 1;
+			$e->DTSTAMP = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+			$plugin = $server->getPlugin('caldav-schedule');
+			if ($plugin !== null && method_exists($plugin, 'setPathOfCalendarObjectChange')) {
+				$plugin->setPathOfCalendarObjectChange($path);
+			}
+			$server->updateFile($path, $v->serialize());
+			return true;
+		} catch (\Throwable $ex) {
+			$this->logger->warning('Ritrovo could not update the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
+			return false;
+		}
+	}
+
+	/** @return list<array{title:string,start:int,end:int,location:string,token:string,allDay:bool}> */
+	public function agenda(string $uid, int $from, int $to): array {
+		$out = [];
+		try {
+			$q = $this->manager->newQuery($this->principal($uid));
+			$q->setTimerangeStart(new DateTimeImmutable('@' . $from));
+			$q->setTimerangeEnd(new DateTimeImmutable('@' . $to));
+			$q->addType('VEVENT');
+			$q->setLimit(100);
+			foreach ($this->manager->searchForPrincipal($q) as $hit) {
+				foreach ($hit['objects'] ?? [] as $o) {
+					$s = $o['DTSTART'][0] ?? null;
+					$e = $o['DTEND'][0] ?? $s;
+					if (!$s instanceof \DateTimeInterface || ($o['STATUS'][0] ?? '') === 'CANCELLED') {
+						continue;
+					}
+					$loc = (string)($o['LOCATION'][0] ?? '');
+					$text = $loc . ' ' . (string)($o['DESCRIPTION'][0] ?? '');
+					$token = preg_match('#/apps/ritrovo/r/([A-Za-z0-9]{8,24})#', $text, $m) ? $m[1] : '';
+					$url = $token === '' && preg_match('#https?://[^\s<>"]+#', $loc, $u) ? $u[0] : '';
+					$row = ['title' => (string)($o['SUMMARY'][0] ?? ''), 'start' => $s->getTimestamp(), 'end' => $e->getTimestamp(),
+						'location' => $url !== '' ? $url : $loc, 'token' => $token,
+						'allDay' => (string)($o['DTSTART'][1]['VALUE'] ?? '') === 'DATE'];
+					if ($row['end'] >= $from && $row['start'] <= $to) {
+						$out[$row['start'] . '|' . $row['title']] = $row;
+					}
+				}
+			}
+		} catch (\Throwable $ex) {
+			$this->logger->info('Ritrovo could not read the calendar', ['app' => 'ritrovo', 'exception' => $ex]);
+		}
+		ksort($out, SORT_NATURAL);
+		return array_values($out);
+	}
+
+	/**
+	 * The next times when everybody is free, on workdays between 9 and 17 in the asker's time zone.
+	 * @param string[] $uids
+	 * @return list<array{start:int,free:int,of:int}>
+	 */
+	public function slots(string $uid, array $uids, int $minutes, string $tz, int $now): array {
+		$me = $this->users->get($uid);
+		$mail = $me?->getEMailAddress();
+		if (!$mail) {
+			return [];
+		}
+		$emails = [];
+		foreach ($uids as $u) {
+			$m = $u === $uid ? null : $this->users->get($u)?->getEMailAddress();
+			if ($m) {
+				$emails[] = $m;
+			}
+		}
+		try {
+			$zone = new DateTimeZone($tz);
+		} catch (\Throwable) {
+			$zone = new DateTimeZone('UTC');
+		}
+		$t = (new DateTimeImmutable('@' . ((int)ceil(($now + 900) / 1800) * 1800)))->setTimezone($zone);
+		$found = [];
+		$checks = 0;
+		$perDay = [];
+		while (count($found) < 3 && $checks < 24) {
+			$end = $t->modify("+$minutes minutes");
+			$h = (int)$t->format('G');
+			$last = $t->setTime(17, 0);
+			if ((int)$t->format('N') > 5 || $h >= 17 || $end > $last) {
+				$t = $t->modify('+1 day')->setTime(9, 0);
+				continue;
+			}
+			if ($h < 9) {
+				$t = $t->setTime(9, 0);
+				continue;
+			}
+			$checks++;
+			$busy = 0;
+			$mine = array_filter($this->agenda($uid, $t->getTimestamp() + 1, $end->getTimestamp() - 1), fn ($e) => !$e['allDay']);
+			if (!$mine && $emails) {
+				try {
+					foreach ($this->manager->checkAvailability($t, $end, $me, $emails) as $r) {
+						$busy += $r->isAvailable() ? 0 : 1;
+					}
+				} catch (\Throwable $ex) {
+					$this->logger->info('Ritrovo could not check availability', ['app' => 'ritrovo', 'exception' => $ex]);
+				}
+			}
+			if (!$mine && $busy === 0) {
+				$day = $t->format('Ymd');
+				$found[] = ['start' => $t->getTimestamp(), 'free' => count($emails) + 1, 'of' => count($emails) + 1];
+				$perDay[$day] = ($perDay[$day] ?? 0) + 1;
+				$t = $perDay[$day] >= 2 ? $t->modify('+1 day')->setTime(9, 0) : $t->modify('+2 hours');
+				continue;
+			}
+			$t = $t->modify('+30 minutes');
+		}
+		return $found;
+	}
+
+	/** Puts a task into the user's own task list. @return string|null object uri */
+	public function addTask(string $uid, string $title, string $due, string $note): ?string {
+		try {
+			$backend = Server::get(CalDavBackend::class);
+			$target = null;
+			foreach ($backend->getCalendarsForUser($this->principal($uid)) as $c) {
+				$types = $c['{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set'] ?? null;
+				$owner = $c['{http://owncloud.org/ns}owner-principal'] ?? $this->principal($uid);
+				if ($owner !== $this->principal($uid) || ($types !== null && !in_array('VTODO', $types->getValue(), true))) {
+					continue;
+				}
+				$target = $c['uri'] === 'tasks' || $target === null ? $c : $target;
+			}
+			if ($target === null) {
+				return null;
+			}
+			$id = 'ritrovo-' . bin2hex(random_bytes(10));
+			$v = new VCalendar(['PRODID' => '-//Ritrovo//Nextcloud//EN']);
+			$todo = $v->add('VTODO', ['UID' => $id, 'SUMMARY' => $title, 'DESCRIPTION' => $note, 'STATUS' => 'NEEDS-ACTION',
+				'CREATED' => new DateTimeImmutable('now', new DateTimeZone('UTC'))]);
+			if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $due)) {
+				$todo->add('DUE', str_replace('-', '', $due), ['VALUE' => 'DATE']);
+			}
+			$backend->createCalendarObject($target['id'], $id . '.ics', $v->serialize());
+			return $id . '.ics';
+		} catch (\Throwable $ex) {
+			$this->logger->warning('Ritrovo could not create the task', ['app' => 'ritrovo', 'exception' => $ex]);
+			return null;
+		}
+	}
+}

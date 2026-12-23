@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Settings;
+
+use OCA\Ritrovo\AppInfo\Application;
+use OCA\Ritrovo\Service\MediaService;
+use OCP\App\IAppManager;
+use OCP\AppFramework\Http\TemplateResponse;
+use OCP\AppFramework\Services\IAppConfig;
+use OCP\Settings\ISettings;
+use OCP\Util;
+
+class Admin implements ISettings {
+	public function __construct(
+		private IAppConfig $config,
+		private MediaService $media,
+		private IAppManager $apps,
+	) {
+	}
+
+	public function getForm(): TemplateResponse {
+		Util::addScript(Application::APP_ID, 'admin', 'core');
+		Util::addStyle(Application::APP_ID, 'ring');
+		return new TemplateResponse(Application::APP_ID, 'admin', [
+			'useTalk' => $this->config->getAppValueBool('use_talk', true),
+			'talk' => $this->apps->isEnabledForAnyone('spreed'),
+			'server' => $this->media->server() !== null,
+			'ice' => count($this->media->ice(time())),
+			'stun' => $this->config->getAppValueString('stun'),
+			'turnHost' => $this->config->getAppValueString('turn_host'),
+			'hasTurn' => $this->config->getAppValueString('turn_secret') !== '',
+			'hpbUrl' => $this->config->getAppValueString('hpb_url'),
+			'hasHpb' => $this->config->getAppValueString('hpb_secret') !== '',
+		]);
+	}
+
+	public function getSection(): string {
+		return Application::APP_ID;
+	}
+
+	public function getPriority(): int {
+		return 50;
+	}
+}

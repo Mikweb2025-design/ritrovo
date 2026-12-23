@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Notification;
+
+use OCA\Ritrovo\AppInfo\Application;
+use OCP\IURLGenerator;
+use OCP\IUserManager;
+use OCP\L10N\IFactory;
+use OCP\Notification\INotification;
+use OCP\Notification\INotifier;
+use OCP\Notification\UnknownNotificationException;
+
+class Notifier implements INotifier {
+	public function __construct(
+		private IFactory $l10n,
+		private IURLGenerator $urls,
+		private IUserManager $users,
+	) {
+	}
+
+	public function getID(): string {
+		return Application::APP_ID;
+	}
+
+	public function getName(): string {
+		return 'Ritrovo';
+	}
+
+	public function prepare(INotification $n, string $languageCode): INotification {
+		if ($n->getApp() !== Application::APP_ID) {
+			throw new UnknownNotificationException();
+		}
+		$l = $this->l10n->get(Application::APP_ID, $languageCode);
+		$p = $n->getSubjectParameters();
+		$room = (string)($p['room'] ?? '');
+		$link = $this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $p['token'] ?? '']);
+		$by = (string)($p['by'] ?? '');
+		$who = $by !== '' ? ($this->users->getDisplayName($by) ?? $by) : (string)($p['byName'] ?? '');
+		$min = (int)($p['minutes'] ?? 0);
+		$call = $link . '#call';
+		[$subject, $message, $label, $target] = match ($n->getSubject()) {
+			'call' => [$l->t('%1$s is calling in %2$s', [$who, $room]), '', $l->t('Join'), $call],
+			'topic' => [$l->t('Your topic is up: %s', [$p['title'] ?? '']), $l->t('You asked to be called in %s.', [$room]), $l->t('Join now'), $call],
+			'topic_soon' => [$min > 0 ? $l->n('Your topic starts in about %n minute', 'Your topic starts in about %n minutes', $min) : $l->t('Your topic is next'),
+				(string)($p['title'] ?? '') . ' · ' . $room, $l->t('Join'), $call],
+			'invited' => [$l->t('%1$s planned %2$s', [$who, $room]), ($p['points'] ?? 0) > 0 ? $l->t('Settle points now and the meeting gets shorter.') : '', $l->t('Look at the points'), $link],
+			'added' => [$l->t('%1$s added you to %2$s', [$who, $room]), '', $l->t('Open'), $link],
+			'mention' => [$l->t('%1$s mentioned you in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Reply'), $link],
+			'task' => [$l->t('%1$s gave you a task in %2$s', [$who, $room]), (string)($p['title'] ?? ''), $l->t('Open'), $link],
+			'dissolved' => [$l->t('%s has nothing left to discuss', [$room]), $l->t('Everything is settled. You can call it off and give everyone the time back.'), $l->t('Decide'), $link],
+			'cancelled' => [$l->t('%s is no longer needed', [$room]), $l->n('%n minute given back to you.', '%n minutes given back to you.', $min), $l->t('Open'), $link],
+			default => throw new UnknownNotificationException(),
+		};
+		$n->setParsedSubject($subject)->setLink($target)->setIcon($this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg')));
+		if ($message !== '') {
+			$n->setParsedMessage($message);
+		}
+		if ($n->getSubject() === 'task') {
+			$a = $n->createAction();
+			$a->setLabel('add')->setParsedLabel($l->t('Add to my tasks'))->setPrimary(true)
+				->setLink($this->urls->linkToRouteAbsolute('ritrovo.home.task', ['id' => (int)($p['id'] ?? 0)]), 'POST');
+			$n->addParsedAction($a);
+		} else {
+			$a = $n->createAction();
+			$a->setLabel('open')->setParsedLabel($label)->setPrimary(true)->setLink($target, 'WEB');
+			$n->addParsedAction($a);
+		}
+		return $n;
+	}
+}
