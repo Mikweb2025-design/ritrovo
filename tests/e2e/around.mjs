@@ -22,7 +22,7 @@ await step('admin page', async () => { await D.page.goto(URL_ + '/index.php/sett
 await S.page.setViewportSize({ width: 390, height: 844 })
 await step('phone: home, room, points, call', async () => {
 	await S.app(); await S.page.locator('.rtv-hero').waitFor(); await sleep(1300); await shot('40-m-home')
-	await S.app('/r/' + r.token); await S.page.waitForSelector('.rtv-room h1'); await S.page.getByRole('button', { name: 'Topics, minutes and people' }).click(); await sleep(1500); await shot('41-m-points')
+	await S.app('/r/' + r.token); await S.page.waitForSelector('.rtv-room h1'); await S.page.getByRole('button', { name: 'Topics, meeting notes and people' }).click(); await sleep(1500); await shot('41-m-points')
 	await S.page.locator('.rtv-room .acts .go').click(); await sleep(900); await S.page.locator('.rtv-pre .go').click(); await S.page.waitForSelector('.rtv-stage'); await sleep(800); await S.page.locator('.rtv-stage').getByRole('button', { name: 'More', exact: true }).click(); await sleep(400); await shot('42-m-call')
 	const over = await S.page.locator('.rtv-stage > footer').evaluate((f) => [...f.querySelectorAll('button')].filter((b) => b.offsetWidth && (b.getBoundingClientRect().left < 0 || b.getBoundingClientRect().right > innerWidth)).length)
 	await S.page.locator('.rtv-stage').getByRole('button', { name: 'More', exact: true }).click(); await S.page.locator('.rtv-stage').getByRole('button', { name: 'Leave', exact: true }).click(); if (over) throw new Error(over + ' buttons outside the screen')
