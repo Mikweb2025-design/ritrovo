@@ -163,8 +163,8 @@ class MeetingController extends Base {
 			$w = ['round_id' => $id, 'actor' => $me->id];
 			if ($this->db->one('rtv_answers', $w)) {
 				$this->db->update('rtv_answers', ['body' => $body], $w);
-			} else {
-				$this->db->insert('rtv_answers', $w + ['room_id' => $room['id'], 'actor_name' => $me->name, 'body' => $body]);
+			} elseif (!$this->db->insertNew('rtv_answers', $w + ['room_id' => $room['id'], 'actor_name' => $me->name, 'body' => $body])) {
+				$this->db->update('rtv_answers', ['body' => $body], $w);
 			}
 			$this->db->bump($room['id']);
 		});

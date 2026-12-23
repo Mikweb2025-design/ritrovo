@@ -109,7 +109,7 @@ function App() {
 	})
 	const s = conn?.state
 	const title = useMemo(() => document.title, [])
-	useEffect(() => { document.title = s && token ? `${s.room.name} – Ritrovo` : title }, [s?.room.name, token])
+	useEffect(() => { document.title = s && token ? `${s.room.name} – Round Table` : title }, [s?.room.name, token])
 
 	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '')}>
 		{start.uid && <Rooms rooms={home?.rooms ?? []} active={token} open={open} home={() => open('')} plan={() => setPlan({})} />}

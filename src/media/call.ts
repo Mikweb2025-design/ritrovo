@@ -3,6 +3,7 @@ import { root, token as csrf } from '../nc'
 import { home, mine } from '../lang'
 import { Mesh } from './mesh'
 import { dress, dresser, isPlace, loadLook, saveLook, type Back, type Look } from './look'
+import { Rewind } from './rewind'
 import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
 import type { Transport } from './transport'
@@ -28,6 +29,18 @@ export const audio = () => {
 let deaf = false
 export const placed = () => !deaf
 
+let volume: GainNode | null = null
+let quieter: number[] = []
+/** Voices placed around the table go through here, so all of them can be turned down together. */
+export const speaker = () => { const c = audio(); if (volume?.context !== c) { volume = c.createGain(); volume.gain.value = Math.min(1, ...quieter); volume.connect(c.destination) } return volume }
+export const loudness = () => Math.min(1, ...quieter)
+/** Turns the call down while something else has to be heard. Gives back how to undo it. */
+export function hush(to: number) {
+	const set = () => { const v = loudness(); if (volume) volume.gain.setTargetAtTime(v, volume.context.currentTime, 0.08); document.querySelectorAll<HTMLVideoElement>('.rtv-stage video').forEach((x) => { x.volume = v }) }
+	quieter.push(to); set(); let done = false
+	return () => { if (done) return; done = true; quieter.splice(quieter.indexOf(to), 1); set() }
+}
+
 let inner: AudioContext | null = null
 /** Measures and mixes without touching a loudspeaker, so unplugging the headset can not stop it. */
 export const ears = () => {
@@ -52,10 +65,12 @@ export function meter(track: MediaStreamTrack): { level: () => number, stop: () 
 export async function store(conn: RoomConn, blob: Blob, name: string, ext: string, more: object = {}) {
 	const base = `${root()}/remote.php/dav/files/${encodeURIComponent(conn.me)}/`
 	const h = { requesttoken: csrf() }
-	await fetch(base + 'Ritrovo', { method: 'MKCOL', headers: h }) // 405 when it already exists
+	// The app was called Ritrovo until 0.3; whoever has that folder keeps it.
+	const dir = (await fetch(base + 'Ritrovo', { method: 'PROPFIND', headers: { ...h, Depth: '0' } })).ok ? 'Ritrovo/' : 'Round Table/'
+	await fetch(base + dir, { method: 'MKCOL', headers: h }) // 405 when it already exists
 	const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')
 	const file = `${name.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} ${stamp}.${ext}`
-	const r = await fetch(base + 'Ritrovo/' + encodeURIComponent(file), { method: 'PUT', headers: h, body: blob })
+	const r = await fetch(base + dir + encodeURIComponent(file), { method: 'PUT', headers: h, body: blob })
 	if (!r.ok) throw new Error('upload ' + r.status)
 	const id = parseInt(r.headers.get('OC-FileId') ?? '', 10)
 	if (id) await conn.act('POST', '/files', { fileId: id, ...more })
@@ -65,6 +80,9 @@ export interface Flyer { id: number, emoji: string, sid: string }
 
 /** What somebody is saying right now. `id` is the line in the transcript once the sentence is over. */
 export interface Caption { sid: string, n: number, id: number, body: string, lang: string, end: boolean, at: number }
+
+/** A line to one person only, beside the call. */
+export interface Whisper { sid: string, line: Mesh, talk: MediaStreamTrack | null, was: boolean, waking?: boolean, quiet: (() => void) | null, at: number, mine: boolean }
 
 /** The running call: own devices, transport, loudness, reactions and recording. */
 export class Call {
@@ -92,6 +110,16 @@ export class Call {
 	/** Somebody asks everyone to sit in the same place. */
 	place: { from: string, back: Back } | null = null
 	private awayAt = 0
+	/** Who followed whom, for the constellation. `n` counts the changes. */
+	flow = { n: 0, from: '', to: '', pairs: new Map<string, number>(), talk: new Map<string, number>() }
+	private spokeAt = 0
+	private beat = 0
+	readonly rewind = new Rewind()
+	whisper: Whisper | null = null
+	/** Those who whisper with somebody; with whom stays between them. */
+	whisperers = new Set<string>()
+	private ice: RTCIceServer[] = []
+	private whAt = new Map<string, number>()
 	onOver: () => void = () => {}
 	/** 0 is the main room. */
 	group = 0
@@ -117,7 +145,7 @@ export class Call {
 		audio().resume().catch(() => {}); ears()
 		await this.link()
 		if (this.ending) return
-		this.conn.onSignal = (f, d) => { if (this.transport) this.transport.signal(f, d); else this.early.push([f, d]) }
+		this.conn.onSignal = (f, d) => { if (d?.w) this.whispered(f, d); else if (this.transport) this.transport.signal(f, d); else this.early.push([f, d]) }
 		this.conn.onSessions = () => this.sync()
 		this.conn.poke = () => this.transport?.send({ k: 'poke' })
 		this.conn.inCall = true
@@ -131,6 +159,7 @@ export class Call {
 		const turn = ++this.turn
 		const cfg = await this.conn.api('POST', '/media')
 		if (turn !== this.turn) return
+		this.ice = cfg.ice
 		if (cfg.server && !this.conn.live.direct) {
 			const sfu = new Sfu(this.conn.sid, cfg.ice, cfg.server, () => this.conn.api('POST', '/media/entered'))
 			try {
@@ -154,6 +183,9 @@ export class Call {
 		t.onData = (from, d) => {
 			if (d.k === 'poke') this.conn.soon()
 			if (d.k === 'away' && this.away.has(from) !== !!d.on) { if (d.on) this.away.add(from); else this.away.delete(from); this.conn.emit() }
+			if (d.k === 'wh' && d.on) this.whAt.set(from, Date.now())
+			if (d.k === 'mute' && this.whisper?.talk && this.conn.sessions.find((s) => s.sid === from && this.isModerator(s.actor))) this.whisper.was = false // counts for the time after the whisper
+			if (d.k === 'wh' && this.whisperers.has(from) !== !!d.on) { if (d.on) this.whisperers.add(from); else this.whisperers.delete(from); this.conn.emit() }
 			if (d.k === 'place' && isPlace(d.b)) { this.place = { from, back: d.b }; this.conn.emit() }
 			if (d.k === 'bye') { this.conn.left(from); this.sync(); this.conn.soon() }
 			if (d.k === 'over' && this.conn.sessions.find((s) => s.sid === from && this.isModerator(s.actor))) { this.onOver(); return }
@@ -179,6 +211,7 @@ export class Call {
 	private sync() {
 		const own = this.conn.sessions.find((s) => s.sid === this.conn.sid)?.group ?? 0
 		if (own !== this.group) {
+			this.hangWhisper(); this.rewind.stop(); this.flow = { n: 0, from: '', to: '', pairs: new Map(), talk: new Map() }; this.whisperers.clear()
 			this.group = own
 			this.transport?.close(); this.transport = null; this.direct = null; this.speaking = ''; this.early = []
 			this.joinedAt = this.joinedAt || this.conn.now(); this.movedAt = this.conn.now()
@@ -207,6 +240,7 @@ export class Call {
 	/** Whoever changes their mind while a device wakes up gets the last thing they asked for. */
 	private turns = { mic: 0, cam: 0 }
 	async setMic(on: boolean) {
+		if (on && this.whisper?.talk) return // what is meant for one must never reach all by a slip of the finger
 		this.problem = ''
 		const turn = ++this.turns.mic
 		if (on && (!this.mic || this.mic.readyState === 'ended')) {
@@ -276,6 +310,65 @@ export class Call {
 	react(e: string) { this.transport?.send({ k: 'react', e }); this.fly(e, this.conn.sid) }
 	muteAll() { this.transport?.send({ k: 'mute' }) }
 
+	/** Opens a line to one person. The own voice leaves the room before anything else happens. */
+	async startWhisper(sid: string) {
+		if (this.whisper || !this.conn.sessions.some((s) => s.sid === sid && s.inCall && (s.group ?? 0) === this.group)) return
+		this.problem = ''; this.openWhisper(sid, true)
+		this.conn.signal(sid, { w: 1, open: true })
+		await this.talkQuietly()
+		this.reach()
+	}
+	/** From now on only this one person hears me. */
+	async talkQuietly() {
+		const w = this.whisper
+		if (!w || w.talk || w.waking) return
+		this.turns.mic++ // a microphone still being switched on for the room must not arrive in the middle of this
+		if (!this.mic || this.mic.readyState === 'ended') {
+			w.waking = true
+			const raw = await capture('mic', this.prefs.micId).catch(() => null)
+			w.waking = false
+			if (this.whisper !== w || this.ending) { raw?.stop(); return }
+			this.turns.mic++
+			if (raw) { raw.enabled = false; this.mic?.stop(); this.mic = raw }
+		}
+		if (!this.mic || this.mic.readyState === 'ended') { this.hangWhisper(); this.problem = 'mic'; this.conn.emit(); return }
+		w.was = this.mic.enabled && !this.pushTalk
+		this.mic.enabled = false; this.pushTalk = false; this.push()
+		w.talk = this.mic.clone(); w.talk.enabled = true
+		w.talk.onended = () => { if (this.whisper === w) { this.hangWhisper(); this.problem = 'mic'; this.conn.emit() } }
+		w.line.setTracks({ audio: w.talk, video: null, screen: null })
+		w.quiet ??= hush(0.3)
+		this.transport?.send({ k: 'wh', on: true }); this.whisperers.add(this.conn.sid); this.flags()
+	}
+	/** `back`: I went back to the room myself. If anything else ends it, the microphone stays off: I may be in the middle of a sentence. */
+	hangWhisper(tell = true, back = false) {
+		const w = this.whisper
+		if (!w) return
+		this.whisper = null
+		if (tell) { this.conn.signal(w.sid, { w: 1, end: true }); this.reach() }
+		w.line.close(); w.talk?.stop(); w.quiet?.()
+		if (w.talk && this.mic) { this.mic.enabled = back && w.was; if (w.was && !back) this.problem = 'whisperEnd' }
+		this.whisperers.delete(this.conn.sid); this.transport?.send({ k: 'wh', on: false })
+		if (!this.ending) this.flags()
+	}
+	private openWhisper(sid: string, mine: boolean) {
+		const line = new Mesh(this.conn.sid, this.ice, (to, d) => { this.conn.signal(to, { w: 1, d }); this.reach() })
+		this.whisper = { sid, line, talk: null, was: false, quiet: null, at: Date.now(), mine }
+		line.onChange = () => this.conn.emit()
+		line.update([sid])
+		this.conn.hurry = Date.now() + 9000; this.conn.soon(); this.conn.emit()
+	}
+	private whispered(from: string, d: any) {
+		if (d.end) { if (this.whisper?.sid === from) this.hangWhisper(false); return }
+		if (d.busy) { if (this.whisper?.sid === from) { this.hangWhisper(false); this.problem = 'busy'; this.conn.emit() } return }
+		if (d.open) {
+			if (this.whisper && this.whisper.sid !== from) { this.conn.signal(from, { w: 1, busy: true }); this.reach(); return }
+			if (!this.whisper) this.openWhisper(from, false)
+		} else if (d.d && this.whisper?.sid === from) { this.conn.hurry = Date.now() + 5000; this.whisper.line.signal(from, d.d) }
+	}
+	/** The other one asks the server for what is waiting there, instead of finding it with the next look. */
+	private reach() { window.setTimeout(() => this.transport?.send({ k: 'poke' }), 220) }
+
 	private caption(sid: string, c: Omit<Caption, 'sid' | 'at'>) {
 		const at = this.conn.now(), old = this.captions.find((x) => x.sid === sid && x.n === c.n)
 		if (old?.end) return // a late draft
@@ -302,6 +395,11 @@ export class Call {
 		this.transport?.remotes.forEach((r, sid) => { const a = r.cam.getAudioTracks()[0]; if (a) want.set(sid, a) })
 		for (const [sid, m] of this.meters) if (want.get(sid) !== m.track || m.dead()) { m.stop(); this.meters.delete(sid); this.levels.delete(sid) }
 		for (const [sid, track] of want) if (!this.meters.has(sid)) this.meters.set(sid, { track, ...meter(track) })
+		this.beat++
+		const others = new Map([...want].filter(([sid]) => sid !== this.conn.sid))
+		this.rewind.tick(others, this.speaking === this.conn.sid ? '' : this.speaking, this.conn.sessions, this.beat)
+		if (this.whisper && this.beat % 10 === 0) { const w = this.whisper; if (!this.conn.sessions.some((s) => s.sid === w.sid && s.inCall && (s.group ?? 0) === this.group)) this.hangWhisper(false); else w.line.update([w.sid]) }
+		if (this.beat % 40 === 0) { if (this.whisper?.talk) this.transport?.send({ k: 'wh', on: true }); for (const s of this.whisperers) if (!this.conn.sessions.some((x) => x.sid === s && x.inCall) || (s !== this.conn.sid && Date.now() - (this.whAt.get(s) ?? 0) > 10000)) { this.whisperers.delete(s); this.conn.emit() } }
 		const write = !!this.conn.state?.call?.transcript && this.writeMe && !this.group
 		if (write && !this.scribe && this.conn.callId) {
 			const id = this.conn.callId, base = this.saidUpTo + 1
@@ -328,7 +426,16 @@ export class Call {
 		}
 		this.scribe?.tick(this.mic, this.levels.get(this.conn.sid) ?? 0)
 		if ((this.levels.get(this.conn.sid) ?? 0) > 0.09) { this.lastTalk += 0.1; this.conn.live.talk = Math.round(this.lastTalk) }
-		if (top && top !== this.speaking) { if (++this.quiet > 3) { this.speaking = top; this.quiet = 0; this.conn.emit() } } else this.quiet = 0
+		if (top && top !== this.speaking) { if (++this.quiet > 3) { this.follow(top); this.speaking = top; this.quiet = 0; this.conn.emit() } } else this.quiet = 0
+		if (top) { this.spokeAt = Date.now(); this.flow.talk.set(top, (this.flow.talk.get(top) ?? 0) + 0.1) }
+	}
+
+	/** Somebody answers somebody when no long silence lies between. */
+	private follow(to: string) {
+		const from = this.speaking
+		if (!from || from === to || Date.now() - this.spokeAt > 8000) return
+		const k = [from, to].sort().join('|')
+		this.flow.pairs.set(k, (this.flow.pairs.get(k) ?? 0) + 1); this.flow.from = from; this.flow.to = to; this.flow.n++
 	}
 
 	/** Records what is on the stage, with every voice, into the person's own files. */
@@ -391,6 +498,7 @@ export class Call {
 	 */
 	stop(): Promise<void> {
 		if (this.ending) return this.ending
+		this.hangWhisper(); this.rewind.stop()
 		clearInterval(this.tick); this.turns.mic++; this.turns.cam++
 		const rec = this.recorder?.stop().catch((e) => console.error('ritrovo: recording', e)), last = this.scribe?.stop()
 		this.scribe = null

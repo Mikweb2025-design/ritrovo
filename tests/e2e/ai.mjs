@@ -40,7 +40,11 @@ try {
 	await ask.waitFor(); await ask.getByRole('button', { name: 'What did I miss?' }).click(); await ask.getByText('Answer to: What did I miss? | heard: True').waitFor(); ok('questions during the call', true); await A.page.screenshot({ path: out + '/ai-ask.png' })
 	await api(A, 'POST', `/r/${tk}/call/end`); await sleep(2500)
 	const s = await state(); ok('no second listening needed', s.speech.lines.length > 0 && s.speech.waiting === 0, s.speech.lines.length)
-	await api(A, 'POST', `/r/${tk}/calls/${s.speech.callId}/summary`); await sleep(800); ok('summary', (await state()).speech.summary === '- Summary by pen', (await state()).speech.summary)
+	await A.page.getByRole('tab', { name: 'Meeting notes' }).click(); await A.page.locator('.rtv-proto .sum3').waitFor({ timeout: 20000 }); await sleep(1500); await A.page.screenshot({ path: out + '/ai-minutes.png' })
+	const p = await state(), by = p.moments.filter((m) => m.actor === 'bot:minutes'); ok('minutes by themselves', p.speech.summaryState === 2 && JSON.parse(p.speech.summary).topics.length === 1)
+	ok('a to-do for the right person', by.some((m) => m.kind === 'task' && m.body === 'Order two trees' && ['anna', 'marco'].includes(m.assignee) && m.due === '2027-01-15')); ok('an unknown name stays in the text, a vague date goes', by.some((m) => m.body === 'Ask the neighbours (Grandma)' && !m.assignee && !m.due)); ok('decision and open question', by.filter((m) => m.kind === 'decision').length === 1 && by.filter((m) => m.kind === 'question').length === 1)
+	const files = p.messages.filter((m) => m.meta?.minutes); ok('one file with the minutes', files.length === 1, files.length)
+	await api(A, 'POST', `/r/${tk}/calls/${s.speech.callId}/summary`); const p2 = await state(); ok('written again without doubles', p2.moments.filter((m) => m.actor === 'bot:minutes').length === by.length && p2.messages.filter((m) => m.meta?.minutes).length === 1)
 	// The same through the way Claude talks
 	await settings(); await D.page.locator('#rtv-aiuse-text').selectOption({ label: 'Claude' }); await D.page.locator('#rtv-aisave').click(); await confirm(); await D.page.locator('#rtv-aisaved', { hasText: 'Saved' }).waitFor()
 	ok('Claude answers', (await api(A, 'POST', `/r/${tk}/ask`, { question: 'Who?' })).body?.startsWith('Answer to: Who?')); ok('an empty question is refused', !(await api(A, 'POST', `/r/${tk}/ask`, { question: ' ' })).body)

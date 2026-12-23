@@ -86,7 +86,7 @@ class InviteService {
 			$msg->useTemplate($t);
 			return $this->mailer->send($msg) === [];
 		} catch (\Throwable $e) {
-			$this->logger->warning('Ritrovo could not send an invitation', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not send an invitation', ['app' => 'ritrovo', 'exception' => $e]);
 			return false;
 		}
 	}

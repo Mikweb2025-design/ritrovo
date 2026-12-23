@@ -61,7 +61,7 @@ class MediaController extends Base {
 			try {
 				$this->media->entered($this->media->place($room['token'], $s['grp']), $s['sid']);
 			} catch (\Exception $e) {
-				$this->logger->warning('Ritrovo: the media server did not accept a participant', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->warning('Round Table: the media server did not accept a participant', ['app' => 'ritrovo', 'exception' => $e]);
 				throw new Refused('media_server', 502);
 			}
 		});

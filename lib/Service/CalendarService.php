@@ -29,7 +29,7 @@ class CalendarService {
 	public const PENDING = '*';
 	/** Made in the editor and part of a saved event that is not the owner's own. */
 	public const KEPT = '**';
-	/** True while Ritrovo itself changes an event, so it does not follow its own steps. */
+	/** True while Round Table itself changes an event, so it does not follow its own steps. */
 	public static bool $writing = false;
 
 	public function __construct(
@@ -126,7 +126,7 @@ class CalendarService {
 			$cal->createFromString($object, $v->serialize());
 			return [$cal->getUri(), $object];
 		} catch (\Throwable $ex) {
-			$this->logger->warning('Ritrovo could not create the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->warning('Round Table could not create the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
 			return null;
 		} finally {
 			self::$writing = false;
@@ -194,7 +194,7 @@ class CalendarService {
 			$server->updateFile($path, $v->serialize());
 			return true;
 		} catch (\Throwable $ex) {
-			$this->logger->warning('Ritrovo could not update the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->warning('Round Table could not update the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
 			return false;
 		} finally {
 			self::$writing = false;
@@ -230,7 +230,7 @@ class CalendarService {
 				}
 			}
 		} catch (\Throwable $ex) {
-			$this->logger->info('Ritrovo could not read the calendar', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->info('Round Table could not read the calendar', ['app' => 'ritrovo', 'exception' => $ex]);
 		}
 		ksort($out, SORT_NATURAL);
 		return array_values($out);
@@ -284,7 +284,7 @@ class CalendarService {
 						$busy += $r->isAvailable() ? 0 : 1;
 					}
 				} catch (\Throwable $ex) {
-					$this->logger->info('Ritrovo could not check availability', ['app' => 'ritrovo', 'exception' => $ex]);
+					$this->logger->info('Round Table could not check availability', ['app' => 'ritrovo', 'exception' => $ex]);
 				}
 			}
 			if (!$mine && $busy === 0) {
@@ -325,7 +325,7 @@ class CalendarService {
 			$backend->createCalendarObject($target['id'], $id . '.ics', $v->serialize());
 			return $id . '.ics';
 		} catch (\Throwable $ex) {
-			$this->logger->warning('Ritrovo could not create the task', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->warning('Round Table could not create the task', ['app' => 'ritrovo', 'exception' => $ex]);
 			return null;
 		}
 	}

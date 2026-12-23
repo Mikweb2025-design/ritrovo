@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Ritrovo\BackgroundJob;
 
+use OCA\Ritrovo\Service\ProtocolService;
 use OCA\Ritrovo\Service\CalendarService;
 use OCA\Ritrovo\Service\Db;
 use OCA\Ritrovo\Service\MeetingService;
@@ -22,6 +23,7 @@ class Sweep extends TimedJob {
 		private Db $db,
 		private MeetingService $meetings,
 		private SpeechService $speech,
+		private ProtocolService $protocol,
 		private RoomService $rooms,
 	) {
 		parent::__construct($time);
@@ -41,6 +43,7 @@ class Sweep extends TimedJob {
 				$this->speech->settle($room);
 			}
 		}
+		$this->protocol->sweep();
 		$this->speech->tidy();
 		// Rooms made in the calendar's editor whose event was never saved. One that people used stays.
 		foreach ($this->db->all('rtv_rooms', ['cal_uri' => CalendarService::PENDING, 'active_at' => ['<', time() - 2 * 86400]]) as $room) {

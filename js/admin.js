@@ -119,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		return [' ', b]
 	}))
 	$('rtv-aisave').addEventListener('click', () => confirmed(async () => {
-		try { take(await send('ais', { ais, ...use })); $('rtv-aisaved').textContent = t('ritrovo', 'Saved') } catch (e) { $('rtv-aisaved').textContent = e.message }
+		try { take(await send('ais', { ais, ...use, minutes: $('rtv-autominutes').checked })); $('rtv-aisaved').textContent = t('ritrovo', 'Saved') } catch (e) { $('rtv-aisaved').textContent = e.message }
 	}))
 	take(JSON.parse(root.dataset.ai))
 })

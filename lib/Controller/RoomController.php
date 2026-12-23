@@ -9,6 +9,7 @@ namespace OCA\Ritrovo\Controller;
 
 use OCA\Ritrovo\AppInfo\Application;
 use OCA\Ritrovo\Exception\Refused;
+use OCA\Ritrovo\Service\ProtocolService;
 use OCA\Ritrovo\Service\Access;
 use OCA\Ritrovo\Service\Actor;
 use OCA\Ritrovo\Service\Db;
@@ -47,6 +48,7 @@ class RoomController extends Base {
 		private MeetingService $meetings,
 		private FileService $files,
 		private SpeechService $speech,
+		private ProtocolService $protocol,
 		private GroupService $groups,
 		private Notifier $notifier,
 		private IUserSession $users,
@@ -173,7 +175,7 @@ class RoomController extends Base {
 					array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
 				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] : null,
 				'speech' => ['can' => $this->speech->canWrite(), 'live' => $this->speech->isLive(), 'tr' => $this->speech->canTranslate(), 'ai' => $this->speech->canAsk(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
-					'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0,
+					'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0, 'minutes' => $this->protocol->able(), 'due' => $heard !== null && $this->protocol->due($heard),
 					'lines' => $heard ? array_map(fn ($x) => ['id' => $x['id'], 'actor' => $x['actor'], 'name' => $x['actor_name'], 'at' => $x['at'], 'body' => $x['body'], 'lang' => (string)($x['lang'] ?? '')], $this->speech->lines($heard['id'], 400)) : []],
 				'messages' => $this->rooms->messages($room, 120),
 				'lastId' => $last['id'] ?? 0,
@@ -324,7 +326,7 @@ class RoomController extends Base {
 			}
 			$w = ['message_id' => $id, 'actor' => $me->id, 'emoji' => $emoji];
 			if ($this->db->delete('rtv_reacts', $w) === 0) {
-				$this->db->insert('rtv_reacts', $w + ['room_id' => $room['id']]);
+				$this->db->insertNew('rtv_reacts', $w + ['room_id' => $room['id']]);
 			}
 			$this->db->bump($room['id']);
 		});
@@ -448,7 +450,7 @@ class RoomController extends Base {
 			[$room, $me] = $this->access->moderator($token);
 			$new = array_values(array_diff($this->rooms->expand($members, $me->uid), $this->rooms->memberIds($room)));
 			foreach ($new as $uid) {
-				$this->db->insert('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
+				$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
 			}
 			if ($new) {
 				$this->rooms->system($room, $me, 'added', ['names' => array_map(fn ($u) => $this->rooms->name($u), array_slice($new, 0, 20)), 'count' => count($new)]);

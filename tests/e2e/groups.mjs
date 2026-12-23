@@ -11,7 +11,7 @@ const names = async (p) => (await playing(p.page)).map((x) => x.name).sort()
 const state = () => api(A, 'GET', `/r/${tk}/state`)
 await step('four together', () => Promise.all(all.map((p) => tiles(p, 4))).then(() => {}))
 await step('split into two', async () => {
-	await A.page.locator('footer').getByRole('button', { name: 'More' }).click(); await A.page.locator('.rtv-more button', { hasText: 'Groups' }).click()
+	await A.page.locator('footer').getByRole('button', { name: 'More', exact: true }).click(); await A.page.locator('.rtv-more button', { hasText: 'Groups' }).click()
 	while (!(await A.page.locator('.rtv-groups .many b').innerText()).startsWith('2')) await A.page.getByRole('button', { name: 'Fewer groups' }).click()
 	await A.page.getByLabel('What should they work on?').fill('Three ideas for the title'); await A.page.screenshot({ path: out + '/60-setup.png' })
 	await A.page.locator('.rtv-groups .go').click(); await Promise.all(all.map((p) => tiles(p, 2)))

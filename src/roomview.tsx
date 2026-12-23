@@ -53,7 +53,7 @@ function FileCard({ m, conn }: { m: Message, conn: RoomConn }) {
 	const get = () => attempt(() => save(conn, m))
 	return <><div class={'rtv-file' + (src ? ' pic' : '') + (film ? ' film' : '')}><button class="see" onClick={() => (can ? setOpen(true) : get())} title={can ? t('Open') : t('Download')}>
 		{src ? <img src={src} alt={m.body} /> : <Icon name={m.meta?.minutes ? 'list' : m.meta?.transcript ? 'quote' : film ? 'play' : 'doc'} />}
-		<span><b>{m.meta?.minutes ? t('Minutes') : m.meta?.transcript ? t('Transcript') : m.body}</b><small>{m.meta?.minutes || m.meta?.transcript ? m.body : film && m.meta?.call ? `${t('Recording with transcript')} · ${size(m.meta?.size ?? 0)}` : size(m.meta?.size ?? 0)}</small></span></button>
+		<span><b>{m.meta?.minutes ? t('Meeting notes') : m.meta?.transcript ? t('Transcript') : m.body}</b><small>{m.meta?.minutes || m.meta?.transcript ? m.body : film && m.meta?.call ? `${t('Recording with transcript')} · ${size(m.meta?.size ?? 0)}` : size(m.meta?.size ?? 0)}</small></span></button>
 		<button class="rtv-ib" aria-label={t('Download')} title={t('Download')} onClick={get}><Icon name="down" /></button></div>
 		{open && <Viewer m={m} conn={conn} onClose={() => setOpen(false)} />}</>
 }
@@ -153,7 +153,7 @@ function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
 			<button class={'talk' + (mine?.stance === 'talk' ? ' on' : '')} aria-pressed={mine?.stance === 'talk'} onClick={() => say({ stance: mine?.stance === 'talk' ? '' : 'talk', remark })}><Icon name="chat" /><span><b>{t('Let’s talk')}</b><small>{t('Keep it in the meeting')}</small></span></button>
 		</div>
 		<label class="f"><span>{t('Anything the others should know')}</span><input value={remark} maxLength={1000} onInput={(e) => setRemark(e.currentTarget.value)} onBlur={() => { if (remark !== (mine?.remark ?? '')) say({ remark }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
-		<Switch on={!!mine?.callMe} set={(callMe) => say({ callMe })} label={t('Call me when this starts')} hint={t('Stay out until then. Ritrovo rings you when the topic comes up.')} />
+		<Switch on={!!mine?.callMe} set={(callMe) => say({ callMe })} label={t('Call me when this starts')} hint={t('Stay out until then. Round Table rings you when the topic comes up.')} />
 		{p.stances.filter((x) => x.remark && x.id !== s.me.id).map((x) => <p class="remark" key={x.id}><Avatar id={x.id} name={x.name} size={24} /><span><b>{x.name}</b> {x.remark}</span></p>)}
 	</div>
 }
@@ -266,9 +266,28 @@ export function Transcript({ conn, s, live }: { conn: RoomConn, s: State, live?:
 			{!q && now.map((c) => { const p = conn.sessions.find((y) => y.sid === c.sid); return <li key={c.sid + c.n} class="now"><Avatar id={p?.actor ?? ''} name={p?.name ?? ''} size={28} /><header><b>{p?.name}</b></header><p dir="auto">{reading({ ...c, key: c.sid + c.n }) || c.body}{!c.end && ' …'}</p></li> })}</ol>
 		{x.waiting > 0 && x.lines.length > 0 && <p class="none">{t('Being written down …')}</p>}
 		{conn.member && x.lines.length > 0 && <button class="rtv-btn" onClick={() => attempt(() => forClaude(s))}><Icon name="quote" />{t('Copy and open Claude')}</button>}
-		{x.ended && x.lines.length > 0 && conn.member && (x.summary ? <div class="rtv-card sum"><small>{t('Summary, written by a machine from the transcript')}</small>{x.summary.split('\n').filter((p) => p.trim()).map((p, i) => <p key={i}>{p.replace(/^[\s*#•-]+/, '').replace(/\*\*/g, '')}</p>)}</div>
+		{x.ended && x.lines.length > 0 && conn.member && !x.minutes && (x.summary ? <div class="rtv-card sum"><small>{t('Summary, written by a machine from the transcript')}</small>{x.summary.split('\n').filter((p) => p.trim()).map((p, i) => <p key={i}>{p.replace(/^[\s*#•-]+/, '').replace(/\*\*/g, '')}</p>)}</div>
 			: x.sum && <button class="rtv-btn" disabled={x.summaryState === 1} onClick={() => attempt(() => conn.act('POST', `/calls/${x.callId}/summary`))}><Icon name="spark" />{x.summaryState === 1 ? t('Summarising …') : x.summaryState === 3 ? t('That did not work. Try again') : t('Summarise')}</button>)}
 	</div>
+}
+
+/** What the AI made of the call: every topic with what was said about it. Decisions and to-dos stand below with everybody's own. */
+function Protocol({ conn, s }: { conn: RoomConn, s: State }) {
+	const x = s.speech, was = useRef(x.summaryState)
+	useEffect(() => { if (was.current === 1 && x.summaryState === 2) toast(t('The meeting notes are ready.')); was.current = x.summaryState }, [x.summaryState])
+	const doc = useMemo<{ topics: { title: string, points: string[], result: string }[], next: string } | null>(() => { try { const d = JSON.parse(x.summary); return Array.isArray(d.topics) ? d : null } catch { return null } }, [x.summary])
+	if (!x.minutes || !x.ended || !x.lines.length || s.call) return null
+	const again = () => attempt(() => conn.act('POST', `/calls/${x.callId}/summary`))
+	if (x.summaryState === 1) return <section class="rtv-proto busy" role="status"><h3><Icon name="edit" />{t('The AI is writing the meeting notes …')}</h3><p>{t('What was discussed, what was decided and who has to do what. This takes up to a minute.')}</p><i /><i /><i /></section>
+	if (!doc) return conn.member ? <button class="rtv-btn go wide" onClick={again}><Icon name="edit" />{x.summaryState === 3 ? t('The meeting notes did not work. Try again') : t('Write detailed meeting notes')}</button> : null
+	const mine = s.moments.filter((m) => m.callId === x.callId), todo = mine.filter((m) => m.kind === 'task'), done = mine.filter((m) => m.kind === 'decision')
+	return <section class="rtv-proto"><header><h3><Icon name="edit" />{t('Notes of the call')}</h3><small>{t('Written by AI from the transcript. Please check what matters.')}</small></header>
+		<div class="sum3"><span><b>{doc.topics.length}</b>{n('topic', 'topics', doc.topics.length)}</span><span><b>{done.length}</b>{n('decision', 'decisions', done.length)}</span><span class={todo.length ? 'todo' : ''}><b>{todo.length}</b>{n('to-do', 'to-dos', todo.length)}</span></div>
+		{todo.length > 0 ? <ul class="todos">{todo.map((m) => <li key={m.id}><Icon name="check" /><div><p>{m.body}</p><small>{m.assigneeName || t('Nobody yet')}{m.due && ` · ${m.due}`}</small></div></li>)}</ul> : <p class="free">{t('Nothing is left to do.')}</p>}
+		{doc.topics.map((d, i) => <details key={i} open={i < 3}><summary>{d.title}</summary><ul>{d.points.map((p, j) => <li key={j}>{p}</li>)}</ul>{d.result && <p class="res"><b>{t('Result')}</b> {d.result}</p>}</details>)}
+		{doc.next && <p class="res"><b>{t('What comes next')}</b> {doc.next}</p>}
+		{conn.member && <button class="rtv-btn s" onClick={again}><Icon name="spark" />{t('Write them again')}</button>}
+	</section>
 }
 
 export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
@@ -278,12 +297,13 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 	return <div class="rtv-minutes">
 		{poster > 0 && <Poster conn={conn} s={s} call={poster} onClose={() => setPoster(0)} />}
 		<Marker conn={conn} s={s} kind={kind} setKind={setKind} />
+		<Protocol conn={conn} s={s} />
 		{s.rounds.filter((r) => r.state === 'revealed').slice(-3).reverse().map((r) => <div class="rtv-card" key={'r' + r.id}><small>{t('Silent round')}</small><h3>{r.question}</h3><ul class="answers">{r.answers.map((a, i) => <li key={i}><b>{a.name}</b> {a.body}</li>)}</ul></div>)}
-		{groups.length === 0 && <p class="none">{t('Decisions, tasks and open questions collect here and become the minutes by themselves.')}</p>}
+		{groups.length === 0 && <p class="none">{t('What you decide, what has to be done and what stays open collects here. After the call it becomes the meeting notes, mailed to everybody.')}</p>}
 		{groups.map(([id, list]) => <section key={id}><h4>{list[0] && when(list[list.length - 1].at)}</h4><ul>{list.map((m) => <MomentRow key={m.id} m={m} conn={conn} me={s.me.id} />)}</ul></section>)}
 		{s.speech.lines.length > 0 && !s.call && <details class="said" open><summary>{t('Transcript')}</summary><Transcript conn={conn} s={s} /></details>}
 		{last > 0 && <button class="rtv-btn" onClick={() => setPoster(last)}><Icon name="spark" />{t('Make a poster of it')}</button>}
-		{conn.moderator && !s.call && (s.moments.length > 0 || s.points.some((p) => p.state === 'done')) && <button class="rtv-btn" onClick={() => attempt(async () => { const r = await conn.api('POST', '/minutes'); toast(n('Minutes sent to %n person', 'Minutes sent to %n people', r.sent)) })}><Icon name="mail" />{t('Mail the minutes to everyone')}</button>}
+		{conn.moderator && !s.call && (s.moments.length > 0 || !!s.speech.summary || s.points.some((p) => p.state === 'done')) && <button class="rtv-btn" onClick={() => attempt(async () => { const r = await conn.api('POST', '/minutes'); toast(n('Meeting notes sent to %n person', 'Meeting notes sent to %n people', r.sent)) })}><Icon name="mail" />{t('Mail the meeting notes to everyone')}</button>}
 	</div>
 }
 
@@ -317,7 +337,7 @@ function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, on
 				{r.kind === 'meeting' && r.state === 'open' && r.startsAt * 1000 > Date.now() && <button class="rtv-btn" onClick={() => attempt(async () => { await conn.act('POST', '/cancel'); onClose() })}>{t('Call the meeting off')}</button>}
 			</>}
 			{!sure ? <button class="rtv-btn bad" onClick={() => setSure(true)}>{s.me.role === 'owner' ? t('Delete room') : t('Leave room')}</button>
-				: <div class="acts"><p>{s.me.role === 'owner' ? t('Chat, topics and minutes in this room will be gone for everyone. Files stay.') : t('You will not see this room any more.')}</p><button class="rtv-btn" onClick={() => setSure(false)}>{t('Keep it')}</button><button class="rtv-btn bad" onClick={() => attempt(async () => { await conn.api('DELETE', ''); gone() })}>{s.me.role === 'owner' ? t('Delete for good') : t('Leave')}</button></div>}
+				: <div class="acts"><p>{s.me.role === 'owner' ? t('Chat, topics and meeting notes in this room will be gone for everyone. Files stay.') : t('You will not see this room any more.')}</p><button class="rtv-btn" onClick={() => setSure(false)}>{t('Keep it')}</button><button class="rtv-btn bad" onClick={() => attempt(async () => { await conn.api('DELETE', ''); gone() })}>{s.me.role === 'owner' ? t('Delete for good') : t('Leave')}</button></div>}
 		</div></div>
 	</Modal>
 }
@@ -339,14 +359,14 @@ export function RoomView({ conn, s, join, inCall, back, gone }: { conn: RoomConn
 			<div class="acts">
 				<button class="rtv-ib" aria-label={t('Copy link')} title={t('Copy link')} onClick={copy}><Icon name="link" /></button>
 				{conn.member && <button class="rtv-ib" aria-label={t('Room settings')} title={t('Room settings')} onClick={() => setSettings(true)}><Icon name="gear" /></button>}
-				<button class="rtv-ib only-s" aria-label={t('Topics, minutes and people')} aria-expanded={side} onClick={() => setSide(!side)}><Icon name="list" /></button>
+				<button class="rtv-ib only-s" aria-label={t('Topics, meeting notes and people')} aria-expanded={side} onClick={() => setSide(!side)}><Icon name="list" /></button>
 				{!inCall && r.state === 'open' && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name="cam" />{s.call ? t('Join') : t('Start call')}{s.call && <small>{n('%n inside', '%n inside', Math.max(1, conn.sessions.filter((x) => x.inCall).length))}</small>}</button>}
 			</div>
 		</header>
 		<div class={'body' + (side ? ' side-open' : '')}>
 			<Chat conn={conn} s={s} />
 			<aside>
-				<div class="rtv-tabs" role="tablist">{(['points', 'minutes', 'people'] as Tab[]).map((k) => <button role="tab" aria-selected={tab === k} key={k} onClick={() => setTab(k)}>{k === 'points' ? t('Topics') : k === 'minutes' ? t('Minutes') : t('People')}{k === 'points' && openMinutes(s.points) > 0 && <small>{t('{n} min', { n: openMinutes(s.points) })}</small>}{k === 'people' && waiting > 0 && <i class="dot">{waiting}</i>}</button>)}</div>
+				<div class="rtv-tabs" role="tablist">{(['points', 'minutes', 'people'] as Tab[]).map((k) => <button role="tab" aria-selected={tab === k} key={k} onClick={() => setTab(k)}>{k === 'points' ? t('Topics') : k === 'minutes' ? t('Meeting notes') : t('People')}{k === 'points' && openMinutes(s.points) > 0 && <small>{t('{n} min', { n: openMinutes(s.points) })}</small>}{k === 'people' && waiting > 0 && <i class="dot">{waiting}</i>}</button>)}</div>
 				<div class="pane" role="tabpanel">{tab === 'points' ? <Points conn={conn} s={s} /> : tab === 'minutes' ? <Minutes conn={conn} s={s} /> : <People conn={conn} s={s} />}</div>
 			</aside>
 		</div>

@@ -5,13 +5,17 @@ import { asset } from '../nc'
  * What the camera shows: another place behind the person, softer light, a filter. All of it happens in this browser,
  * before the picture leaves it. Until the outline of the person is known, only the background is sent, never the real room.
  */
-export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'own'] as const
+export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'forest', 'beach', 'skyline', 'orbit', 'own'] as const
 export type Back = typeof BACKS[number]
-export const FILTERS = ['none', 'warm', 'cool', 'mono', 'film', 'dream', 'comic', 'neon'] as const
+export const FILTERS = ['none', 'warm', 'cool', 'mono', 'film', 'dream', 'comic', 'neon', 'vintage', 'sketch', 'paint', 'pop', 'pixel', 'vhs', 'holo', 'heat'] as const
 export type Filter = typeof FILTERS[number]
-export interface Look { back: Back, filter: Filter, light: boolean, aura: boolean }
-const PLAIN: Look = { back: 'none', filter: 'none', light: false, aura: false }
-const PLACES: Back[] = ['dusk', 'aurora', 'sea', 'cosmos', 'rain', 'studio', 'shelves', 'winter', 'loft']
+/** Things in the air: small ones behind the person, big ones in front. */
+export const AIRS = ['none', 'snow', 'gold', 'hearts', 'petals', 'fireflies', 'bubbles'] as const
+export type Airy = typeof AIRS[number]
+/** `power`: how strong the filter is, 0 to 1. */
+export interface Look { back: Back, filter: Filter, light: boolean, aura: boolean, air: Airy, power: number }
+const PLAIN: Look = { back: 'none', filter: 'none', light: false, aura: false, air: 'none', power: 1 }
+const PLACES: Back[] = ['dusk', 'aurora', 'sea', 'cosmos', 'rain', 'studio', 'shelves', 'winter', 'loft', 'forest', 'beach', 'skyline', 'orbit']
 export const isPlace = (b: unknown): b is Back => PLACES.includes(b as Back)
 
 /** What was chosen last holds even where nothing can be stored: a background must never quietly turn into the real room. */
@@ -20,7 +24,7 @@ export const loadLook = (): Look => {
 	if (current) return current
 	try {
 		const l = { ...PLAIN, ...JSON.parse(localStorage.getItem('ritrovo.look') ?? '{}') }
-		return { back: !BACKS.includes(l.back) || (l.back === 'own' && !ownPicture()) ? 'blur' : l.back, filter: FILTERS.includes(l.filter) ? l.filter : 'none', light: !!l.light, aura: !!l.aura }
+		return { back: !BACKS.includes(l.back) || (l.back === 'own' && !ownPicture()) ? 'blur' : l.back, filter: FILTERS.includes(l.filter) ? l.filter : 'none', light: !!l.light, aura: !!l.aura, air: AIRS.includes(l.air) ? l.air : 'none', power: l.power >= 0 && l.power <= 1 ? +l.power : 1 }
 	} catch { return PLAIN }
 }
 export const saveLook = (l: Look) => { current = l; try { localStorage.setItem('ritrovo.look', JSON.stringify(l)) } catch { /* private window */ } }
@@ -89,9 +93,66 @@ vec3 loft(vec2 uv, vec2 q) {
 	c *= mix(vec3(.60, .60, .70), vec3(1.22, 1.08, .86), pane * (1. - leaf * .75));
 	return mix(c, vec3(.40, .27, .20) * (.8 + .3 * noise(vec2(q.x * 2., uv.y * 70.))), smoothstep(.885, .89, uv.y));
 }
+vec3 forest(vec2 uv, vec2 q) {
+	vec3 c = mix(vec3(.62, .78, .58), vec3(.20, .36, .24), uv.y);
+	c += vec3(1., .92, .55) * exp(-dot(q - vec2(1.15, .12), q - vec2(1.15, .12)) * 3.) * .6;
+	for (int i = 0; i < 4; i++) {
+		float k = float(i), z = 9. - k * 1.9, gx = q.x * z + k * 7.7, id = floor(gx), g = fract(gx) - .5, h = hash(vec2(id, k + 2.));
+		float x = g - (h - .5) * .5 + (noise(vec2(uv.y * 3. + h * 9., id)) - .5) * .12, w = (.045 + .05 * h) * (1. + k * .32) * (1. + .5 * smoothstep(.6, 1., uv.y));
+		vec3 bark = mix(vec3(.34, .48, .36), vec3(.075, .10, .065), k / 3.) * (.8 + .5 * noise(vec2(q.x * 60., uv.y * 7.)));
+		c = mix(c, bark + vec3(.25, .22, .08) * smoothstep(0., w, x) * (1. - k * .2), smoothstep(w, w - .02, abs(x)) * step(.22, h));
+		float leaf = fbm(q * (5. + k * 1.6) + vec2(sin(time * .25 + k) * .05, k * 11.));
+		c = mix(c, mix(vec3(.45, .66, .28), vec3(.07, .20, .08), k / 3.) * (.6 + leaf), smoothstep(.02, .10, leaf - .36 - uv.y * 1.1 + k * .04));
+	}
+	float a = atan(q.x - 1.2, uv.y + .35), ray = noise(vec2(a * 14., time * .10)) * noise(vec2(a * 31. + 3., time * .16));
+	c += vec3(1., .90, .55) * ray * ray * 1.6 * exp(-uv.y * 1.3);
+	float fern = uv.y - .86 - .05 * noise(vec2(q.x * 9., 1.)) - .03 * noise(vec2(q.x * 40., 4.)); c = mix(c, vec3(.05, .15, .06) * (1. + 1.2 * noise(q * 26.)), smoothstep(0., .02, fern));
+	return c;
+}
+vec3 beach(vec2 uv, vec2 q) {
+	float sea_ = .56; vec2 s = vec2(1.28, .50); vec3 warm = vec3(1., .62, .34);
+	vec3 c = mix(vec3(.25, .30, .58), mix(vec3(.95, .50, .46), vec3(1., .80, .52), smoothstep(.30, .56, uv.y)), smoothstep(0., .45, uv.y));
+	float cl = fbm(vec2(q.x * 1.5 + time * .008, uv.y * 7.)); c = mix(c, vec3(1., .74, .62), smoothstep(.5, .75, cl) * .55 * step(uv.y, sea_));
+	float d = length(q - s); c += vec3(1., .85, .55) * (smoothstep(.085, .078, d) + exp(-d * d * 9.) * .45);
+	if (uv.y > sea_) {
+		float e = (uv.y - sea_) / (1. - sea_), wave = noise(vec2(q.x * (16. - 11. * e), e * 60. - time * 1.1)), gx = (q.x - s.x) / (.06 + e * .32), glit = exp(-gx * gx);
+		c = mix(vec3(.80, .50, .46), vec3(.08, .27, .38), smoothstep(0., .7, e)) * (.78 + .35 * wave) + warm * glit * smoothstep(.52, .85, wave) * 1.1;
+		float shore = .70 + .035 * sin(q.x * 2.2 + 1.) + .022 * sin(time * .5 + q.x * 1.3), sand = smoothstep(shore, shore + .012, e);
+		c = mix(c, vec3(1., .95, .9), smoothstep(.05, 0., abs(e - shore)) * (.45 + .5 * noise(vec2(q.x * 30., time * .4))));
+		c = mix(c, vec3(.74, .55, .42) * (.86 + .22 * noise(q * 80.)) * (1. - .25 * smoothstep(shore + .12, shore, e)), sand);
+	}
+	for (int i = 0; i < 7; i++) { float k = float(i), a = -2.6 + k * .42 + sin(time * .5 + k) * .03; vec2 r = q - vec2(.06, .20); r = mat2(cos(a), -sin(a), sin(a), cos(a)) * r; float t = r.x / .46, y = r.y - t * t * .16; c = mix(c, vec3(.09, .12, .10), smoothstep(.007, 0., abs(y) - .032 * sin(clamp(t, 0., 1.) * 3.14) * (.6 + .4 * step(.35, fract(t * 22.)))) * step(0., t) * step(t, 1.)); }
+	float tr = abs(q.x - .06 + (uv.y - .2) * .10 + sin(uv.y * 3.) * .02) - .014 - uv.y * .008; c = mix(c, vec3(.11, .09, .08), smoothstep(.004, 0., tr) * step(.19, uv.y) * step(uv.y, .93));
+	return c;
+}
+vec3 skyline(vec2 uv, vec2 q) {
+	vec3 c = mix(vec3(.025, .03, .10), vec3(.34, .17, .34), pow(uv.y, 1.6)) + stars(q, 30.) * vec3(.7, .8, 1.) * (1. - uv.y) * .8;
+	for (int i = 0; i < 4; i++) {
+		float k = float(i), z = 8.5 - k * 1.5, gx = q.x * z + k * 3.1, id = floor(gx), g = fract(gx), h = hash(vec2(id, k)), top = .68 - .44 * h * h - .10 * hash(vec2(id, 7.)) + k * .085;
+		float in_ = step(top, uv.y) * step(.03, g) * step(g, .97); vec3 wall = mix(vec3(.17, .12, .25), vec3(.030, .032, .075), k / 3.);
+		vec2 w = vec2(g * 7., (uv.y - top) * (46. - k * 7.)), wi = floor(w), wf = fract(w); float on = step(.56, hash(wi + vec2(id * 13., k * 29.) + floor(time * .05 + hash(wi) * 9.))), pane = step(.2, wf.x) * step(wf.x, .8) * step(.25, wf.y) * step(wf.y, .8);
+		vec3 lamp = hash(wi + id) < .7 ? vec3(1., .74, .38) : vec3(.55, .78, 1.);
+		c = mix(c, wall + lamp * on * pane * (.35 + .20 * k), in_);
+		c += vec3(1., .15, .12) * smoothstep(.013, .0, length(vec2((g - .5) / z, uv.y - top + .008))) * step(.72, h) * (.5 + .5 * sin(time * 2. + h * 30.));
+	}
+	return c + vec3(.95, .40, .30) * .10 * smoothstep(.55, 1., uv.y);
+}
+vec3 orbit(vec2 uv, vec2 q) {
+	vec3 c = vec3(.004, .006, .016) + vec3(.9, .94, 1.) * (stars(q, 40.) + .6 * stars(q + 5., 75.));
+	vec2 e = q - vec2(1.05, 2.02); float d = length(e), R = 1.45;
+	if (d < R) {
+		vec3 n = vec3(e / R, sqrt(max(0., 1. - d * d / (R * R)))); vec2 m = vec2(atan(n.x, n.z) * 2.2 + time * .010, n.y * 2.6);
+		float land = smoothstep(.50, .56, fbm(m * 2.3 + 3.)), cl = smoothstep(.50, .78, fbm(m * 4. + vec2(time * .006, 2.) + fbm(m * 7.))), day = clamp(dot(n, normalize(vec3(.55, -.75, .35))) * 1.5 + .12, 0., 1.);
+		vec3 g = mix(vec3(.03, .16, .42), mix(vec3(.15, .33, .14), vec3(.52, .42, .25), noise(m * 9.)), land); g = mix(g, vec3(.95), cl * .85) * (.04 + day);
+		g += vec3(1., .75, .35) * land * (1. - cl) * smoothstep(.22, 0., day) * smoothstep(.62, .85, noise(m * 60.)) * .9; c = g + vec3(.25, .55, 1.) * pow(1. - n.z, 3.) * (.25 + day);
+	} else c += vec3(.25, .55, 1.) * exp(-(d - R) * 26.) * .85;
+	vec2 w = abs(uv - vec2(.5, .48)) - vec2(.455, .435); float fr = length(max(w + .06, 0.)) - .06, rib = abs(uv.x - .66) - .010;
+	vec3 metal = vec3(.17, .19, .23) * (.75 + .4 * uv.y) + .05 * smoothstep(.012, 0., abs(fr - .02)); c = mix(c, metal, max(smoothstep(-.002, .002, fr), smoothstep(.002, -.002, rib)));
+	vec2 b = vec2(fract(uv.x * 16.) - .5, (uv.y < .5 ? uv.y - .018 : uv.y - .965) * 9.); return c + .10 * smoothstep(.09, .06, length(b));
+}
 void main() {
 	vec2 uv = gl_FragCoord.xy / res.xy, at = vec2(uv.x + (world == 0 ? 0. : shift), uv.y), q = vec2(at.x * res.x / res.y, uv.y);
-	vec3 c = world < 5 ? sky(at) : world == 5 ? studio(uv, vec2(uv.x * res.x / res.y, uv.y)) : world == 6 ? shelves(uv, q) : world == 7 ? winter(uv, q) : loft(uv, vec2(uv.x * res.x / res.y, uv.y));
+	vec3 c = world < 5 ? sky(at) : world == 5 ? studio(uv, vec2(uv.x * res.x / res.y, uv.y)) : world == 6 ? shelves(uv, q) : world == 7 ? winter(uv, q) : world == 8 ? loft(uv, vec2(uv.x * res.x / res.y, uv.y)) : world == 9 ? forest(uv, q) : world == 10 ? beach(uv, vec2(uv.x * res.x / res.y, uv.y)) : world == 11 ? skyline(uv, q) : orbit(uv, vec2(uv.x * res.x / res.y, uv.y));
 	o = vec4(world < 5 ? c / (1. + .22 * max(c - .55, 0.) * 4.) : c, 1.);
 }`
 
@@ -107,10 +168,26 @@ void main() {
 
 const FINAL = `#version 300 es
 precision highp float;
-uniform sampler2D cam, mask, back, soft; uniform vec2 size; uniform float gain, time, voice; uniform int cut, filt, light; out vec4 o;
+uniform sampler2D cam, mask, back, soft; uniform vec2 size; uniform float gain, time, voice, power; uniform int cut, filt, light, airy; out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float lum(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 vec3 lit(vec3 c) { return light == 1 ? mix(vec3(lum(pow(c, vec3(1. / gain)))), pow(c, vec3(1. / gain)), 1.06) * vec3(1.02, 1., .975) : c; }
+/** The finished picture at another point. Filters that look around use this one, so they never find the real room. */
+vec3 at(vec2 u) { vec3 c = lit(texture(cam, u).rgb); return cut == 1 ? mix(texture(back, u).rgb, c, smoothstep(.45, .8, texture(mask, u).a)) : c; }
+vec3 hue(float h) { return clamp(abs(fract(h + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.); }
+/** One layer of things in the air; the last value says how much it covers. */
+vec4 drift(vec2 q, float z, float speed, float seed, float often) {
+	float up = airy == 3 || airy == 5 || airy == 6 ? 1. : -1.; vec2 g = vec2(q.x + sin(time * .5 + seed + q.y * 2.) * .05, q.y + up * time * speed) * z, id = floor(g), f = fract(g) - .5; float h = hash(id + seed);
+	if (h > often) return vec4(0.);
+	h /= often; vec2 d = f - (vec2(hash(id + seed + 2.), hash(id + seed + 5.)) - .5) * .5; float l = length(d), tw = .5 + .5 * sin(time * (1. + h * 2.) + h * 40.), r = .10 + .08 * h;
+	if (airy == 1) return vec4(1., 1., 1., smoothstep(r, r * .25, l) * .92);
+	if (airy == 2) { float st = exp(-abs(d.x * d.y) * 2600.) * smoothstep(.24, .0, l) + smoothstep(.05, .0, l); return vec4(vec3(1., .80, .38) * (1. + st * .4), min(1., st) * tw); }
+	if (airy == 3) { vec2 p = vec2(d.x, -d.y + .02) / r * .95; float a = dot(p, p) - 1.; return vec4(mix(vec3(1., .25, .36), vec3(1., .55, .66), h) + .25 * smoothstep(.5, 0., length(p - vec2(-.45, .45))), smoothstep(.06, -.06, a * a * a - p.x * p.x * p.y * p.y * p.y) * .92); }
+	if (airy == 4) { float a = time * (.6 + h) + h * 30.; vec2 p = mat2(cos(a), -sin(a), sin(a), cos(a)) * d; p.y /= .35 + .3 * abs(sin(a * 1.3)); return vec4(mix(vec3(1., .72, .80), vec3(1., .90, .93), h), smoothstep(r, r * .8, length(p)) * .92); }
+	if (airy == 5) return vec4(.85, 1., .42, (exp(-l * l * 160.) * .9 + exp(-l * l * 22.) * .28 * smoothstep(.5, .3, l)) * tw);
+	float ring = smoothstep(r * 1.25, r * 1.15, l) * smoothstep(r * .8, r * 1.2, l); return vec4(.6 + .4 * hue(h + d.x * 2. + time * .1), ring * .75 + smoothstep(.03, .0, length(d - vec2(-r, -r) * .5)) * .9);
+}
+vec3 fill(vec3 c, vec4 a) { return mix(c, a.rgb, clamp(a.a, 0., 1.)); }
 void main() {
 	vec2 uv = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size, px = 1. / size; vec3 raw = texture(cam, uv).rgb, c = raw;
 	if (light == 1) { // smooths skin, keeps edges
@@ -118,7 +195,7 @@ void main() {
 		for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec3 t = texture(cam, uv + vec2(cos(a), sin(a)) * px * (i % 2 == 0 ? 5. : 2.5)).rgb; float w = exp(-dot(t - c, t - c) * 130.); s += t * w; n += w; }
 		c = mix(c, s / n, .7);
 	}
-	c = lit(c);
+	c = lit(c); vec2 q = vec2(uv.x * size.x / size.y, uv.y);
 	float seen = 1.; // filters that look at the camera again must not find the real room there
 	if (cut == 1) {
 		// the outline is coarse; the colours of the picture show where it really runs
@@ -126,20 +203,49 @@ void main() {
 		for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 u = uv + vec2(x, y) * st; vec3 d = texture(cam, u).rgb - raw; float w = exp(-dot(d, d) * 26.) + .02; m += texture(mask, u).a * w; n += w; }
 		m = smoothstep(.36, .74, m / n); seen = smoothstep(.6, 1., m);
 		vec3 b = texture(back, uv).rgb;
+		if (airy > 0) { b = fill(b, drift(q, 13., .045, 3., .5)); b = fill(b, drift(q, 8., .07, 17., .5)); }
 		if (voice > .01) { float g = 0.; for (int i = 0; i < 12; i++) { float a = float(i) * .5236; g += texture(mask, uv + vec2(cos(a), sin(a) * 1.7) * (i % 2 == 0 ? .055 : .026)).a; } b += vec3(1., .74, .34) * pow(g / 12., 1.4) * voice * 1.5; }
 		c = mix(b, c + b * m * (1. - m) * .5, m);
 	}
-	float l = lum(c); vec2 v = uv - .5;
+	float l = lum(c); vec2 v = uv - .5; vec3 pure = c;
 	if (filt == 1) c = mix(c, c * vec3(1.13, 1.01, .82) + vec3(.03, .012, 0.), .9);
 	else if (filt == 2) c = mix(c, c * vec3(.88, 1., 1.16) + vec3(0., .012, .03), .9);
 	else if (filt == 3) c = vec3(smoothstep(.02, .95, l));
 	else if (filt == 4) { c = mix(vec3(l), c, .78); c = mix(vec3(.055, .045, .075), vec3(1., .955, .87), c); c *= 1. - dot(v, v) * .85; c += (hash(gl_FragCoord.xy + fract(time)) - .5) * .075; }
 	else if (filt == 5) { vec3 g = vec3(0.); for (int i = 0; i < 12; i++) { float a = float(i) * 2.4, r = sqrt(float(i) + .5) * 5.5; vec2 u = uv + vec2(cos(a), sin(a)) * r * px; vec3 t = texture(cam, u).rgb; g += max(t - .35, 0.) * (cut == 1 ? smoothstep(.6, .9, texture(mask, u).a) : 1.); } c = 1. - (1. - c * .90) * (1. - g / 12. * vec3(.62, .44, .54)); c = mix(vec3(lum(c)), c, .92) + .015; }
+	else if (filt == 8) { c = mix(vec3(l), c, .45); c = mix(vec3(.16, .09, .05), vec3(1., .92, .74), smoothstep(0., 1., c)); c *= 1. - pow(length(v) * 1.35, 3.) * .75; float scr = step(.9985, hash(vec2(floor(gl_FragCoord.x / 2.), floor(time * 9.)))); c += scr * .22 + (hash(gl_FragCoord.xy + fract(time * 3.)) - .5) * .06; }
+	else if (filt == 9) { // pencil on paper
+		vec2 e = px * 1.3; float a = lum(at(uv - e)), b = lum(at(uv + e)), d = lum(at(uv + vec2(e.x, -e.y))), f = lum(at(uv + vec2(-e.x, e.y))), k = length(vec2(b - a, d - f));
+		vec2 g = gl_FragCoord.xy * 720. / size.y; float h1 = smoothstep(.25, .75, abs(fract((g.x + g.y) / 7.) - .5) * 2.), h2 = smoothstep(.25, .75, abs(fract((g.x - g.y) / 7.) - .5) * 2.), grain = hash(floor(g)) * .12;
+		float ink = smoothstep(.03, .22, k) * .85 + (1. - h1) * smoothstep(.60, .25, l) * .42 + (1. - h2) * smoothstep(.38, .08, l) * .5; c = mix(vec3(.965, .945, .90) - grain * .4, vec3(.16, .17, .22), clamp(ink - grain, 0., 1.)); c = mix(c, c * (.55 + pure), .22);
+	}
+	else if (filt == 10) { // brush strokes: of four neighbourhoods the calmest one gives the colour
+		vec3 best = c; float low = 9.; vec2 st = px * size.y / 720. * 2.;
+		for (int k = 0; k < 4; k++) { vec2 dir = vec2(k % 2 == 0 ? 1. : -1., k < 2 ? 1. : -1.); vec3 m = vec3(0.), s = vec3(0.); for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) { vec3 t = at(uv + vec2(x, y) * dir * st); m += t; s += t * t; } m /= 9.; s = abs(s / 9. - m * m); float va = s.r + s.g + s.b; if (va < low) { low = va; best = m; } }
+		c = mix(vec3(lum(best)), best, 1.35); c = floor(c * 11. + .5) / 11. * .55 + c * .45; vec2 g = gl_FragCoord.xy * 720. / size.y; c *= .95 + .10 * hash(floor(vec2(g.x + g.y * .4, g.y - g.x * .4) / vec2(9., 2.)));
+	}
+	else if (filt == 11) { // screen print
+		vec2 g = mat2(.8, -.6, .6, .8) * gl_FragCoord.xy * 720. / size.y / 7.; float dotted = length(fract(g) - .5); float t = l + (.33 - dotted) * .22; float side = step(.5, fract(time * .04)) ;
+		vec3 dark = mix(vec3(.13, .10, .42), vec3(.30, .05, .32), side), mid = mix(vec3(.98, .28, .47), vec3(.10, .62, .74), side), hi = mix(vec3(1., .84, .28), vec3(1., .66, .74), side); c = t < .30 ? dark : t < .58 ? mid : t < .86 ? hi : vec3(1., .97, .90);
+	}
+	else if (filt == 12) { vec2 n = vec2(size.x / size.y, 1.) * 66., id = floor(uv * n), f = fract(uv * n) - .5; c = at((id + .5) / n); c = floor(c * 6. + .5) / 6.; c = mix(vec3(lum(c)), c, 1.35) * (1. - .28 * smoothstep(.36, .5, max(abs(f.x), abs(f.y)))); }
+	else if (filt == 13) { // a worn tape
+		float row = floor(uv.y * 240.), jerk = (hash(vec2(row, floor(time * 12.))) - .5) * .003, band = smoothstep(.05, 0., abs(fract(uv.y - time * .13) - .5)); vec2 u = uv + vec2(jerk + band * .018 * sin(uv.y * 240.), 0.);
+		c = vec3(at(u + vec2(.0045, 0.)).r, at(u).g, at(u - vec2(.0045, 0.)).b); c = mix(vec3(lum(c)), c, 1.2) * vec3(1.06, .98, 1.04) + band * .10; c *= .90 + .10 * sin(uv.y * 240. * 6.283); c += (hash(gl_FragCoord.xy + fract(time * 7.)) - .5) * .09; c *= 1. - dot(v, v) * .5;
+	}
+	else if (filt == 14) { // a figure of light
+		float jump = step(.97, hash(vec2(floor(time * 10.), floor(uv.y * 14.)))) * .02; vec2 u = uv + vec2(jump, 0.), e = px * 1.6; float a = lum(at(u - e)), b = lum(at(u + e)), k = abs(b - a), m = cut == 1 ? smoothstep(.45, .8, texture(mask, u).a) : 1.;
+		vec3 light_ = vec3(.10, .75, 1.) * (lum(at(u)) * 1.05 + .06) + vec3(.55, 1., 1.) * smoothstep(.03, .25, k) * .8; light_ *= .78 + .22 * sin(uv.y * size.y * 1.4 * 720. / size.y - time * 9.); light_ *= .94 + .06 * sin(time * 31.);
+		c = mix(cut == 1 ? pure * .8 : vec3(.01, .03, .07), (cut == 1 ? texture(back, u).rgb * .35 : vec3(.01, .03, .07)) + light_, m);
+	}
+	else if (filt == 15) { float t = clamp(l * 1.15, 0., 1.); c = t < .25 ? mix(vec3(.02, .0, .12), vec3(.30, .02, .55), t * 4.) : t < .5 ? mix(vec3(.30, .02, .55), vec3(.92, .15, .30), t * 4. - 1.) : t < .75 ? mix(vec3(.92, .15, .30), vec3(1., .68, .10), t * 4. - 2.) : mix(vec3(1., .68, .10), vec3(1., 1., .86), t * 4. - 3.); }
 	else if (filt >= 6) {
 		vec2 e = px * 1.4; float a = lum(texture(cam, uv - e).rgb), b = lum(texture(cam, uv + e).rgb), d = lum(texture(cam, uv + vec2(e.x, -e.y)).rgb), f = lum(texture(cam, uv + vec2(-e.x, e.y)).rgb), k = length(vec2(b - a, d - f)) * seen;
 		if (filt == 6) { float q = floor(l * 5. + .5) / 5.; c = c / max(l, .04) * mix(l, q, .85); c = mix(vec3(lum(c)), c, 1.45); vec2 h = mat2(.7, -.7, .7, .7) * gl_FragCoord.xy / 5.; c -= (1. - smoothstep(.1, .3, length(fract(h) - .5) - .22 * (1. - l))) * .10 * step(l, .55); c *= 1. - smoothstep(.10, .24, k) * .85; }
 		else c = c * .20 + vec3(.02, .01, .06) + mix(vec3(.15, .95, 1.), vec3(1., .25, .75), uv.x + .25 * sin(time * .6 + uv.y * 4.)) * smoothstep(.03, .26, k) * 1.5;
 	}
+	c = mix(pure, clamp(c, 0., 1.), power);
+	if (airy > 0) { if (cut == 0) c = fill(c, drift(q, 9., .06, 17., .4)); c = fill(c, drift(q, 4.2, .11, 31., .30)); }
 	o = vec4(clamp(c, 0., 1.), 1.);
 }`
 
@@ -218,7 +324,8 @@ export class Dresser {
 	private born = performance.now()
 	private sceneAt = -1
 
-	constructor(public raw: MediaStreamTrack, private look: Look) {
+	/** `quiet`: only gives samples of the filters and sends nothing. */
+	constructor(public raw: MediaStreamTrack, private look: Look, quiet = false) {
 		const gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, desynchronized: false, powerPreference: 'high-performance' })
 		if (!gl) throw new Error('no webgl')
 		this.gl = gl
@@ -229,19 +336,20 @@ export class Dresser {
 			const known = new Map<string, WebGLUniformLocation | null>()
 			return { p, u: (n: string) => { if (!known.has(n)) known.set(n, gl.getUniformLocation(p, n)); return known.get(n)! } }
 		}
-		this.progs = { scene: make(SCENE), blur: make(BLUR), final: make(FINAL) }
+		this.progs = quiet ? { final: make(FINAL) } : { scene: make(SCENE), blur: make(BLUR), final: make(FINAL) }
 		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
 		gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-		for (const n of ['cam', 'mask', 'own', 'scene', 'b1', 'b2']) {
+		for (const n of ['cam', 'mask', 'own', 'scene', 'b1', 'b2', 'trial']) {
 			const t = this.tex[n] = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t)
 			for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-			const size = { scene: [640, 360], b1: [320, 180], b2: [320, 180] }[n] ?? [1, 1]
+			const size = { scene: [640, 360], b1: [320, 180], b2: [320, 180], trial: [160, 90] }[n] ?? [1, 1]
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size[0], size[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
 			if (size[0] > 1) { const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); this.fbo[n] = { f, w: size[0], h: size[1] } }
 		}
 		this.video.muted = true; this.video.playsInline = true; this.video.srcObject = new MediaStream([raw]); this.video.play().catch(() => {})
 		const G = (window as any).MediaStreamTrackGenerator
-		if (G) { const g = new G({ kind: 'video' }); this.writer = g.writable.getWriter(); this.out = g } else this.out = (this.canvas as any).captureStream(30).getVideoTracks()[0]
+		if (quiet) this.out = raw; else if (G) { const g = new G({ kind: 'video' }); this.writer = g.writable.getWriter(); this.out = g } else this.out = (this.canvas as any).captureStream(30).getVideoTracks()[0]
+		if (quiet) { this.halt = () => {}; return }
 		// Whoever stops the picture means the camera too, so its light goes off.
 		const stop = this.out.stop.bind(this.out)
 		this.out.stop = () => { stop(); this.close(); raw.stop() }
@@ -316,27 +424,44 @@ export class Dresser {
 		gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.cam); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v)
 		if (this.fresh) { this.fresh = false; gl.bindTexture(gl.TEXTURE_2D, this.tex.mask); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.mask) }
 		this.glow += (this.voice - this.glow) * (this.voice > this.glow ? 0.4 : 0.1)
-		let back = 'b2'
-		if (l.back === 'own') back = 'own'
-		else if (isPlace(l.back)) {
-			back = 'scene'
+		const back = this.behind()
+		if (isPlace(l.back)) {
 			if (time - this.sceneAt > 0.09 || this.sceneAt < 0) { // slow places need no thirty pictures a second
 				this.sceneAt = time
 				this.paint('scene', this.fbo.scene, {}, (u) => { gl.uniform3f(u('res'), 640, 360, 1); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('phase'), 0.6); gl.uniform1f(u('late'), 0); gl.uniform1f(u('loud'), 0.25 + Math.min(0.75, this.glow)); gl.uniform1f(u('shift'), this.shift); gl.uniform1i(u('world'), PLACES.indexOf(l.back)) })
 			}
-		} else if (l.back !== 'none') for (let i = 0; i < (l.back === 'blur' ? 3 : 1); i++) {
+		} else if (l.back !== 'none' && l.back !== 'own') for (let i = 0; i < (l.back === 'blur' ? 3 : 1); i++) {
 			this.paint('blur', this.fbo.b1, { a: i ? 'b2' : 'cam', mask: 'mask' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 1 + i * 0.5, 0); gl.uniform1i(u('first'), i ? 0 : 1) })
 			this.paint('blur', this.fbo.b2, { a: 'b1', mask: 'mask' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 0, 1 + i * 0.5); gl.uniform1i(u('first'), 0) })
 		}
-		this.paint('final', null, { cam: 'cam', mask: 'mask', back }, (u) => {
-			gl.uniform2f(u('size'), W, H); gl.uniform1f(u('gain'), this.gain); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('voice'), l.aura ? Math.min(1, this.glow * 1.6) : 0)
-			gl.uniform1i(u('cut'), l.back === 'none' ? 0 : 1); gl.uniform1i(u('filt'), FILTERS.indexOf(l.filter)); gl.uniform1i(u('light'), l.light ? 1 : 0)
-		})
+		this.finish(null, W, H, l, back, time)
 		if (this.writer) this.hand(new VideoFrame(this.canvas, { timestamp: Math.round(t0 * 1000) }))
 		this.stats.frames++; this.stats.draw += (performance.now() - t0 - this.stats.draw) * 0.05
 		// A weak machine sends a smaller picture instead of a stuttering one.
 		if (this.stats.frames % 90 === 0 && this.stats.draw > 22 && this.top > 360) this.top = this.top === 720 ? 540 : 360
 	}
+
+	private finish(to: { f: WebGLFramebuffer, w: number, h: number } | null, W: number, H: number, l: Look, back: string, time: number) {
+		const gl = this.gl
+		this.paint('final', to, { cam: 'cam', mask: 'mask', back }, (u) => {
+			gl.uniform2f(u('size'), W, H); gl.uniform1f(u('gain'), this.gain); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('voice'), l.aura ? Math.min(1, this.glow * 1.6) : 0); gl.uniform1f(u('power'), l.power)
+			gl.uniform1i(u('cut'), l.back === 'none' ? 0 : 1); gl.uniform1i(u('filt'), FILTERS.indexOf(l.filter)); gl.uniform1i(u('light'), l.light ? 1 : 0); gl.uniform1i(u('airy'), AIRS.indexOf(l.air))
+		})
+	}
+
+	/** How one would look with this filter, small, for choosing. Behind another background the real room stays out of it. */
+	sample(filter: Filter, to: HTMLCanvasElement) {
+		const gl = this.gl, v = this.video
+		if (this.over || v.readyState < 2 || !v.videoWidth || gl.isContextLost()) return false
+		if (this.look.back !== 'none' && !this.stats.masks) return false
+		gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.cam); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v)
+		this.finish(this.fbo.trial, 160, 90, { ...this.look, filter, air: 'none', aura: false, power: 1 }, this.behind(), (performance.now() - this.born) / 1000)
+		const px = new Uint8Array(160 * 90 * 4), img = new ImageData(160, 90); gl.readPixels(0, 0, 160, 90, gl.RGBA, gl.UNSIGNED_BYTE, px)
+		for (let y = 0; y < 90; y++) img.data.set(px.subarray((89 - y) * 640, (90 - y) * 640), y * 640)
+		to.width = 160; to.height = 90; to.getContext('2d')!.putImageData(img, 0, 0)
+		return true
+	}
+	private behind() { return this.look.back === 'own' ? 'own' : isPlace(this.look.back) ? 'scene' : 'b2' }
 
 	private bytes: Uint8Array[] = []
 	private lent = false
@@ -367,7 +492,7 @@ const made = new WeakMap<MediaStreamTrack, Dresser>()
 export const dresser = (t: MediaStreamTrack | null | undefined) => (t ? made.get(t) : undefined)
 /** Gives the track to show for this look: the camera itself, or a dressed picture of it. */
 export function dress(t: MediaStreamTrack, l: Look): MediaStreamTrack {
-	const d = made.get(t), plain = l.back === 'none' && l.filter === 'none' && !l.light
+	const d = made.get(t), plain = l.back === 'none' && l.filter === 'none' && !l.light && l.air === 'none'
 	if (d) { if (!plain) { d.set(l); return t } d.close(); made.delete(t); return d.raw }
 	if (plain) return t
 	const x = new Dresser(t, l); made.set(x.out, x)

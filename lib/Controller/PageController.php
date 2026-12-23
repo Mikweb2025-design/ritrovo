@@ -89,7 +89,7 @@ class PageController extends Controller {
 		Util::addStyle(Application::APP_ID, 'ritrovo');
 		Util::addScript(Application::APP_ID, 'ritrovo-main');
 		$r = new PublicTemplateResponse(Application::APP_ID, 'main');
-		$r->setHeaderTitle('Ritrovo');
+		$r->setHeaderTitle('Round Table');
 		$r->setFooterVisible(false);
 		return $this->prepare($r);
 	}

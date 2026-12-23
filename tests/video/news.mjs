@@ -35,9 +35,9 @@ const scene = async (id, p, title, text, fn) => {
 const more = async (p, t) => { await tap(p, 'More'); await sleep(250); await tap(p, p.page.locator('.rtv-more button', { hasText: t })) }
 
 const cal = Math.floor(Date.now() / 86400000) * 86400 + 2 * 86400 + 9 * 3600
-await A.page.goto(`${URL_}/index.php/apps/calendar/timeGridDay/now/new/full/0/${cal}/${cal + 3600}`); await A.page.getByRole('button', { name: 'Add a Ritrovo video call' }).waitFor({ timeout: 25000 }); await A.page.locator('.property-title input').fill('Harbour cinema'); await sleep(500)
+await A.page.goto(`${URL_}/index.php/apps/calendar/timeGridDay/now/new/full/0/${cal}/${cal + 3600}`); await A.page.getByRole('button', { name: 'Add a Round Table video call' }).waitFor({ timeout: 25000 }); await A.page.locator('.property-title input').fill('Harbour cinema'); await sleep(500)
 await scene('00', A, 'Straight from the calendar', 'One click adds the video call. Everybody invited gets the link by mail.', async () => {
-	await tap(A, 'Add a Ritrovo video call'); await sleep(900); const s = A.page.locator('.invitees-search input, .invitees-list input[type=search]').first()
+	await tap(A, 'Add a Round Table video call'); await sleep(900); const s = A.page.locator('.invitees-search input, .invitees-list input[type=search]').first()
 	for (const who of ['marco', 'guest@outside.test']) { await tap(A, s); await type(A, who); await A.page.locator('[role=listbox] [role=option]:visible').first().waitFor(); await sleep(900); await A.page.locator('[role=listbox] [role=option]:visible').first().click() }
 	await sleep(1600) })
 await A.app()
@@ -69,7 +69,7 @@ await scene('04', A, 'Barometer', 'Put your face where you stand. The room sees 
 	await more(A, 'Barometer'); await sleep(400); await type(A, 'Do we open in June?'); await A.page.keyboard.press('Enter'); await sleep(500)
 	const put = async (p, k) => { const f = await p.page.locator('.rtv-gauge .field').boundingBox(); await p.page.mouse.click(f.x + f.width * k, f.y + f.height * 0.5) }
 	await put(M, 0.2); await sleep(450); await put(S, 0.86); await sleep(450); await put(J, 0.62); await sleep(500)
-	const f = await A.page.locator('.rtv-gauge .field').boundingBox(); await glide(A, f.x + f.width * 0.5, f.y + 120); await A.page.mouse.down(); await glide(A, f.x + f.width * 0.76, f.y + 120); await A.page.mouse.up(); await sleep(500); await put(M, 0.68); await sleep(1500); await tap(A, 'Into the minutes'); await sleep(500) })
+	const f = await A.page.locator('.rtv-gauge .field').boundingBox(); await glide(A, f.x + f.width * 0.5, f.y + 120); await A.page.mouse.down(); await glide(A, f.x + f.width * 0.76, f.y + 120); await A.page.mouse.up(); await sleep(500); await put(M, 0.68); await sleep(1500); await tap(A, 'Into the meeting notes'); await sleep(500) })
 await scene('05', A, 'Split into groups', 'With a task and a timer. The groups can not hear each other.', async () => {
 	await more(A, 'Groups'); await sleep(500); while (!(await A.page.locator('.rtv-groups .many b').innerText()).startsWith('2')) { await A.page.getByRole('button', { name: 'Fewer groups' }).click(); await sleep(150) }
 	await tap(A, A.page.getByLabel('What should they work on?')); await type(A, 'Three names for the cinema'); await tap(A, A.page.locator('.rtv-groups .go')); await Promise.all(all.map((p) => tiles(p, 2))); await sleep(2200) })
@@ -84,6 +84,6 @@ await more(A, 'Stop recording'); await A.page.waitForFunction(() => !document.bo
 await scene('07', A, 'Hang up and it is over', 'No waiting: the call is gone the moment you click.', async () => { await more(A, 'End for everyone'); await sleep(1500) })
 await A.page.locator('.rtv-file.film .see').waitFor({ timeout: 15000 }); await sleep(3000)
 await scene('08', A, 'A recording you can read', 'A ribbon for every voice, decisions as pins, the words beside it.', async () => { await tap(A, A.page.locator('.rtv-file.film .see')); await fast(A.page.locator('.rtv-replay .lane i').first().waitFor({ timeout: 15000 })); await sleep(1500); await tap(A, A.page.locator('.rtv-replay li button').last()); await sleep(2400) })
-await A.page.keyboard.press('Escape'); await A.page.getByRole('tab', { name: 'Minutes' }).click()
+await A.page.keyboard.press('Escape'); await A.page.getByRole('tab', { name: 'Meeting notes' }).click()
 await scene('09', A, 'A poster of every meeting', 'A ring for every voice, a lamp for every decision.', async () => { await tap(A, 'Make a poster'); await sleep(3000) })
 cuts.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)); writeFileSync(out + '/cuts.json', JSON.stringify(cuts)); console.log('problems', [...new Set(problems)]); await Promise.all(all.map((p) => p.close()))

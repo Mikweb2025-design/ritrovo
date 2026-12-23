@@ -83,6 +83,18 @@ export function seats(count: number): { x: number, y: number, scale: number }[] 
 	})
 }
 
+/** Places for a constellation: whoever talks more is larger and nearer to the middle, everybody keeps their direction. */
+export function constellation(talk: number[], w: number, h: number): { x: number, y: number, size: number }[] {
+	const n = talk.length, top = Math.max(20, ...talk), base = Math.min(h * 0.62, w * 0.5, Math.sqrt((w * h * 0.62) / Math.max(1, n)))
+	if (n === 1) return [{ x: w / 2, y: h / 2, size: Math.min(w, h) * 0.6 }]
+	const out = talk.map((v, i) => { const s = v / top, size = base * (0.62 + 0.30 * s), a = -Math.PI / 2 + 0.5 + (i * 2 * Math.PI) / n, far = 1 - 0.28 * s; return { x: w / 2 + Math.cos(a) * (w - size) * 0.46 * far, y: h / 2 + Math.sin(a) * (h - size) * 0.48 * far, size } })
+	for (let k = 0; k < 120; k++) for (let i = 0; i < n; i++) {
+		for (let j = i + 1; j < n; j++) { const a = out[i], b = out[j], dx = b.x - a.x || 0.1, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, gap = (a.size + b.size) / 2 + 14 - d; if (gap > 0) { const f = gap / d / 2; a.x -= dx * f; a.y -= dy * f; b.x += dx * f; b.y += dy * f } }
+		out[i].x = Math.max(out[i].size / 2, Math.min(w - out[i].size / 2, out[i].x)); out[i].y = Math.max(out[i].size / 2, Math.min(h - out[i].size / 2, out[i].y))
+	}
+	return out
+}
+
 /** The number of columns that shows count tiles of the given ratio as large as possible. */
 export function columns(count: number, w: number, h: number, ratio = 16 / 9): number {
 	let best = 1, size = 0

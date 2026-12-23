@@ -22,7 +22,7 @@ class Section implements IIconSection {
 	}
 
 	public function getName(): string {
-		return 'Ritrovo';
+		return 'Round Table';
 	}
 
 	public function getPriority(): int {

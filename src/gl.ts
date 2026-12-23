@@ -10,7 +10,7 @@ in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`
 export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brush) => void, o: { scale?: number | (() => number), fps?: number | (() => number) } = {}) {
 	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
 	if (!gl) return null
-	const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn('Ritrovo shader', gl.getShaderInfoLog(s)); return s }
+	const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn('Round Table shader', gl.getShaderInfoLog(s)); return s }
 	const prog = gl.createProgram()!
 	gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, frag)); gl.linkProgram(prog)
 	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null

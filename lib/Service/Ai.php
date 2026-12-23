@@ -12,7 +12,7 @@ use OCP\AppFramework\Services\IAppConfig;
 use OCP\Http\Client\IClientService;
 
 /**
- * The AI services the administrator connected to Ritrovo itself, next to those of Nextcloud.
+ * The AI services the administrator connected to Round Table itself, next to those of Nextcloud.
  * Two ways of talking are known: the one of OpenAI, which nearly everybody understands, and the one of Claude.
  */
 class Ai {
@@ -108,25 +108,28 @@ class Ai {
 		return $data;
 	}
 
-	public function hear(#[\SensitiveParameter] array $a, #[\SensitiveParameter] string $sound, string $ext, string $lang): string {
+	public function hear(#[\SensitiveParameter] array $a, #[\SensitiveParameter] string $sound, string $ext, string $lang, string $hint = ''): string {
 		$parts = [['name' => 'model', 'contents' => $a['speech']], ['name' => 'file', 'contents' => $sound, 'filename' => 'speech.' . $ext]];
 		if ($lang !== '') {
 			$parts[] = ['name' => 'language', 'contents' => $lang];
 		}
+		if ($hint !== '') {
+			$parts[] = ['name' => 'prompt', 'contents' => $hint]; // names and topics, so that they are spelled right
+		}
 		return (string)($this->ask($a, 'POST', '/audio/transcriptions', ['multipart' => $parts], 60)['text'] ?? '');
 	}
 
-	public function write(#[\SensitiveParameter] array $a, string $task, #[\SensitiveParameter] string $text, int $timeout = 60): string {
+	public function write(#[\SensitiveParameter] array $a, string $task, #[\SensitiveParameter] string $text, int $timeout = 60, int $room = 0): string {
 		if ($a['kind'] === 'claude') {
 			// These jobs are short; from generation 5 on, low effort answers fastest.
 			$quick = preg_match('/^claude-[a-z]+-[5-9]/', $a['text']) ? ['output_config' => ['effort' => 'low']] : [];
-			$r = $this->ask($a, 'POST', '/messages', ['json' => ['model' => $a['text'], 'max_tokens' => 8000, 'system' => $task, 'messages' => [['role' => 'user', 'content' => $text]]] + $quick], $timeout);
+			$r = $this->ask($a, 'POST', '/messages', ['json' => ['model' => $a['text'], 'max_tokens' => max(8000, $room * 2), 'system' => $task, 'messages' => [['role' => 'user', 'content' => $text]]] + $quick], $timeout);
 			if (($r['stop_reason'] ?? '') === 'refusal') {
 				throw new \RuntimeException('AI service declined');
 			}
 			return trim(implode('', array_map(fn ($b) => ($b['type'] ?? '') === 'text' ? (string)$b['text'] : '', $r['content'] ?? [])));
 		}
-		$r = $this->ask($a, 'POST', '/chat/completions', ['json' => ['model' => $a['text'], 'messages' => [['role' => 'system', 'content' => $task], ['role' => 'user', 'content' => $text]]]], $timeout);
+		$r = $this->ask($a, 'POST', '/chat/completions', ['json' => ['model' => $a['text'], 'messages' => [['role' => 'system', 'content' => $task], ['role' => 'user', 'content' => $text]]] + ($room > 0 ? ['max_tokens' => $room] : [])], $timeout);
 		return trim((string)preg_replace('#^.*</think>#s', '', (string)($r['choices'][0]['message']['content'] ?? '')));
 	}
 }

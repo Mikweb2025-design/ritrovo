@@ -26,8 +26,9 @@ class SettingsController extends Base {
 
 	/** Admins only, like everything here. */
 	#[PasswordConfirmationRequired]
-	public function ais(#[\SensitiveParameter] array $ais = [], string $speech = '', string $text = ''): JSONResponse {
-		return $this->answer(function () use ($ais, $speech, $text): array {
+	public function ais(#[\SensitiveParameter] array $ais = [], string $speech = '', string $text = '', bool $minutes = true): JSONResponse {
+		return $this->answer(function () use ($ais, $speech, $text, $minutes): array {
+			$this->config->setAppValueBool('auto_minutes', $minutes);
 			$this->ai->save($ais, $speech, $text);
 			return $this->ai->view();
 		});

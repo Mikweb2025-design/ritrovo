@@ -36,11 +36,11 @@ export function Groups({ conn, s, all }: { conn: RoomConn, s: State, all: Sessio
 	}
 	if (!conn.moderator) return <p class="none">{t('Moderators can split the call into groups.')}</p>
 	return <form class="rtv-groups" onSubmit={(e) => { e.preventDefault(); attempt(() => conn.act('POST', '/groups', { count, minutes: min, task, free })) }}>
-		<p>{t('Everybody works in small groups for a while. The groups can not hear each other. What they find goes into the minutes.')}</p>
+		<p>{t('Everybody works in small groups for a while. The groups can not hear each other. What they find goes into the meeting notes.')}</p>
 		<div class="many"><button type="button" class="rtv-ib" aria-label={t('Fewer groups')} disabled={count <= 2} onClick={() => setCount(count - 1)}><Icon name="minus" /></button><b>{n('%n group', '%n groups', count)}</b><button type="button" class="rtv-ib" aria-label={t('More groups')} disabled={count >= 20} onClick={() => setCount(count + 1)}><Icon name="plus" /></button></div>
 		<label class="f"><span>{t('What should they work on?')}</span><input value={task} maxLength={300} placeholder={t('For example: three ideas for the title')} onInput={(e) => setTask(e.currentTarget.value)} /></label>
 		<label class="f"><span>{t('How long?')}</span><select value={min} onChange={(e) => setMin(+e.currentTarget.value)}>{[3, 5, 10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{n('%n minute', '%n minutes', m)}</option>)}<option value={0}>{t('Until I bring them back')}</option></select></label>
-		<Switch on={free} set={setFree} label={t('Everybody chooses a group')} hint={t('Otherwise Ritrovo mixes people at random.')} />
+		<Switch on={free} set={setFree} label={t('Everybody chooses a group')} hint={t('Otherwise Round Table mixes people at random.')} />
 		<button class="rtv-btn go">{t('Split up now')}</button>
 	</form>
 }
@@ -58,7 +58,7 @@ export function GroupBar({ conn, s, call, mine, now, open }: { conn: RoomConn, s
 		setWrite(false); setRes('')
 		setHarvest(s.moments.filter((m) => m.at >= since && /^#\d+: /.test(m.body)).map((m) => ({ group: parseInt(m.body.slice(1), 10), body: m.body.replace(/^#\d+: /, '') })))
 	}, [!!x, s.room.rev])
-	if (!x) return harvest.length ? <div class="rtv-harvest"><button class="rtv-ib x" aria-label={t('Close')} onClick={() => setHarvest([])}><Icon name="x" /></button><h3>{t('What the groups found')}</h3><ul>{harvest.map((h, i) => <li key={i} class={`g${groupHue(h.group)}`} style={{ '--i': i } as any}><b>{h.group}</b><p>{h.body}</p></li>)}</ul><small>{t('It is in the minutes.')}</small></div> : null
+	if (!x) return harvest.length ? <div class="rtv-harvest"><button class="rtv-ib x" aria-label={t('Close')} onClick={() => setHarvest([])}><Icon name="x" /></button><h3>{t('What the groups found')}</h3><ul>{harvest.map((h, i) => <li key={i} class={`g${groupHue(h.group)}`} style={{ '--i': i } as any}><b>{h.group}</b><p>{h.body}</p></li>)}</ul><small>{t('It is in the meeting notes.')}</small></div> : null
 	const left = x.endsAt ? x.endsAt - now : 0, own = x.results.find((r) => r.group === mine), help = x.help.includes(mine)
 	return <div class={`rtv-gbar ${mine ? 'g' + groupHue(mine) : 'main'}${x.endsAt && left < 60 ? ' soon' : ''}`}>
 		<b>{mine ? t('Group {n}', { n: mine }) : t('Main room')}</b>

@@ -38,6 +38,8 @@
 	<div id="rtv-ais"></div>
 	<p id="rtv-aiadd"></p>
 	<div id="rtv-aiuse"></div>
+	<p><input type="checkbox" class="checkbox" id="rtv-autominutes" <?php if ($_['autoMinutes']) { p('checked'); } ?>>
+		<label for="rtv-autominutes"><?php p($l->t('After every call with a transcript, write detailed meeting notes with all to-dos and mail them to the members of the room')); ?></label></p>
 	<p class="settings-hint"><?php p($l->t('What is said in a call is sent to the service chosen here, but only while the transcript is on. Tell the people taking part where it goes.')); ?></p>
 	<p><button id="rtv-aisave" class="primary"><?php p($l->t('Save')); ?></button> <span id="rtv-aisaved" role="status"></span></p>
 </div>

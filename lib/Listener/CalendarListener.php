@@ -47,7 +47,7 @@ class CalendarListener implements IEventListener {
 				$this->follow($event);
 			}
 		} catch (\Throwable $e) {
-			$this->logger->warning('Ritrovo could not follow a calendar event', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not follow a calendar event', ['app' => 'ritrovo', 'exception' => $e]);
 		}
 	}
 
@@ -131,7 +131,7 @@ class CalendarListener implements IEventListener {
 			}
 		}
 		foreach ($new as $uid) {
-			$this->db->insert('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
+			$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
 		}
 		if ($new) {
 			$this->notifier->send($new, 'invited', $room, ['by' => $room['owner'], 'points' => 0], 'invite');

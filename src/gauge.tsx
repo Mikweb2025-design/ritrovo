@@ -50,7 +50,7 @@ export function GaugeView({ x, conn, all }: { x: ReturnType<typeof useGauge>, co
 	const sorted = [...who].sort((a, b) => g.pos[a.sid] - g.pos[b.sid]), high = new Map<string, number>()
 	sorted.forEach((p, i) => { let h = 0; while (sorted.slice(0, i).some((q) => high.get(q.sid) === h && Math.abs(g.pos[q.sid] - g.pos[p.sid]) < 0.055)) h++; high.set(p.sid, h) })
 	const drag = (e: PointerEvent) => { if (e.type === 'pointermove' && !(e.buttons & 1)) return; const b = track.current!.getBoundingClientRect(); x.move(Math.max(0, Math.min(1, (e.clientX - b.left) / b.width))) }
-	const note = async () => { const r = `${g.q} ${Math.round((1 - mean) * 100)} % ${g.a}, ${Math.round(mean * 100)} % ${g.b} (${t('{n} people', { n: at.length })})`; if (await attempt(() => conn.act('POST', '/moments', { kind: 'note', body: r }))) { toast(t('It is in the minutes.')); x.close() } }
+	const note = async () => { const r = `${g.q} ${Math.round((1 - mean) * 100)} % ${g.a}, ${Math.round(mean * 100)} % ${g.b} (${t('{n} people', { n: at.length })})`; if (await attempt(() => conn.act('POST', '/moments', { kind: 'note', body: r }))) { toast(t('It is in the meeting notes.')); x.close() } }
 	return <section class="rtv-gauge" aria-label={t('Barometer')}><button class="rtv-ib x" aria-label={t('Close for everybody')} title={t('Close for everybody')} onClick={x.close}><Icon name="x" /></button>
 		<small>{t('{name} asks', { name: g.by })}</small><h3>{g.q}</h3>
 		<div class="field" ref={track} onPointerDown={(e) => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* a synthetic pointer */ } drag(e) }} onPointerMove={drag}>
@@ -61,7 +61,7 @@ export function GaugeView({ x, conn, all }: { x: ReturnType<typeof useGauge>, co
 		</div>
 		<input type="range" min={0} max={100} value={Math.round((mine ?? 0.5) * 100)} aria-label={t('Where do you stand?')} aria-valuetext={`${Math.round((mine ?? 0.5) * 100)} % ${g.b}`} onInput={(e) => x.move(+e.currentTarget.value / 100)} />
 		<div class="ends"><b>{g.a}</b><span>{t('{a} of {b}', { a: at.length, b: all.length })}</span><b>{g.b}</b></div>
-		{conn.member && at.length > 0 && <button class="rtv-btn s" onClick={note}><Icon name="edit" />{t('Into the minutes')}</button>}</section>
+		{conn.member && at.length > 0 && <button class="rtv-btn s" onClick={note}><Icon name="edit" />{t('Into the meeting notes')}</button>}</section>
 }
 
 export function GaugeAsk({ ask, close }: { ask: (q: string, a: string, b: string) => void, close: () => void }) {

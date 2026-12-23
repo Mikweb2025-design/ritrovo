@@ -9,6 +9,7 @@ namespace OCA\Ritrovo\Controller;
 
 use OCA\Ritrovo\AppInfo\Application;
 use OCA\Ritrovo\Exception\Refused;
+use OCA\Ritrovo\Service\ProtocolService;
 use OCA\Ritrovo\Service\Actor;
 use OCA\Ritrovo\Service\Access;
 use OCA\Ritrovo\Service\MeetingService;
@@ -26,6 +27,7 @@ class SpeechController extends Base {
 		private Access $access,
 		private MeetingService $meetings,
 		private SpeechService $speech,
+		private ProtocolService $protocol,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -117,9 +119,16 @@ class SpeechController extends Base {
 
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 10, period: 600)]
-	public function summary(string $token, int $id): JSONResponse {
-		return $this->answer(function () use ($token, $id): void {
+	public function summary(string $token, int $id, bool $auto = false): JSONResponse {
+		return $this->answer(function () use ($token, $id, $auto): void {
 			[$room, $me] = $this->access->member($token);
+			if ($this->protocol->able()) {
+				$call = $this->access->owned('rtv_calls', $id, $room);
+				if (!$auto || $this->protocol->due($call)) {
+					$this->protocol->write($room, $call, $auto);
+				}
+				return;
+			}
 			$this->speech->summarise($room, $me, $id);
 		});
 	}

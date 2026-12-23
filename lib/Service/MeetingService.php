@@ -162,8 +162,9 @@ class MeetingService {
 			'remark' => $remark === null ? ($old['remark'] ?? '') : RoomService::clean($remark, 1000), 'updated_at' => time()];
 		if ($old) {
 			$this->db->update('rtv_stances', $row, ['id' => $old['id']]);
-		} else {
-			$this->db->insert('rtv_stances', $row + ['room_id' => $room['id'], 'point_id' => $point['id'], 'uid' => $actor->id]);
+		} elseif (!$this->db->insertNew('rtv_stances', $row + ['room_id' => $room['id'], 'point_id' => $point['id'], 'uid' => $actor->id])) {
+			$this->stance($room, $actor, $point, $stance, $callMe, $remark); // two clicks at the same moment: now there is a row to change
+			return;
 		}
 		$settled = Shrink::isSettled($this->db->all('rtv_stances', ['point_id' => $point['id']]), $this->rooms->memberIds($room));
 		if ($settled && $point['state'] === 'open') {

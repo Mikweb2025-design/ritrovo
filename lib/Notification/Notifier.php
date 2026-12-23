@@ -28,7 +28,7 @@ class Notifier implements INotifier {
 	}
 
 	public function getName(): string {
-		return 'Ritrovo';
+		return 'Round Table';
 	}
 
 	public function prepare(INotification $n, string $languageCode): INotification {

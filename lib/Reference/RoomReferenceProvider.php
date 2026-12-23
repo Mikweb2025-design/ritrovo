@@ -33,7 +33,7 @@ class RoomReferenceProvider extends ADiscoverableReferenceProvider implements IS
 	}
 
 	public function getTitle(): string {
-		return $this->l->t('Ritrovo rooms');
+		return $this->l->t('Round Table rooms');
 	}
 
 	public function getOrder(): int {

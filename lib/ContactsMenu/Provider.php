@@ -29,7 +29,7 @@ class Provider implements IProvider {
 			return;
 		}
 		$entry->addAction($this->actions->newLinkAction(
-			$this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg')), $this->l->t('Meet in Ritrovo'),
+			$this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg')), $this->l->t('Meet in Round Table'),
 			$this->urls->linkToRouteAbsolute('ritrovo.page.index') . '#with=' . rawurlencode((string)$uid), Application::APP_ID));
 	}
 }

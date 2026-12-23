@@ -1,24 +1,35 @@
-# Ritrovo
+# Round Table
 
 Rooms, chat and video calls for Nextcloud, built around one idea: **the best meeting is the shorter one.**
 
-[![Five people at the round table](docs/screenshots/hero.jpg)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.3.0/ritrovo.mp4)
+[![Round Table: meetings that shrink](docs/store/cover.jpg)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.3.0/ritrovo.mp4)
 
 **[Watch the film](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.3.0/ritrovo.mp4)**, recorded in the running app.
 
+| | |
+|---|---|
+| ![Whisper to one person](docs/store/whisper.jpg) | ![Living places and filters](docs/store/looks.jpg) |
+| ![See who answers whom](docs/store/stars.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
+| ![Agree now, meet less](docs/store/drops.jpg) | ![One click in your calendar](docs/store/calendar.jpg) |
+| ![The meeting notes write themselves](docs/store/minutes.jpg) | ![A poster of every meeting](docs/store/poster.jpg) |
+| ![Quiet signs without a name](docs/store/signs.jpg) | ![Groups come back with results](docs/store/groups.jpg) |
+
+- **Whisper to one person.** Your voice leaves the room and goes over a line of its own; the others see that you whisper, not with whom.
+- **“What was that?”** Press `R` and hear the last seconds again. Kept for 30 seconds in the memory of your window, never stored or sent.
+- **Quiet signs** without your name, and a **constellation** that shows who answers whom.
 - **In your calendar, and by mail.** Add a video call to any event in the Calendar app; everybody invited gets the link by mail, and the room follows the event.
 - **Everybody can point.** Hold the mouse button on a shared screen and your light runs across it for all.
-- **Another place behind you.** Blur, nine living places, your own picture, filters and better light, worked out on your own computer. Invite everybody to the same place, and step away without a word: the others see “Back in a moment”.
+- **Another place behind you.** Blur, 13 living places, your own picture, 15 filters, snow or gold dust in the air, and better light, worked out on your own computer. Invite everybody to the same place, and step away without a word: the others see “Back in a moment”.
 - **Captions while you speak,** in the language of whoever reads, and an AI you can ask what you missed.
 - **Barometer.** Everybody puts their face between two poles; the room sees live how far it agrees.
 - **Groups.** Split the call, let each group work apart, and see what they all found when they come back.
 - **Recordings one can read, and a poster of every meeting.** A ribbon per voice, decisions as pins, translation inside the browser.
 - **Topics are drops.** Agree on one beforehand and it evaporates. The calendar entry gets shorter for everybody.
-- **Call me when this starts.** Stay out until your topic comes up; Ritrovo rings you on any Nextcloud page.
+- **Call me when this starts.** Stay out until your topic comes up; Round Table rings you on any Nextcloud page.
 - **Round table** with voices placed where people sit, light taken from the faces, and a sky that turns from night to dawn as time runs out.
 - **Fair hands, silent round, catch-up for latecomers,** “nothing left needs you”.
 - **Recording and a transcript with the right names,** because every microphone is written down on its own.
-- **Minutes write themselves** and land in Files, in the mail and in Tasks.
+- **Meeting notes that a person could have written.** When the call ends, your AI service turns the transcript into detailed notes: every topic with what was said, all decisions, who does what until when, and what stays open. They land in Files and in everybody's mail, the to-dos in Tasks. Without an AI service the notes are made of what you wrote down during the call.
 
 ## Install
 
@@ -28,21 +39,25 @@ Nextcloud 32 to 35, PHP 8.2 or newer. Unpack the release into `custom_apps` (or 
 occ app:enable ritrovo
 ```
 
+The app was called Ritrovo until 0.3; its technical name is still `ritrovo`.
+
 Camera and microphone need https.
 
 ## Connections
 
-If Nextcloud Talk is set up, Ritrovo reads its high-performance backend, STUN and TURN servers and uses the same ones. There is nothing to enter twice and nothing is changed for Talk. *Administration settings → Ritrovo → Test the media server* checks the whole way there and back. Own servers can be entered there instead.
+If Nextcloud Talk is set up, Round Table reads its high-performance backend, STUN and TURN servers and uses the same ones. There is nothing to enter twice and nothing is changed for Talk. *Administration settings → Round Table → Test the media server* checks the whole way there and back. Own servers can be entered there instead.
 
 Without a media server browsers connect directly (encrypted end to end), good for up to about six people. With one, everybody sends only once; media is then decrypted on that server.
 
 If one person can not reach the media server, the whole call changes to direct connections so that nobody sits alone.
 
-## Transcript and summary
+## Transcript and meeting notes
 
-Uses the speech recognition set up on your Nextcloud (task type `core:audio2text`), for example *Local Whisper*. Where the sound goes depends on that provider. It is deleted as soon as it has been written down. Everybody sees that the transcript is on and can leave out their own voice. A summary is only made when somebody presses the button.
+Uses the speech recognition set up on your Nextcloud (task type `core:audio2text`), for example *Local Whisper*. Where the sound goes depends on that provider. It is deleted as soon as it has been written down. Everybody sees that the transcript is on and can leave out their own voice. The names and topics of the meeting are passed along so that they are spelled right.
 
-For captions that keep pace with the voice, connect a fast service under *Administration settings → Ritrovo → AI services*: IONOS AI Model Hub, OpenAI, Mistral, OpenRouter, a local Ollama or LocalAI, or Claude for the texts. While the transcript is on, what is said is then sent to the service chosen for listening; translations, summaries and questions go to the one chosen for writing. Keys are stored encrypted and never shown again. Without such a service nothing changes: the providers of your Nextcloud are used.
+With an AI service connected, detailed meeting notes are written right after every call with a transcript and mailed to the members of the room. *Administration settings → Round Table → AI services* has a switch for it. Machines make mistakes: check what matters.
+
+For captions that keep pace with the voice, connect a fast service under *Administration settings → Round Table → AI services*: IONOS AI Model Hub, OpenAI, Mistral, OpenRouter, a local Ollama or LocalAI, or Claude for the texts. While the transcript is on, what is said is then sent to the service chosen for listening; translations, meeting notes and questions go to the one chosen for writing. Keys are stored encrypted and never shown again. Without such a service nothing changes: the providers of your Nextcloud are used.
 
 ## Backgrounds and filters
 
@@ -50,7 +65,7 @@ The outline of the person is found by MediaPipe Selfie Segmentation inside the b
 
 ## Keys in a call
 
-`M` microphone, `V` camera, `H` hand, `C` chat, `B` background and filters, `D` decision, `T` task, `Q` question, `N` note, hold `Space` to talk.
+`M` microphone, `V` camera, `H` hand, `C` chat, `B` background and filters, `R` hear the last seconds again, `D` decision, `T` task, `Q` question, `N` note, hold `Space` to talk.
 
 ## Development
 

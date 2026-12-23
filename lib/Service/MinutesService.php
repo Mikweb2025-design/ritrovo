@@ -12,6 +12,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IConfig;
 use OCP\IDateTimeFormatter;
+use OCP\IL10N;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\L10N\IFactory;
@@ -84,6 +85,10 @@ class MinutesService {
 		if ($room['saved_min'] > 0) {
 			$intro[] = $l->n('%n minute given back before the meeting', '%n minutes given back before the meeting', $room['saved_min']);
 		}
+		$written = json_decode((string)($call['summary'] ?? ''), true);
+		if (is_array($written) && isset($written['topics'])) {
+			return ['title' => $this->line($room['name']), 'intro' => $intro, 'sections' => $this->protocol($room, $call, $written, $moments, $points, $l)];
+		}
 		$sections = [];
 		$seen = [];
 		foreach ($points as $p) {
@@ -122,6 +127,41 @@ class MinutesService {
 		return ['title' => $this->line($room['name']), 'intro' => $intro, 'sections' => $sections];
 	}
 
+	/** Minutes written from what was said, together with what the people wrote down themselves. */
+	private function protocol(array $room, array $call, array $written, array $moments, array $points, IL10N $l): array {
+		$sections = [];
+		foreach ($written['topics'] as $t) {
+			$sections[] = ['title' => $this->line($t['title']), 'items' => array_merge(array_map(fn ($x) => $this->line($x), $t['points']), $t['result'] !== '' ? [$l->t('Result: %s', [$this->line($t['result'])])] : [])];
+		}
+		foreach ($points as $p) {
+			if ($p['state'] === 'settled') {
+				$sections[] = ['title' => $this->line($p['title']), 'items' => [$l->t('Agreed by everyone before the meeting')]];
+			}
+		}
+		$of = function (string $kind, string $sign = '') use ($moments): array {
+			return array_values(array_map(fn ($m) => $sign . $this->line($m['body']) . ($m['assignee'] !== '' ? ' → ' . $this->rooms->name($m['assignee']) : '') . ($m['due'] !== '' ? ' (' . $m['due'] . ')' : ''), array_filter($moments, fn ($m) => $m['kind'] === $kind)));
+		};
+		if ($d = $of('decision')) {
+			$sections[] = ['title' => $l->t('Decisions'), 'items' => $d];
+		}
+		$sections[] = ['title' => $l->t('To do'), 'items' => $of('task', '[ ] ') ?: [$l->t('Nothing is left to do.')]];
+		$open = array_merge($of('question'), array_map(fn ($p) => $l->t('Not discussed: %s', [$this->line($p['title'])]), array_values(array_filter($points, fn ($p) => $p['state'] === 'open'))));
+		if ($open) {
+			$sections[] = ['title' => $l->t('Still open'), 'items' => $open];
+		}
+		if ($n = $of('note')) {
+			$sections[] = ['title' => $l->t('Also noted'), 'items' => $n];
+		}
+		foreach ($this->db->all('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id'], 'state' => 'revealed']) as $r) {
+			$sections[] = ['title' => $l->t('Silent round: %s', [$this->line($r['question'])]),
+				'items' => array_map(fn ($a) => $this->line($a['actor_name']) . ': ' . $this->line($a['body']), $this->db->all('rtv_answers', ['round_id' => $r['id']]))];
+		}
+		if (($written['next'] ?? '') !== '') {
+			$sections[] = ['title' => $l->t('What comes next'), 'items' => [$this->line($written['next'])]];
+		}
+		return $sections;
+	}
+
 	public function markdown(array $m): string {
 		$out = '# ' . $m['title'] . "\n\n" . implode("\n\n", $m['intro']) . "\n";
 		foreach ($m['sections'] as $s) {
@@ -134,22 +174,28 @@ class MinutesService {
 	public function store(array $room, array $call): ?array {
 		$noted = $this->db->count('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']])
 			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']])
-			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']);
+			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']) + (($call['summary'] ?? '') !== '' ? 1 : 0);
 		if ($noted === 0) {
 			return null;
 		}
 		$members = $this->rooms->memberIds($room);
 		$uid = in_array($call['starter'], $members, true) ? $call['starter'] : $room['owner'];
 		try {
+			foreach ($call['minutes_file'] > 0 ? $this->root->getUserFolder($uid)->getById($call['minutes_file']) : [] as $f) {
+				if ($f instanceof File && $f->isUpdateable()) {
+					$this->as($uid, fn () => $f->putContent($this->markdown($this->build($room, $call, $uid))));
+					return null;
+				}
+			}
 			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($this->users->get($uid)));
 			$folder = $this->folder($uid, $room['name']);
 			$when = (new \DateTimeImmutable('@' . $call['started_at']))->setTimezone($this->zone($uid))->format('Y-m-d H.i');
-			$name = $folder->getNonExistingName($when . ' ' . $l->t('Minutes') . '.md');
+			$name = $folder->getNonExistingName($when . ' ' . $l->t('Meeting notes') . '.md');
 			$body = $this->markdown($this->build($room, $call, $uid));
 			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
-			$this->logger->warning('Ritrovo could not save the minutes', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not save the minutes', ['app' => 'ritrovo', 'exception' => $e]);
 			return null;
 		}
 	}
@@ -205,7 +251,7 @@ class MinutesService {
 			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
-			$this->logger->warning('Ritrovo could not save the transcript', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not save the transcript', ['app' => 'ritrovo', 'exception' => $e]);
 			return null;
 		}
 	}
@@ -213,7 +259,8 @@ class MinutesService {
 	public function folder(string $uid, string $roomName): Folder {
 		$node = $this->root->getUserFolder($uid);
 		$safe = trim(preg_replace('#[\\\\/:*?"<>|\x00-\x1F]+#u', ' ', $roomName) ?? '', " .");
-		foreach (['Ritrovo', mb_substr($safe !== '' ? $safe : 'Room', 0, 80)] as $part) {
+		// The app was called Ritrovo until 0.3; whoever has that folder keeps it.
+		foreach ([$node->nodeExists('Ritrovo') ? 'Ritrovo' : 'Round Table', mb_substr($safe !== '' ? $safe : 'Room', 0, 80)] as $part) {
 			$next = $node->nodeExists($part) ? $node->get($part) : $node->newFolder($part);
 			if (!$next instanceof Folder) {
 				$next = $node->newFolder($node->getNonExistingName($part));
@@ -235,7 +282,7 @@ class MinutesService {
 			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($user));
 			$m = $this->build($room, $call, $uid);
 			$t = $this->mailer->createEMailTemplate('ritrovo.minutes');
-			$t->setSubject($l->t('Minutes: %s', [$m['title']]));
+			$t->setSubject($l->t('Meeting notes: %s', [$m['title']]));
 			$t->addHeader();
 			$t->addHeading($m['title']);
 			foreach ($m['intro'] as $i) {
@@ -244,7 +291,7 @@ class MinutesService {
 			foreach ($m['sections'] as $s) {
 				$t->addBodyText($s['title']);
 				foreach ($s['items'] as $i) {
-					$t->addBodyListItem($i);
+					$t->addBodyListItem(preg_replace('/^\[ \] /', '☐ ', $i), plainMetaInfo: false);
 				}
 			}
 			$t->addBodyButton($l->t('Open the room'), $this->rooms->link($room));
@@ -257,7 +304,7 @@ class MinutesService {
 				$this->mailer->send($msg);
 				$sent++;
 			} catch (\Throwable $e) {
-				$this->logger->warning('Ritrovo could not send minutes', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->warning('Round Table could not send minutes', ['app' => 'ritrovo', 'exception' => $e]);
 			}
 		}
 		return $sent;

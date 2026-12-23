@@ -1,0 +1,70 @@
+// Composes the presentation from the pictures of shots.mjs. node tests/store/cards.mjs <dir with pictures> <dir for the cards>
+import { chromium } from 'playwright-core'
+import { existsSync, readFileSync } from 'node:fs'
+const [, , from, to, ...only] = process.argv, root = new URL('../../', import.meta.url).pathname
+const data = (p, type) => `data:${type};base64,${readFileSync(p).toString('base64')}`
+const pic = (n) => { const p = `${from}/${n}.png`, j = `${root}docs/screenshots/${n}.jpg`; return existsSync(p) ? data(p, 'image/png') : data(j, 'image/jpeg') }
+const ratio = (n) => { const b = readFileSync(`${from}/${n}.png`); return b.readUInt32BE(20) / b.readUInt32BE(16) }
+const mark = readFileSync(root + 'img/app.svg', 'utf8').replace('fill="#fff"', 'fill="currentColor"')
+const css = `
+@font-face { font-family: B; src: url(${data(root + 'css/fonts/bricolage-grotesque-latin-wght-normal.woff2', 'font/woff2')}); font-weight: 200 800; }
+* { box-sizing: border-box; margin: 0; } body { width: var(--w, 1600px); height: var(--h, 1000px); overflow: hidden; position: relative; font-family: B; color: #fff; background: #12142b; -webkit-font-smoothing: antialiased; }
+h1 { font-size: 92px; line-height: .98; letter-spacing: -.035em; font-weight: 700; text-wrap: balance; } p { font-size: 31px; line-height: 1.32; color: #cfd2f3; font-weight: 420; text-wrap: pretty; } em { font-style: normal; color: #ffc65c; }
+img { display: block; } .abs { position: absolute; } .shot { position: absolute; border-radius: 26px; overflow: hidden; box-shadow: 0 0 0 1.5px #ffffff2b, 0 50px 120px #04051499; } .shot img { position: absolute; }
+.glow { position: absolute; border-radius: 50%; filter: blur(90px); } .logo { position: absolute; display: flex; align-items: center; gap: 13px; font-size: 29px; font-weight: 650; letter-spacing: -.02em; } .logo svg { width: 38px; height: 38px; color: #ffc65c; } .mk { display: block; color: #fff; } .mk svg { display: block; width: 100%; height: 100%; }
+.soft { -webkit-mask: linear-gradient(90deg, #0000, #000 9%, #000 91%, #0000); }`
+const logo = (s = 'left:80px;bottom:62px') => `<div class="logo" style="${s}">${mark}Round Table</div>`
+/** A window onto a part of a picture: x, y, w of what is shown, in pixels of the 1600 wide original. */
+const crop = (n, box, view, more = '') => { const k = box[2] / view[2]; return `<div class="shot" style="left:${box[0]}px;top:${box[1]}px;width:${box[2]}px;height:${box[3]}px;${more}"><img src="${pic(n)}" style="width:${1600 * k}px;left:${-view[0] * k}px;top:${-view[1] * k}px"></div>` }
+const text = (x, y, w, h, p, size = 92) => `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px"><h1 style="font-size:${size}px">${h}</h1><p style="margin-top:28px">${p}</p></div>`
+
+const look = (n, name) => `<figure><img src="${pic('l-' + n)}"><figcaption>${name}</figcaption></figure>`
+const cards = {
+	// The room itself, seen from the door.
+	cover: { html: `<img class="abs" src="${pic('table')}" style="width:1600px;left:0;top:64px">
+		<div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 12%, #0c0d2200 20%, #0c0d2200 73%, #0c0d22 83%)"></div>
+		<div class="abs" style="left:0;right:0;top:50px;display:flex;justify-content:center;align-items:center;gap:22px;font-size:84px;font-weight:720;letter-spacing:-.04em"><span class="mk" style="width:86px;height:86px">${mark}</span>Round Table</div>
+		<div class="abs" style="left:0;right:0;bottom:62px;text-align:center"><h1 style="font-size:66px">Everybody has a seat. <em>Nobody sits too long.</em></h1><p style="margin-top:16px">Video calls, rooms and chat for Nextcloud</p></div>` },
+	looks: { html: `<style>.g{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);gap:10px;padding:10px}figure{position:relative;border-radius:20px;overflow:hidden}figure img{width:100%;height:100%;object-fit:cover;object-position:50% 40%}figcaption{position:absolute;left:0;right:0;bottom:0;padding:34px 18px 12px;font-size:21px;font-weight:620;background:linear-gradient(#0000,#000b)}.t{grid-area:2/2/4/4;background:#12142b;border-radius:20px;display:grid;align-content:center;justify-items:center;text-align:center;gap:20px;padding:30px}</style>
+		<div class="g"><div class="t"><h1 style="font-size:80px">Be anywhere.<br><em>Look like art.</em></h1><p style="font-size:27px">13 living places, 15 filters, snow, hearts and gold dust.<br>Worked out on your own computer.</p></div>
+		${[['Morningforest', 'Morning forest'], ['Painting', 'Painting'], ['Inorbit', 'In orbit'], ['Pencil', 'Pencil'], ['Hologram', 'Hologram'], ['Beachatsunset', 'Beach at sunset'], ['Underthesea', 'Under the sea'], ['Screenprint', 'Screen print'], ['Videotape', 'Video tape'], ['Cityatnight', 'City at night'], ['Pixels', 'Pixels'], ['Northernlights', 'Northern lights']].map(([n, l]) => look(n, l)).join('')}</div>` },
+	whisper: { html: `<div class="glow" style="width:900px;height:700px;left:560px;top:240px;background:#6d5ce0aa"></div>
+		${text(80, 74, 1300, 'Whisper to <em style="color:#b9a4ff">one</em> person', 'Your voice leaves the room and goes to one ear only. The others see that you whisper, not with whom.')}
+		${crop('whisper', [200, 372, 1480, 832], [0, 60, 1600])}` , noLogo: true },
+	stars: { html: `<img class="abs" src="${pic('stars')}" style="width:1800px;left:-60px;top:-140px;"><div class="abs" style="inset:0;background:linear-gradient(#0c0d2200 64%, #0c0d22 76%)"></div>
+		<div class="abs" style="left:80px;right:80px;bottom:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:88px">See who <em>answers</em> whom</h1><p style="font-size:27px;max-width:520px">Talk more and you move to the middle. Light runs along the line when somebody replies.</p></div>`, noLogo: true },
+	again: { html: `<div class="glow" style="width:1000px;height:500px;left:300px;top:560px;background:#ff8a5c66"></div>
+		<div class="abs" style="left:0;right:0;top:86px;text-align:center"><h1 style="font-size:132px">“What was that?”</h1><p style="margin-top:26px">Press <em>R</em> and hear the last seconds again, a little faster, while the call goes on quietly.</p></div>
+		${crop('again', [130, 420, 1340, 330], [300, 665, 840], 'border-radius:44px')}
+		<p class="abs" style="left:0;right:0;bottom:120px;text-align:center;font-size:27px">Kept for 30 seconds in the memory of your window. Never stored, never sent.</p>`, noLogo: true },
+	drops: { html: `<div class="glow" style="width:800px;height:800px;left:900px;top:60px;background:#4a3fd0aa"></div>
+		${text(80, 150, 640, 'Agree now.<br><em>Meet less.</em>', 'Every topic is a drop. When all say “Fine with me”, it evaporates and the calendar entry gets shorter for everybody.', 100)}
+		${crop('melt', [770, 90, 900, 850], [1172, 122, 428])}${logo()}` },
+	calendar: { html: `<body style="background:#eef0fb"><style>h1{color:#12142b}p{color:#4a4e78}.logo{color:#12142b}.logo svg{color:#5b4fd6}em{color:#5b4fd6}</style>
+		${crop('calendar2', [80, 330, 1440, 740], [520, 190, 1080], 'box-shadow:0 0 0 1.5px #12142b1f,0 50px 120px #12142b3d')}
+		<div class="abs" style="left:80px;top:70px;width:1440px;display:flex;justify-content:space-between;align-items:end;gap:70px"><h1 style="flex:none;font-size:88px">One click in<br><em>your calendar</em></h1><p style="font-size:28px;max-width:620px">Adds the video call to the event and mails the link to everybody invited. Move the event, and the room follows.</p></div>`, noLogo: true },
+	signs: { html: `<div class="glow" style="width:900px;height:700px;left:60px;top:240px;background:#ffc65c44"></div>
+		${crop('signs', [-120, 300, 1200, 780], [250, 60, 1100])}
+		<div class="abs" style="left:80px;top:74px;width:1440px"><h1>Say it without saying it</h1></div>
+		<div class="abs" style="left:1130px;top:360px;width:400px;display:grid;gap:22px">${[['🐢', 'Slower, please'], ['🧭', 'I lost the thread'], ['🔈', 'Hard to hear'], ['⏩', 'We can move on']].map(([e, s]) => `<div style="display:flex;gap:18px;align-items:center;font-size:33px;font-weight:620"><span style="font-size:44px">${e}</span>${s}</div>`).join('')}<p style="font-size:27px;margin-top:20px">The speaker sees how many, never who.</p></div>${logo('left:1130px;bottom:62px')}` },
+	minutes: { html: `<div class="glow" style="width:900px;height:800px;left:800px;top:100px;background:#ffc65c55"></div>
+		${text(80, 130, 640, 'You talk.<br><em>The notes</em> write themselves.', 'What was said on every topic, what was decided, who does what until when. In Files and in everybody’s mail when the call ends.', 92)}
+		<div class="shot" style="left:830px;top:70px;width:690px;height:1010px;background:#fff;border-radius:34px"><img src="${pic('minutes')}" style="width:690px;left:0;top:0"></div>${logo()}` },
+	groups: { html: `<div class="glow" style="width:800px;height:700px;left:760px;top:200px;background:#3fc1b466"></div>
+		${text(80, 150, 560, 'Split up.<br><em style="color:#5fe0d2">Come back</em> with results.', 'Groups work apart, ask for help, and show everybody what they found when they return.', 84)}
+		${crop('groups', [700, 170, 1100, 660], [130, 70, 1470])}${logo()}` },
+	poster: { html: `<div class="glow" style="width:900px;height:700px;left:100px;top:150px;background:#8a5ce088"></div>
+		<div class="shot" style="left:70px;top:130px;width:940px;height:${Math.round(940 * ratio('poster'))}px;border-radius:30px"><img src="${pic('poster')}" style="width:940px;left:0;top:0"></div>
+		<div class="abs" style="left:1070px;top:220px;width:470px"><h1 style="font-size:72px">Every meeting leaves a <em>poster</em></h1><p style="margin-top:28px;font-size:28px">A ring for every voice, a lamp for every decision. Share it with one click.</p></div>${logo('left:1070px;bottom:62px')}` },
+	social: { w: 1280, h: 640, html: `<div class="abs" style="inset:0;background:#0c0d22"></div><img class="abs" src="${pic('table')}" class="soft" style="width:1056px;left:112px;top:40px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 14%, #0c0d2200 24%, #0c0d2200 76%, #0c0d22 87%)"></div>
+		<div class="abs" style="left:0;right:0;top:30px;display:flex;justify-content:center;align-items:center;gap:16px;font-size:64px;font-weight:720;letter-spacing:-.04em"><span class="mk" style="width:66px;height:66px">${mark}</span>Round Table</div>
+		<div class="abs" style="left:0;right:0;bottom:36px;text-align:center;font-size:36px;font-weight:620">Video calls for Nextcloud. <em>Everybody has a seat.</em></div>` },
+}
+const b = await chromium.launch({ channel: 'chrome' })
+for (const [n, c] of Object.entries(cards)) {
+	if (only.length && !only.includes(n)) continue
+	const w = c.w ?? 1600, h = c.h ?? 1000, p = await b.newPage({ viewport: { width: w, height: h } })
+	await p.setContent(`<style>${css}</style><style>:root{--w:${w}px;--h:${h}px}</style>${c.html}`); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(150)
+	await p.screenshot({ path: `${to}/${n}.jpg`, type: 'jpeg', quality: 86 }); await p.close(); console.log('ok  ', n)
+}
+await b.close()

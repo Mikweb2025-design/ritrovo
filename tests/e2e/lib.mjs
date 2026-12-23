@@ -16,7 +16,7 @@ export async function person(id, { w = 1440, h = 900, guest = false, dark = fals
 	page.on('console', (m) => { if (m.type() === 'error' && !/favicon|status of 40[134]|user_status|heartbeat/i.test(m.text())) problems.push(`${id} console: ${m.text().slice(0, 300)} ${m.location().url?.slice(0, 160) ?? ''}`) })
 	page.on('response', (r) => { if (r.status() >= 500) problems.push(`${id}: ${r.status()} ${r.url()}`) })
 	if (!guest) {
-		await page.goto(URL_ + '/index.php/apps/ritrovo/', { waitUntil: 'domcontentloaded' })
+		await page.goto(URL_ + '/index.php/apps/ritrovo/', { waitUntil: 'domcontentloaded', timeout: 40000 })
 		if (page.url().includes('/login')) {
 			await page.fill('#user', id); await page.fill('#password', PASS); await page.press('#password', 'Enter')
 			await page.waitForURL((u) => !u.pathname.includes('/login'), { timeout: 45000, waitUntil: 'domcontentloaded' })

@@ -58,6 +58,7 @@ export class RoomConn {
 	async fetch(path: string) { const r = await fetch(url(`/api/r/${this.token}${path}`), { headers: { requesttoken: csrf(), ...this.headers } }); if (!r.ok) throw new ApiError('file_gone', r.status); return r }
 	hurry = 0
 	private gone = new Map<string, number>()
+	private minuted = 0
 	left(sid: string) { this.gone.set(sid, Date.now()); this.sessions = this.sessions.map((s) => (s.sid === sid ? { ...s, inCall: false } : s)); this.emit() }
 	now() { return Date.now() / 1000 + this.skew }
 	get me() { return this.state?.me.id ?? boot().uid ?? '' }
@@ -79,6 +80,8 @@ export class RoomConn {
 		if (this.inCall && !this.callId) this.callId = s.call?.id ?? 0
 		this.state = s; this.rev = s.room.rev; this.last = Math.max(this.last, s.lastId)
 		this.emit()
+		// The call is over: whoever is still here has its minutes written. The server lets only one of them do it.
+		if (s.speech.due && this.member && this.minuted !== s.speech.callId) { this.minuted = s.speech.callId; this.api('POST', `/calls/${s.speech.callId}/summary`, { auto: true }).then(() => this.refresh()).catch(() => {}) }
 	}
 
 	/** Do something, then show the result at once. */

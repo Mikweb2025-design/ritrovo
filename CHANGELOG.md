@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 – 2026-12-23
+
+- The app is now called **Round Table**. Addresses, rooms, settings and the technical name `ritrovo` stay as they are, and so does a folder “Ritrovo” you already have
+- New: whisper to one person during a call. Your voice leaves the room and goes over a line of its own to that person only; the others see that you whisper, not with whom
+- New: “What was that?” Press R and hear the last seconds again, a little faster, while the call goes on quietly. Kept for 30 seconds in the memory of your window, never stored or sent
+- New: quiet signs such as “Slower, please” or “Hard to hear”. Everybody sees how many, without names
+- New: detailed meeting notes by themselves. After a call with a transcript, your AI service writes them: every topic with what was said, all decisions, who has to do what until when, and what stays open. They are saved in Files and mailed to the members. The to-dos can go to the Tasks app
+- Better transcript: speech recognition now knows the names and topics of the meeting
+- New: the topics at the top of a call explain themselves (the “?”), show their minutes, take new topics during the call and five more minutes with one click. A note says when the time is up, and “Next” lights up when most people are ready to move on
+- New: constellation view. Whoever talks more moves to the middle, lines of light show who answers whom
+- New: eight more filters (old photo, pencil, painting, screen print, pixels, video tape, hologram, heat) with adjustable strength, and every filter shows your own face before you choose it
+- New: four more living places (morning forest, beach at sunset, city at night, in orbit), and snow, gold dust, hearts, blossoms, fireflies or bubbles in the air
+- New: the video call button is also in the small window of the Calendar app, and can take the place of a Talk link
+- A ring of light around whoever speaks, a bar of glass whose buttons rise towards the pointer
+- Clearer: what was called “Minutes” is now “Meeting notes”
+- Fixed: two answers to the same topic at the same moment could end in an error
+
 ## 0.3.1 – 2026-12-23
 
 - Fixed: for people without an account the bar with the buttons lay over the pictures and the captions
@@ -7,7 +24,7 @@
 ## 0.3.0 – 2026-12-23
 
 - Leaving or ending a call closes it at once, for you and for everybody else. Camera and microphone go off in the same moment; a recording and the last words are finished in the background
-- New: “Add a Ritrovo video call” in the editor of the Calendar app, next to the button for Talk. The room takes its name, time and people from the event and follows when the event is moved, renamed or deleted
+- New: “Add a Round Table video call” in the editor of the Calendar app, next to the button for Talk. The room takes its name, time and people from the event and follows when the event is moved, renamed or deleted
 - New: every invitation also goes out by mail with the link to the video call: to colleagues and people without an account, when planning, for rooms without an event, and for everybody added later
 - Events use the time zone of the host instead of UTC
 - New: point at a shared screen. Hold the mouse button and a light in your colour runs across it for all

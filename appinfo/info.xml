@@ -2,7 +2,7 @@
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>ritrovo</id>
-	<name>Ritrovo – Meetings that shrink</name>
+	<name>Round Table – Video calls and meetings</name>
 	<summary>Rooms, chat and video calls. Settle topics beforehand and the meeting shrinks, or get called only for your topic</summary>
 	<summary lang="de">Räume, Chat, Videoanrufe. Themen vorab klären, dann schrumpft das Treffen. Oder nur fürs eigene Thema gerufen werden</summary>
 	<summary lang="it">Stanze, chat e videochiamate. Risolvi gli argomenti prima e la riunione si accorcia, o fatti chiamare solo per il tuo</summary>
@@ -11,8 +11,8 @@
 **Before the meeting**
 
 * **Topics as drops.** Plan with topics and minutes; each becomes a drop of liquid. People say “Fine with me” or “Let's talk”. When everyone agrees, the drop evaporates and the calendar entry gets shorter for all.
-* **Call me when this starts.** Only one topic concerns you? Stay out. Ritrovo rings you, on any page of Nextcloud, when it comes up.
-* **Inside the Calendar app:** add a Ritrovo video call to any event. The room follows when the event is moved, renamed or deleted.
+* **Call me when this starts.** Only one topic concerns you? Stay out. Round Table rings you, on any page of Nextcloud, when it comes up.
+* **Inside the Calendar app:** add a Round Table video call to any event, in the small window or the full editor. The room follows when the event is moved, renamed or deleted.
 * **Invitations by mail** with the link, for colleagues and for people without an account.
 * **Templates** for ten kinds of meetings, and your own.
 * Shows whether everyone is free, writes the event into the calendar and sends the invitations.
@@ -25,8 +25,12 @@
 * The room takes its light from the faces, and **night turns to dawn** as the time runs out.
 * **Fair hands:** whoever spoke least comes first. **Silent round:** all answers are turned over at once.
 * Decisions, tasks and open questions with one key; latecomers see what they missed; “nothing left needs you” tells you when you may go.
+* **Whisper to one person.** Your voice leaves the room and goes over a line of its own to that person only.
+* **“What was that?”** Press R and hear the last seconds again while the call goes on quietly. Kept for 30 seconds in the memory of your window, never stored.
+* **Quiet signs:** “Slower, please”, “I lost the thread”. The speaker sees how many, not who.
+* **Constellation:** whoever talks more moves to the middle, and lines of light show who answers whom.
 * **Point at a shared screen:** hold the mouse button and a light in your colour runs across it for all.
-* **Backgrounds and filters:** blur, nine places that move by themselves, your own picture, better light. Worked out on your own computer. **Invite everybody to the same place**, and whoever leaves the chair is shown as “Back in a moment”.
+* **Backgrounds and filters:** blur, 13 places that move by themselves, your own picture, 15 filters, snow or gold dust in the air, better light. Worked out on your own computer. **Invite everybody to the same place**, and whoever leaves the chair is shown as “Back in a moment”.
 * **Barometer:** everybody puts their face between two poles, and the room sees live how far it agrees.
 * Screen sharing, reactions, guests by link with a lobby, push to talk, keyboard control.
 * **Recording** into your own files.
@@ -36,19 +40,20 @@
 
 **After the meeting**
 
-* Minutes that wrote themselves, saved as Markdown in Files and mailed with one click. No AI needed. A summary of the transcript exists only if you ask for it.
+* **Detailed meeting notes, written when the call ends:** every topic with what was said, all decisions, who does what until when, what stays open. Saved in Files and mailed to everybody. This needs a transcript and an AI service the administrator has connected, and can be switched off.
+* Without AI, the decisions, tasks and notes from the call become the meeting notes.
 * **Recordings one can read:** a ribbon per voice, decisions as pins, click a sentence to jump there, hear only one person, skip the silence.
 * **A poster of the meeting:** every voice a ring, every decision a lamp, shared with one click.
 * Tasks go into the Tasks app.
 
 **Part of Nextcloud:** Calendar, Tasks, Files, Mail invitations, Contacts menu, Dashboard, unified search, Smart Picker, user status, notifications, light and dark, German and Italian.
 
-**Connections.** Ritrovo uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
+**Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
-**Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Ritrovo, for example IONOS AI Model Hub. What is said goes there while the transcript is on. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.3.1</version>
+**Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
+	<version>0.4.0</version>
 	<licence>AGPL-3.0-or-later</licence>
-	<author>Ritrovo contributors</author>
+	<author>Round Table contributors</author>
 	<namespace>Ritrovo</namespace>
 	<category>social</category>
 	<category>organization</category>
@@ -56,16 +61,16 @@
 	<website>https://github.com/Mikweb2025-design/ritrovo</website>
 	<bugs>https://github.com/Mikweb2025-design/ritrovo/issues</bugs>
 	<repository type="git">https://github.com/Mikweb2025-design/ritrovo.git</repository>
-	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/hero.jpg">https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/hero.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/places.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/points.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/round.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/calendar.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/pointer.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/groups.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/panorama.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/replay.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/poster.jpg</screenshot>
+	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/cover.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/looks.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/minutes.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/whisper.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/stars.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/again.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/drops.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/calendar.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/signs.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/poster.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>
@@ -79,7 +84,7 @@
 	</settings>
 	<navigations>
 		<navigation>
-			<name>Ritrovo</name>
+			<name>Round Table</name>
 			<route>ritrovo.page.index</route>
 			<icon>app.svg</icon>
 			<order>6</order>

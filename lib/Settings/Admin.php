@@ -42,6 +42,7 @@ class Admin implements ISettings {
 		}
 		return new TemplateResponse(Application::APP_ID, 'admin', [
 			'ai' => $this->ai->view(),
+			'autoMinutes' => $this->config->getAppValueBool('auto_minutes', true),
 			'quick' => $this->speech->quickOnes(),
 			'live' => $this->config->getAppValueString('live_provider'),
 			'isLive' => $this->speech->isLive(),

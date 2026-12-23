@@ -19,6 +19,10 @@ class H(http.server.BaseHTTPRequestHandler):
         q = json.loads(b); claude = s.path == "/v1/messages"
         task = q["system"] if claude else q["messages"][0]["content"]; text = q["messages"][-1]["content"]
         t = "<" + task.split(" to ")[1].split(".")[0] + "> " + text if task.startswith("Translate") else "- Summary by " + q["model"] if task.startswith("Summarise") else "Answer to: " + text.split("Question: ")[-1] + " | heard: " + str("Transcript:" in text and len(text.split("Transcript:")[1]) > 60)
+        if task.startswith("You write the minutes"):
+            who = text.split("People: ")[1].split("\n")[0].split(", ")
+            t = "```json\n" + json.dumps({"topics": [{"title": "Garden", "points": [who[0] + " explained the plan for the new garden.", "Two trees are missing."], "result": "The garden will be planted."}, {"title": "", "points": []}], "decisions": ["The garden will be planted in March."], "tasks": [{"what": "Order two trees", "who": who[-1], "due": "2027-01-15"}, {"what": "Ask the neighbours", "who": "Grandma", "due": "soon"}], "open": ["Who pays for the trees?"], "next": "Next Tuesday at ten."}) + "\n```"
+            print("minutes for", who, len(text), flush=True)
         print("pen", t[:90], flush=True)
         s.out({"stop_reason": "end_turn", "content": [{"type": "text", "text": t}]} if claude else {"choices": [{"message": {"content": t}}]})
     def do_GET(s): s.ai(b"")

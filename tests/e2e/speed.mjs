@@ -24,14 +24,14 @@ try {
 	ok('pointer is seen by both', la > 200 && lm > 200, `${la} ${lm}`)
 	await A.page.waitForTimeout(1500); ok('pointer fades', await lit(M) === 0)
 
-	await A.page.locator('footer').getByRole('button', { name: 'More' }).click(); await A.page.getByRole('button', { name: 'Barometer' }).click()
+	await A.page.locator('footer').getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('button', { name: 'Barometer' }).click()
 	await A.page.getByPlaceholder('Your question').fill('Do we open in June?'); await A.page.keyboard.press('Enter')
 	await M.page.waitForSelector('.rtv-gauge')
 	const put = async (p, k) => { const f = await p.page.locator('.rtv-gauge .field').boundingBox(); await p.page.mouse.click(f.x + f.width * k, f.y + f.height * 0.6) }
 	await put(A, 0.8); await put(M, 0.6); await A.page.waitForFunction(() => document.querySelectorAll('.rtv-gauge .field > span').length === 2)
 	await A.page.waitForTimeout(500); await A.page.screenshot({ path: out + '/91-barometer.png' })
 	const left = await M.page.locator('.rtv-gauge .field > span').evaluateAll((l) => l.map((x) => Math.round(parseFloat(x.style.left))).sort()); ok('both faces stand where they were put', Math.abs(left[0] - 60) < 3 && Math.abs(left[1] - 80) < 3, left.join())
-	await A.page.getByRole('button', { name: 'Into the minutes' }).click(); await M.page.waitForSelector('.rtv-gauge', { state: 'detached' }); ok('closed for everybody', true)
+	await A.page.getByRole('button', { name: 'Into the meeting notes' }).click(); await M.page.waitForSelector('.rtv-gauge', { state: 'detached' }); ok('closed for everybody', true)
 	const st = JSON.stringify(await api(A, 'GET', `/r/${r.token}/state`).catch((e) => String(e))); ok('result is in the minutes', st.includes('Do we open in June? 30 %'), st.includes('Do we open') ? '' : st.slice(0, 200))
 
 	let t0 = Date.now(); const other = goneFor(A, t0, () => document.querySelectorAll('.rtv-tile').length === 1), ms = await timed(M, 'footer .hang')
@@ -39,7 +39,7 @@ try {
 	await A.page.waitForTimeout(3500); ok('who left does not come back', await A.page.locator('.rtv-tile').count() === 1)
 	await join(M); t0 = Date.now(); await both(); ok('joining again works', true, `picture after ${Date.now() - t0} ms`)
 
-	await A.page.locator('footer').getByRole('button', { name: 'More' }).click()
+	await A.page.locator('footer').getByRole('button', { name: 'More', exact: true }).click()
 	const end = A.page.getByRole('button', { name: 'End for everyone' })
 	t0 = Date.now(); const m2 = goneFor(M, t0, () => !document.querySelector('.rtv-stage')), a2 = goneFor(A, t0, () => !document.querySelector('.rtv-stage')); await end.click()
 	const [x, y] = await Promise.all([a2, m2]); ok('ending for everyone closes both', x < 400 && y < 900, `${x} ms, ${y} ms`)

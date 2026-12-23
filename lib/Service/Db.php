@@ -24,6 +24,11 @@ class Db {
 	) {
 	}
 
+	/** Inserts unless such a row exists already; false when it does. Safe inside a transaction, where a refused insert would undo everything on PostgreSQL. */
+	public function insertNew(string $table, array $row): bool {
+		return $this->db->insertIgnoreConflict($table, $row) > 0;
+	}
+
 	/** @param array<string,mixed> $where value, list of values, or ['>', value] / ['<', value] */
 	private function where(IQueryBuilder $q, array $where): void {
 		foreach ($where as $col => $v) {

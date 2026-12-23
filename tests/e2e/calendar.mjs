@@ -12,7 +12,7 @@ const A = await person('anna'), P = A.page
 try {
 	clear(); const t0 = Math.floor(Date.now() / 86400000) * 86400 + 3 * 86400 + 9 * 3600, title = 'Garden plan ' + Date.now().toString(36)
 	await P.goto(`${URL_}/index.php/apps/calendar/timeGridDay/now/new/full/0/${t0}/${t0 + 3600}`)
-	const add = P.getByRole('button', { name: 'Add a Ritrovo video call' }); await add.waitFor({ timeout: 25000 }); await P.locator('.property-title input').fill(title); await P.waitForTimeout(400); await P.screenshot({ path: out + '/95-calendar-add.png' })
+	const add = P.getByRole('button', { name: 'Add a Round Table video call' }); await add.waitFor({ timeout: 25000 }); await P.locator('.property-title input').fill(title); await P.waitForTimeout(400); await P.screenshot({ path: out + '/95-calendar-add.png' })
 	await add.click(); await P.getByRole('link', { name: 'Join the video call' }).waitFor()
 	const link = await P.getByRole('link', { name: 'Join the video call' }).getAttribute('href'); let tk = link.split('/r/')[1]; ok('link stands in place and text', !!tk && (await P.locator('.property-location').innerText()).includes(link) && (await P.locator('.property-description').innerText()).includes(link), link)
 	await P.getByRole('button', { name: 'Remove', exact: true }).click(); await add.waitFor(); ok('can be taken out again', !(await P.locator('.property-description, .property-location').allInnerTexts()).join().includes(link)); await P.waitForTimeout(600)
@@ -37,8 +37,8 @@ try {
 
 	clear(); const r2 = await api(A, 'POST', '/rooms', { name: 'Room without event', kind: 'space', members: ['marco'], emails: ['new@outside.test'], mail: true })
 	const m2 = await until(() => { const l = mails(); return l.length >= 2 ? l : null }) ?? mails(); ok('room without event is mailed directly', m2.length === 2 && m2.every((m) => m.text.includes(r2.token)), m2.map((m) => `${m.to}: ${m.subject}`).join(' | '))
-	clear(); const r3 = await api(A, 'POST', '/rooms', { name: 'Planned in Ritrovo', kind: 'meeting', start: t0, calendar: true, mail: true, members: ['marco'], emails: ['x@outside.test'], points: [{ title: 'Seeds', minutes: 15 }] })
-	await P.waitForTimeout(2500); const m3 = mails(); ok('planned in Ritrovo: one mail each, with the link', m3.length === 2 && m3.every((m) => m.text.includes(r3.token)), m3.map((m) => m.to).join())
+	clear(); const r3 = await api(A, 'POST', '/rooms', { name: 'Planned in Round Table', kind: 'meeting', start: t0, calendar: true, mail: true, members: ['marco'], emails: ['x@outside.test'], points: [{ title: 'Seeds', minutes: 15 }] })
+	await P.waitForTimeout(2500); const m3 = mails(); ok('planned in Round Table: one mail each, with the link', m3.length === 2 && m3.every((m) => m.text.includes(r3.token)), m3.map((m) => m.to).join())
 	await A.app('/r/' + r2.token); await P.getByRole('tab', { name: 'People' }).click(); await P.getByPlaceholder(/Invite by mail/).fill('friend@outside.test'); await P.keyboard.press('Enter'); ok('invited from the people list', await until(() => mails().some((m) => m.to === 'friend@outside.test'))); await P.screenshot({ path: out + '/97-people.png' })
 	for (const x of [tk, r2.token, r3.token]) await api(A, 'DELETE', '/r/' + x)
 } catch (e) { bad++; console.log('FAIL', String(e.message).split('\n').slice(0, 5).join(' | ')); await P.screenshot({ path: out + '/calendar-fail.png' }) }
