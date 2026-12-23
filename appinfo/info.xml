@@ -45,11 +45,11 @@
 	<bugs>https://github.com/Mikweb2025-design/ritrovo/issues</bugs>
 	<repository type="git">https://github.com/Mikweb2025-design/ritrovo.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/hero.jpg">https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/hero.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/table.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/call.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/home.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/points.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/round.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/transcript.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/late.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/screenshots/home.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>
