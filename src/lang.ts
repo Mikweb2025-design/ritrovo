@@ -8,7 +8,9 @@ const write = (k: string, v: string) => { try { localStorage.setItem('ritrovo.' 
 
 export const home = () => { const l = (navigator.language || 'en').slice(0, 2).toLowerCase(); return CODES.includes(l) ? l : 'en' }
 /** Nothing chosen means: whatever is spoken is recognised. */
-export const mine = { get speak() { return read('speak') || '' }, set speak(v: string) { write('speak', v) }, get read() { return read('read') || '' }, set read(v: string) { write('read', v) } }
+export const mine = { get speak() { return read('speak') || '' }, set speak(v: string) { write('speak', v) }, get read() { return read('read') || '' }, set read(v: string) { write('read', v); if (v) write('readlast', v) },
+	/** The language last read in, kept while one reads the original. */
+	get last() { return read('read') || read('readlast') || home() } }
 
 /** First choice is the browser itself: then not a word leaves the computer. Where it can not, the Nextcloud translates. */
 const engine = () => (window as any).Translator
@@ -66,6 +68,9 @@ export function useReading(lines: Readable[], to: string, ask?: (l: Readable, to
 		return now ?? last.current.get(l.key) ?? '' // a growing sentence keeps what is translated of it so far
 	}
 }
+
+/** The translation of exactly these words, once it is there. */
+export const translated = (l: { lang?: string, body: string }, to: string) => done.get(`${l.lang}>${to}>${l.body}`) ?? ''
 
 /** How a line or a sentence that is still being spoken is translated by the Nextcloud, if it can. */
 export const asker = (conn: { api: (m: string, p: string, b: unknown) => Promise<any> }, s: { tr: boolean }) => (s.tr ? (l: Readable, to: string) => (l.id ? conn.api('POST', `/lines/${l.id}/translate`, { to }) : conn.api('POST', '/translate', { body: l.body, from: l.lang, to })) : undefined)

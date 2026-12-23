@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { columns, forecast, freeToGo, pack, parsePoint, seats } from '../src/logic'
+import { dayIn, nextUp, promised, columns, forecast, freeToGo, pack, parsePoint, seats } from '../src/logic'
 import type { Point } from '../src/types'
 
 const P = (o: Partial<Point>): Point => ({ id: 1, title: 'x', minutes: 10, owner: '', ownerName: '', state: 'open', startedAt: 0, spent: 0, stances: [], ...o })
@@ -40,4 +40,23 @@ describe('layout', () => {
 	})
 	it('puts me at the front', () => { const s = seats(4); expect(s[0].y).toBeGreaterThan(s[2].y); expect(s).toHaveLength(4) })
 	it('fills the stage', () => { expect(columns(1, 1600, 900)).toBe(1); expect(columns(4, 1600, 900)).toBe(2); expect(columns(2, 500, 900)).toBe(1) })
+})
+
+describe('given word', () => {
+	const now = new Date(2026, 11, 23, 23, 50) // a Wednesday, late
+	it.each([
+		['Ja klar. Ich rufe den Caterer bis Freitag an.', 'Ich rufe den Caterer bis Freitag an', '2026-12-25'],
+		['Das übernehme ich morgen.', 'Das übernehme ich morgen', '2026-12-24'],
+		["Good. I'll send you the numbers next week.", "I'll send you the numbers next week", '2026-12-30'],
+		['Va bene, ci penso io entro il 7 gennaio.', 'Va bene, ci penso io entro il 7 gennaio', '2027-01-07'],
+		['Chiamerò il porto domani', 'Chiamerò il porto domani', '2026-12-24'],
+		['Ich schicke euch das am 7. Januar per Mail.', 'Ich schicke euch das am 7. Januar per Mail', '2027-01-07'],
+		['I will check it', 'I will check it', ''],
+	])('%s', (said, body, due) => expect(promised(said, now)).toEqual({ body, due }))
+	it.each(['Ich mache das nicht.', 'Soll ich das machen?', 'I will be there at ten.', 'Non ci penso io.', 'Guten Morgen zusammen.', 'The weather is nice.', 'Marco schickt die Liste morgen.'])('not: %s', (said) => expect(promised(said, now)).toBeNull())
+	it('knows days', () => { expect(dayIn('on Wednesday', now)).toBe('2026-12-30'); expect(dayIn('Guten Morgen', now)).toBe(''); expect(dayIn('31 February', now)).toBe(''); expect(dayIn('tra 3 giorni', now)).toBe('2026-12-26') })
+})
+describe('who comes next', () => {
+	const p = (sid: string, queue = 0) => ({ sid, queue, hand: queue ? 1 : 0 }), talk = new Map([['a', 50], ['b', 20], ['c', 5]])
+	it('hands first, then the quiet ones', () => { expect(nextUp([p('a'), p('b', 1), p('c')], 'a', talk)?.sid).toBe('b'); expect(nextUp([p('a'), p('b'), p('c')], 'a', talk)?.sid).toBe('c'); expect(nextUp([p('a')], 'a', talk)).toBeUndefined() })
 })

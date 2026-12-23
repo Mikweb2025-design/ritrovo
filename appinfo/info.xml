@@ -25,6 +25,10 @@
 * The room takes its light from the faces, and **night turns to dawn** as the time runs out.
 * **Fair hands:** whoever spoke least comes first. **Silent round:** all answers are turned over at once.
 * Decisions, tasks and open questions with one key; latecomers see what they missed; “nothing left needs you” tells you when you may go.
+* **The sword goes round:** whoever holds it has the word and passes it on, raised hands first, then whoever has talked least.
+* **A given word becomes a task:** say “I'll send it tomorrow” and only you are asked whether it should go on your list.
+* **Follow in your own language:** original captions, translated captions, or translated and read aloud.
+* **Stand in front of your own slides**, draw together on a **board**, take **polls**, vote up **questions from the room**.
 * **Whisper to one person.** Your voice leaves the room and goes over a line of its own to that person only.
 * **“What was that?”** Press R and hear the last seconds again while the call goes on quietly. Kept for 30 seconds in the memory of your window, never stored.
 * **Quiet signs:** “Slower, please”, “I lost the thread”. The speaker sees how many, not who.
@@ -51,7 +55,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.4.0</version>
+	<version>0.5.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>Ritrovo</namespace>
@@ -62,15 +66,15 @@
 	<bugs>https://github.com/Mikweb2025-design/ritrovo/issues</bugs>
 	<repository type="git">https://github.com/Mikweb2025-design/ritrovo.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/cover.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/looks.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/sword.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/front.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/board.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/follow.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/minutes.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/looks.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/whisper.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/stars.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/again.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/drops.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/calendar.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/signs.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/poster.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>

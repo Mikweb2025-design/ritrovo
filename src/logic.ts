@@ -126,3 +126,50 @@ export function wall(n: number, w: number, h: number): { width: number, spots: {
 		return { x: a * (width + gap) * (1 - Math.abs(a) * 0.035), y: (r - (rows - 1) / 2) * (high + gap), z: Math.abs(a) ** 1.6 * width * 0.16, turn }
 	}) }
 }
+
+const VERBS = {
+	de: 'mache|erledige|schicke|sende|schreibe|rufe|frage|kläre|besorge|bestelle|bereite|prüfe|organisiere|liefere|bringe|buche|übernehme|kümmere|melde|suche|kaufe|repariere|aktualisiere',
+	en: 'send|do|check|call|ask|write|prepare|take|get|book|order|bring|fix|organi[sz]e|look into|find|set up|finish|share|update|contact|talk to|handle|review|make|draft|buy|clean',
+	it: 'mando|invio|scrivo|chiamo|preparo|chiedo|controllo|organizzo|prenoto|ordino|compro|porto|sistemo|finisco|cerco|verifico|aggiorno|faccio',
+}
+const word = (s: string) => new RegExp(`(?<!\\p{L})(?:${s})(?!\\p{L})`, 'iu')
+const VOWS = [
+	word(`ich (?:${VERBS.de})|(?:${VERBS.de}) ich|ich werde`), word(`(?:i['’]ll|i will|i['’]m going to|i am going to|let me) (?:${VERBS.en})`),
+	word(`ci penso io|me ne occupo|mi occupo|lo faccio io|la faccio io|(?:${VERBS.it}) io|io (?:${VERBS.it})|(?:ti|vi|gli|le|li|lo|la) (?:mando|invio|scrivo|chiamo|preparo|faccio sapere)|(?:mander|scriver|chiamer|preparer|chieder|controller|organizzer|prenoter|porter|sistemer|finir|cercher|verificher|far)ò`),
+]
+const NOT = word("nicht|kein|keine|keinen|not|never|won['’]t|non|mai|nie|maybe|vielleicht|forse")
+const DAYS = [['sunday', 'sonntag', 'domenica'], ['monday', 'montag', 'lunedì'], ['tuesday', 'dienstag', 'martedì'], ['wednesday', 'mittwoch', 'mercoledì'], ['thursday', 'donnerstag', 'giovedì'], ['friday', 'freitag', 'venerdì'], ['saturday', 'samstag|sonnabend', 'sabato']]
+const MONTHS = ['january|januar|gennaio', 'february|februar|febbraio', 'march|märz|marzo', 'april|aprile', 'may|mai|maggio', 'june|juni|giugno', 'july|juli|luglio', 'august|agosto', 'september|settembre', 'october|oktober|ottobre', 'november|novembre', 'december|dezember|dicembre']
+
+/** The day a sentence names, as YYYY-MM-DD, or nothing. */
+export function dayIn(text: string, now: Date): string {
+	const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12), has = (s: string) => word(s).test(text)
+	const plus = (n: number) => { d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+	for (const [m, names] of MONTHS.entries()) {
+		const x = text.match(new RegExp(`(?<!\\p{L})(?:(\\d{1,2})(?:\\.|st|nd|rd|th|º)? ?(?:of |di )?(?:${names})|(?:${names}) (\\d{1,2}))(?![\\p{L}\\d])`, 'iu')), n = +(x?.[1] ?? x?.[2] ?? 0)
+		if (n < 1 || n > 31) continue
+		const y = d.getMonth() > m || (d.getMonth() === m && d.getDate() > n) ? d.getFullYear() + 1 : d.getFullYear(), t = new Date(y, m, n, 12)
+		return t.getMonth() === m ? `${y}-${String(m + 1).padStart(2, '0')}-${String(n).padStart(2, '0')}` : ''
+	}
+	if (has('day after tomorrow|übermorgen|dopodomani')) return plus(2)
+	if (has('tomorrow|domani') || /(?<!guten |am |jeden |\p{L})morgen(?!\p{L})/u.test(text)) return plus(1)
+	for (const [i, names] of DAYS.entries()) if (has(names.join('|'))) return plus((i - d.getDay() + 6) % 7 + 1)
+	const n = text.match(/(?<!\p{L})(?:in|tra|fra) (\d{1,2}) (?:days|tagen|giorni)/iu)
+	if (n) return plus(+n[1])
+	if (has('next week|nächste woche|nächster woche|prossima settimana|settimana prossima')) return plus(7)
+	return has('today|tonight|heute|oggi|stasera') ? plus(0) : ''
+}
+
+/** The sentence in which somebody takes something on (“I'll call them tomorrow”), or nothing. */
+export function promised(text: string, now: Date): { body: string, due: string } | null {
+	for (const raw of text.match(/[^.!?…]+(?:\.(?=\d)|\.(?= ?(?:januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember))[^.!?…]*|[.!?…]+|$)/giu) ?? []) {
+		const body = raw.trim()
+		if (body.length < 10 || body.endsWith('?') || NOT.test(body) || !VOWS.some((v) => v.test(body))) continue
+		return { body: body.replace(/[.!…]+$/, '').slice(0, 300), due: dayIn(body, now) }
+	}
+	return null
+}
+
+/** Who comes next: the first raised hand, otherwise whoever has talked least. */
+export const nextUp = <T extends { sid: string, queue: number, hand?: number | null }>(all: T[], holder: string, talk: Map<string, number>): T | undefined =>
+	all.filter((x) => x.sid !== holder).sort((a, b) => (a.hand ? a.queue || 99 : 1000) - (b.hand ? b.queue || 99 : 1000) || (talk.get(a.sid) ?? 0) - (talk.get(b.sid) ?? 0) || (a.sid < b.sid ? -1 : 1))[0]

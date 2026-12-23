@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 – 2026-12-24
+
+- New: the sword goes round. Whoever holds it has the word and passes it on; on the round table it turns towards them. A raised hand comes next, otherwise whoever has talked least. Nobody is muted by it
+- New: a given word becomes a task. Say “I'll send the contract tomorrow” while the transcript is on, and only you are asked whether it should go on your list, with the day already filled in (English, German, Italian)
+- New: three ways to follow a call in another language, side by side below the faces: original captions, translated captions, or translated and read aloud by the voice of your own computer while the others go on quietly
+- New: stand in front of your own shared screen, cut out of your camera, left or right
+- New: a board to draw on together, on paper or slate: pen, marker, shapes, sticky notes, a laser. Latecomers see everything, and it can be saved as a picture
+- New: polls with one or several answers, with faces or as numbers only, shown at once or when everybody has voted; the result goes into the meeting notes
+- New: questions from the room, which the others vote up
+- New: a small window above everything, with faces, captions and buttons, while you work in another program (Chrome and Edge)
+- “More” is sorted now: together, just for you, this meeting
+- Captions no longer lie over the faces
+- Fixed: on phones and narrow windows the side panel stayed invisible during a call
+
 ## 0.4.0 – 2026-12-23
 
 - The app is now called **Round Table**. Addresses, rooms, settings and the technical name `ritrovo` stay as they are, and so does a folder “Ritrovo” you already have

@@ -8,12 +8,18 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 | | |
 |---|---|
+| ![The sword goes round](docs/store/sword.jpg) | ![Stand in front of your slides](docs/store/front.jpg) |
+| ![A board for everybody](docs/store/board.jpg) | ![Read it or hear it in your language](docs/store/follow.jpg) |
 | ![Whisper to one person](docs/store/whisper.jpg) | ![Living places and filters](docs/store/looks.jpg) |
 | ![See who answers whom](docs/store/stars.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
 | ![Agree now, meet less](docs/store/drops.jpg) | ![One click in your calendar](docs/store/calendar.jpg) |
 | ![The meeting notes write themselves](docs/store/minutes.jpg) | ![A poster of every meeting](docs/store/poster.jpg) |
 | ![Quiet signs without a name](docs/store/signs.jpg) | ![Groups come back with results](docs/store/groups.jpg) |
 
+- **The sword goes round.** Whoever holds it has the word and passes it on: raised hands first, then whoever has talked least.
+- **A given word becomes a task.** “I'll send the contract tomorrow”, and only you are asked whether it should go on your list.
+- **Follow in your own language:** original captions, translated captions, or translated and read aloud, as you choose.
+- **Stand in front of your slides,** draw together on a **board**, ask with a **poll**, vote up **questions from the room**, and keep the call in a **small window** above everything.
 - **Whisper to one person.** Your voice leaves the room and goes over a line of its own; the others see that you whisper, not with whom.
 - **“What was that?”** Press `R` and hear the last seconds again. Kept for 30 seconds in the memory of your window, never stored or sent.
 - **Quiet signs** without your name, and a **constellation** that shows who answers whom.

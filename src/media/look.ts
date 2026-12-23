@@ -266,7 +266,7 @@ const segmenter = () => seg ??= (async () => {
 
 let line: Promise<unknown> = Promise.resolve()
 /** One picture after the other: there is one segmenter for the page, and an outline must never reach somebody else's picture. */
-const outline = (image: HTMLCanvasElement, use: (mask: CanvasImageSource) => void) => {
+export const outline = (image: HTMLCanvasElement, use: (mask: CanvasImageSource) => void) => {
 	const p = line.then(async () => {
 		const s = await segmenter()
 		let late = false
@@ -278,7 +278,7 @@ const outline = (image: HTMLCanvasElement, use: (mask: CanvasImageSource) => voi
 }
 
 /** Timers of a hidden window sleep, those of a worker do not: the picture goes on while one reads something else. */
-const ticker = (ms: number, fn: () => void) => {
+export const ticker = (ms: number, fn: () => void) => {
 	try {
 		const u = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: 'text/javascript' })), w = new Worker(u)
 		w.onmessage = fn; URL.revokeObjectURL(u)

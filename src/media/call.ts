@@ -3,6 +3,7 @@ import { root, token as csrf } from '../nc'
 import { home, mine } from '../lang'
 import { Mesh } from './mesh'
 import { dress, dresser, isPlace, loadLook, saveLook, type Back, type Look } from './look'
+import { Front, type Side } from './front'
 import { Rewind } from './rewind'
 import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
@@ -89,6 +90,8 @@ export class Call {
 	mic: MediaStreamTrack | null = null
 	cam: MediaStreamTrack | null = null
 	screen: MediaStreamTrack | null = null
+	/** Set while the own person stands in front of the shared screen. */
+	front: Front | null = null
 	prefs = loadPrefs()
 	transport: Transport | null = null
 	speaking = ''
@@ -137,7 +140,7 @@ export class Call {
 	private quiet = 0
 	private lastTalk = 0
 
-	constructor(public conn: RoomConn) {}
+	constructor(public conn: RoomConn) { if (location.hostname === 'localhost') (window as any).__rtvCall = this } // for the tests
 
 	async start(tracks: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) {
 		this.mic = tracks.mic; this.cam = tracks.cam; this.dressed(); this.conn.entering = true
@@ -298,16 +301,26 @@ export class Call {
 		if (on) {
 			try {
 				const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
-				this.screen = s.getVideoTracks()[0]
+				this.unfront(); this.screen = s.getVideoTracks()[0]
 				this.screen.contentHint = 'detail'
 				this.screen.onended = () => this.setScreen(false)
 			} catch { return }
-		} else { this.screen?.stop(); this.screen = null }
+		} else { const raw = this.front?.raw; this.unfront(); raw?.stop(); this.screen?.stop(); this.screen = null }
 		this.push(); this.flags()
+	}
+	private unfront() { const f = this.front; this.front = null; f?.close() }
+	/** Steps in front of the own shared screen, to its other side, or away from it. */
+	setFront(side: Side | null) {
+		if (!this.screen) return
+		if (!side) { if (this.front) { this.screen = this.front.raw; this.unfront(); this.push() } } else if (this.front) this.front.side = side
+		else { this.front = new Front(this.screen, () => (this.cam?.enabled ? this.cam : null), side, () => { this.setFront(null); this.problem = 'front'; this.conn.emit() }); this.screen = this.front.out; this.push() }
+		this.conn.emit()
 	}
 
 	hand(up: boolean) { this.conn.live.hand = up ? Math.floor(this.conn.now()) : 0; this.flags() }
 	react(e: string) { this.transport?.send({ k: 'react', e }); this.fly(e, this.conn.sid) }
+	/** Whether this participant runs the meeting. */
+	leads(sid: string) { const s = this.conn.sessions.find((x) => x.sid === sid); return !!s && this.isModerator(s.actor) }
 	muteAll() { this.transport?.send({ k: 'mute' }) }
 
 	/** Opens a line to one person. The own voice leaves the room before anything else happens. */
@@ -503,7 +516,7 @@ export class Call {
 		const rec = this.recorder?.stop().catch((e) => console.error('ritrovo: recording', e)), last = this.scribe?.stop()
 		this.scribe = null
 		this.meters.forEach((m) => m.stop()); this.meters.clear()
-		;[this.mic, this.cam, this.screen].forEach((x) => x?.stop())
+		;[this.mic, this.cam, this.screen, this.front?.raw].forEach((x) => x?.stop()); this.unfront()
 		this.mic = this.cam = this.screen = null
 		this.turn++; this.group = 0
 		const line = this.transport; this.transport = null

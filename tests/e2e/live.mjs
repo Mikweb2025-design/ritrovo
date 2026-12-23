@@ -10,7 +10,7 @@ try {
 	const { token: tk } = await api(A, 'POST', '/rooms', { name: 'Live words', kind: 'space', members: ['marco'] }), state = () => api(A, 'GET', `/r/${tk}/state`)
 	for (const p of [A, M]) { await p.app('/r/' + tk); await p.page.locator('.rtv-room .acts .go').click(); if (p === M) await p.page.getByRole('button', { name: 'Microphone' }).click(); await p.page.locator('.rtv-pre .go').click(); await p.page.waitForSelector('.rtv-stage') }
 	await A.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 2 && !document.querySelector('.rtv-stage .link'))
-	for (const p of [A, M]) await p.page.evaluate(() => { window.seen = []; let voice = 0; setInterval(() => { const t = performance.now(), c = [...document.querySelectorAll('.rtv-caps p:not(.ear)')].map((p) => (p.className.includes('now') ? '~' : '=') + p.querySelector('span').innerText.trim()).join(' / '); if (c && window.seen.at(-1)?.[1] !== c) window.seen.push([Math.round(t), c]) }, 50) })
+	for (const p of [A, M]) await p.page.evaluate(() => { window.seen = []; let voice = 0; setInterval(() => { const t = performance.now(), c = [...document.querySelectorAll('.rtv-caps p:not(.ear)')].map((p) => (p.className.includes('now') ? '~' : '=') + p.querySelector('span[dir]').innerText.trim()).join(' / '); if (c && window.seen.at(-1)?.[1] !== c) window.seen.push([Math.round(t), c]) }, 50) })
 	await A.page.locator('.rtv-stage footer').getByRole('button', { name: 'Captions', exact: true }).click(); const t0 = await A.page.evaluate(() => performance.now())
 	await sleep(24000); await M.page.screenshot({ path: out + '/98-live.png' })
 	const a = await A.page.evaluate(() => window.seen), m = await M.page.evaluate(() => window.seen)

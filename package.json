@@ -1,6 +1,6 @@
 {
   "name": "ritrovo",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Meetings that shrink themselves, for Nextcloud",
   "license": "AGPL-3.0-or-later",
