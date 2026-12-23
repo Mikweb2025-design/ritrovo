@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 – 2026-12-23
+
+- Fixed: calls could not start with current versions of Nextcloud Talk, which store the STUN servers as a list
+
 ## 0.1.0 – 2026-12-23
 
 First release.

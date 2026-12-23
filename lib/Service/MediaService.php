@@ -10,6 +10,7 @@ namespace OCA\Ritrovo\Service;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\IAppConfig as IGlobalConfig;
+use OCP\Exceptions\AppConfigTypeConflictException;
 use OCP\Http\Client\IClientService;
 use OCP\IURLGenerator;
 
@@ -32,7 +33,12 @@ class MediaService {
 		if (!$this->config->getAppValueBool('use_talk', true) || !$this->apps->isEnabledForAnyone('spreed')) {
 			return [];
 		}
-		return json_decode($this->global->getValueString('spreed', $key, ''), true) ?? $default;
+		try {
+			return json_decode($this->global->getValueString('spreed', $key, ''), true) ?? $default;
+		} catch (AppConfigTypeConflictException) {
+			// Newer versions of Talk declare some of their settings as lists.
+			return $this->global->getValueArray('spreed', $key, $default);
+		}
 	}
 
 	/** @return array{url:string,secret:string,verify:bool}|null */
