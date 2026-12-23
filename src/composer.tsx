@@ -4,7 +4,7 @@ import { parsePoint } from './logic'
 import { n, t, when } from './nc'
 import { call } from './room'
 import type { Person } from './types'
-import { Avatar, Icon, Modal, Switch, attempt } from './ui'
+import { Avatar, Icon, Modal, Switch, attempt, focus } from './ui'
 
 export function PeoplePicker({ value, set, exclude = [] }: { value: Person[], set: (p: Person[]) => void, exclude?: string[] }) {
 	const [q, setQ] = useState('')
@@ -81,7 +81,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 					<button type="button" role="radio" aria-checked={mode === 'meeting'} onClick={() => setMode('meeting')}>{t('Meeting with a time')}</button>
 					<button type="button" role="radio" aria-checked={mode === 'space'} onClick={() => setMode('space')}>{t('Permanent room')}</button>
 				</div>
-				<label class="f"><span>{t('What is it about?')}</span><input autofocus value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>
+				<label class="f"><span>{t('What is it about?')}</span><input ref={focus} value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>
 				<div class="f"><span>{t('Who')}</span><PeoplePicker value={who} set={setWho} /></div>
 				{mode === 'meeting' && <>
 					<div class="f"><span>{t('When')}</span>

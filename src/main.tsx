@@ -9,7 +9,7 @@ import { ApiError, RoomConn, call as api } from './room'
 import { RoomView } from './roomview'
 import { Prejoin, Stage } from './stage'
 import type { HomeRoom, Person } from './types'
-import { Icon, Toasts, attempt, explain } from './ui'
+import { Icon, Toasts, attempt, explain, focus } from './ui'
 
 const start = boot()
 // The call covers the whole page, so it lives outside the content area of Nextcloud.
@@ -37,7 +37,7 @@ function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string)
 	if (!info) return <div class="rtv-gate">{err ? <p>{err}</p> : <div class="rtv-wait" />}</div>
 	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('ritrovo.name', name) } catch { /* private window */ } try { await onIn(name, pw) } catch (x) { setErr(explain(x)) } }}>
 		<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && ' ' + t('The call is running.')}</p>
-		{!start.uid && <label class="f"><span>{t('Your name')}</span><input autofocus required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
+		{!start.uid && <label class="f"><span>{t('Your name')}</span><input ref={focus} required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
 		{info.password && <label class="f"><span>{t('Password')}</span><input type="password" required value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>}
 		{err && <p class="warn" role="alert">{err}</p>}
 		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : t('Come in')}</button></form></div>

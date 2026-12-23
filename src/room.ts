@@ -26,6 +26,7 @@ export class RoomConn {
 	admitted = true
 	error = ''
 	inCall = false
+	entering = false // on the way into a call that the server may not know yet
 	skew = 0
 	live: Live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0, direct: false }
 	onSignal: (from: string, data: any) => void = () => {}
@@ -68,6 +69,7 @@ export class RoomConn {
 
 	async refresh() {
 		const s = await this.api<State>('GET', '/state')
+		if (this.state && s.room.rev < this.rev) return // an older answer that took longer
 		this.skew = s.now - Date.now() / 1000
 		if (this.inCall && !this.callId) this.callId = s.call?.id ?? 0
 		this.state = s; this.rev = s.room.rev; this.last = Math.max(this.last, s.lastId)
@@ -76,6 +78,8 @@ export class RoomConn {
 
 	/** Do something, then show the result at once. */
 	async act(method: string, path: string, body?: unknown) {
+		// In the first moment the server does not know the call yet, and what is done then would not belong to it.
+		for (let i = 0; this.entering && !this.state?.call && i < 100; i++) { this.soon(); await new Promise((ok) => setTimeout(ok, 100)) }
 		const r = await this.api(method, path, body)
 		await this.refresh()
 		this.poke()

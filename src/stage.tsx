@@ -6,7 +6,7 @@ import { clock, n, t, time } from './nc'
 import type { RoomConn } from './room'
 import { Chat, kindOf, Marker, Minutes, MomentRow, People, Transcript } from './roomview'
 import type { Moment, Session, State } from './types'
-import { Avatar, Icon, attempt, toast, useNow } from './ui'
+import { Avatar, Icon, attempt, toast, useNow, focus } from './ui'
 
 const REACT = ['👏', '👍', '❤️', '😂', '🎉', '😮', '🙏']
 
@@ -70,14 +70,14 @@ function SilentRound({ conn, s, open, close }: { conn: RoomConn, s: State, open:
 	const saw = useRef(0) // who comes later finds the answers in the minutes, not in front of the faces
 	if (r?.state === 'open') saw.current = r.id
 	const here = conn.sessions.filter((x) => x.inCall).length
-	if (open && (!r || r.state !== 'open')) return <div class="rtv-round"><button class="rtv-ib x" aria-label={t('Close')} onClick={close}><Icon name="x" /></button><h3>{t('Silent round')}</h3><p>{t('Everyone writes an answer. Nobody sees any of them until all are shown at once, so the first voice does not decide.')}</p><form onSubmit={async (e) => { e.preventDefault(); if (q.trim() && await attempt(() => conn.act('POST', '/rounds', { question: q }))) { setQ(''); setHide(0); close() } }}><input autofocus value={q} maxLength={250} placeholder={t('Your question')} aria-label={t('Your question')} onInput={(e) => setQ(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!q.trim()}>{t('Ask')}</button></form></div>
+	if (open && (!r || r.state !== 'open')) return <div class="rtv-round"><button class="rtv-ib x" aria-label={t('Close')} onClick={close}><Icon name="x" /></button><h3>{t('Silent round')}</h3><p>{t('Everyone writes an answer. Nobody sees any of them until all are shown at once, so the first voice does not decide.')}</p><form onSubmit={async (e) => { e.preventDefault(); if (q.trim() && await attempt(() => conn.act('POST', '/rounds', { question: q }))) { setQ(''); setHide(0); close() } }}><input ref={focus} value={q} maxLength={250} placeholder={t('Your question')} aria-label={t('Your question')} onInput={(e) => setQ(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!q.trim()}>{t('Ask')}</button></form></div>
 	if (!r || hide === r.id || (r.state !== 'open' && saw.current !== r.id)) return null
 	return <div class={'rtv-round ' + r.state}>
 		{r.state === 'revealed' && <button class="rtv-ib x" aria-label={t('Close')} onClick={() => setHide(r.id)}><Icon name="x" /></button>}
 		<h3>{r.question}</h3>
 		{r.state === 'open' ? <>
 			<div class="cards">{Array.from({ length: Math.max(here, r.count) }, (_, i) => <i key={i} class={i < r.count ? 'in' : ''} />)}</div>
-			{r.mine === null ? <form onSubmit={(e) => { e.preventDefault(); if (a.trim()) attempt(() => conn.act('POST', `/rounds/${r.id}/answer`, { body: a })) }}><input autofocus value={a} maxLength={1000} placeholder={t('Your answer, still secret')} aria-label={t('Your answer')} onInput={(e) => setA(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!a.trim()}>{t('Put it down')}</button></form> : <p>{t('Your answer is on the table.')} {t('{a} of {b}', { a: r.count, b: Math.max(here, r.count) })}</p>}
+			{r.mine === null ? <form onSubmit={(e) => { e.preventDefault(); if (a.trim()) attempt(() => conn.act('POST', `/rounds/${r.id}/answer`, { body: a })) }}><input ref={focus} value={a} maxLength={1000} placeholder={t('Your answer, still secret')} aria-label={t('Your answer')} onInput={(e) => setA(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!a.trim()}>{t('Put it down')}</button></form> : <p>{t('Your answer is on the table.')} {t('{a} of {b}', { a: r.count, b: Math.max(here, r.count) })}</p>}
 			{conn.member && r.count > 0 && <button class="rtv-btn" onClick={() => attempt(() => conn.act('POST', `/rounds/${r.id}/reveal`))}>{t('Turn all over')}</button>}
 		</> : <ul class="open">{r.answers.map((x, i) => <li key={i} style={{ '--i': i } as any}><p>{x.body}</p><small>{x.name}</small></li>)}</ul>}
 	</div>
@@ -151,10 +151,13 @@ export function Prejoin({ conn, s, onJoin, onClose }: { conn: RoomConn, s: State
 			{(!secure || err) && <p class="warn">{!secure ? t('Camera and microphone need a secure address (https). You can still join and listen.') : err === 'mic' ? t('No access to the microphone. You can still join and listen.') : t('No access to the camera. You can join without it.')}</p>}
 			{devs.filter((d) => d.kind === 'audioinput' && d.label).length > 1 && <label class="f"><span>{t('Microphone')}</span><select value={prefs.micId} onChange={(e) => change({ micId: e.currentTarget.value })}>{devs.filter((d) => d.kind === 'audioinput').map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}</select></label>}
 			{devs.filter((d) => d.kind === 'videoinput' && d.label).length > 1 && <label class="f"><span>{t('Camera')}</span><select value={prefs.camId} onChange={(e) => change({ camId: e.currentTarget.value })}>{devs.filter((d) => d.kind === 'videoinput').map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}</select></label>}
-			<button class="rtv-btn go xl" autofocus aria-busy={busy} onClick={go}>{here.length ? t('Join') : t('Start call')}</button>
+			<button class="rtv-btn go xl" ref={focus} aria-busy={busy} onClick={go}>{here.length ? t('Join') : t('Start call')}</button>
 		</div>
 	</div>
 }
+
+/** Outside of Stage on purpose: a component made anew on every render replaces its button, and a click in progress is lost. */
+const B = ({ icon, off, on, label, click, badge, cls = '' }: { icon: string, off?: boolean, on?: boolean, label: string, click: () => void, badge?: number | string, cls?: string }) => <button class={`rtv-round-b ${cls}${off ? ' off' : ''}${on ? ' on' : ''}`} aria-label={label} title={label} aria-pressed={on ?? !off} onClick={click}><Icon name={icon} off={off} />{!!badge && <i class="dot">{badge}</i>}</button>
 
 export type Layout = 'grid' | 'focus' | 'table'
 export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn: RoomConn, s: State, mini: boolean, expand: () => void, leave: () => void }) {
@@ -229,7 +232,6 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	const said = writing && s.speech.callId === s.call?.id ? s.speech.lines.filter((l) => now - l.at < 45).slice(-2) : []
 	const turn = (on: boolean) => attempt(() => conn.act('POST', '/transcript', { on }))
 	const moments = s.moments.filter((m) => m.callId === s.call?.id)
-	const B = ({ icon, off, on, label, click, badge, cls = '' }: { icon: string, off?: boolean, on?: boolean, label: string, click: () => void, badge?: number | string, cls?: string }) => <button class={`rtv-round-b ${cls}${off ? ' off' : ''}${on ? ' on' : ''}`} aria-label={label} title={label} aria-pressed={on ?? !off} onClick={click}><Icon name={icon} off={off} />{!!badge && <i class="dot">{badge}</i>}</button>
 
 	return <div class={`rtv-stage ${mode}${panel && !mini ? ' with-panel' : ''}`} ref={stage}>
 		{!mini && <Air mood={mood} lamps={lamps} table={() => stage.current?.querySelector('.tbl') ?? null} />}

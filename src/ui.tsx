@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { hueOf, initials } from './logic'
 import { root, t } from './nc'
 
+/** As ref: puts the cursor there when the element appears. The attribute autofocus only works once per page. */
+export const focus = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
+
 const paths: Record<string, string> = {
 	mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
 	cam: 'M4 7h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM15 11l6-3.5v9L15 13',

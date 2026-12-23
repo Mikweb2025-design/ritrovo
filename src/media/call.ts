@@ -76,7 +76,7 @@ export class Call {
 	constructor(public conn: RoomConn) {}
 
 	async start(tracks: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) {
-		this.mic = tracks.mic; this.cam = tracks.cam
+		this.mic = tracks.mic; this.cam = tracks.cam; this.conn.entering = true
 		this.joinedAt = this.conn.now()
 		audio().resume().catch(() => {}); ears()
 		const cfg = await this.conn.api('POST', '/media')
@@ -128,7 +128,7 @@ export class Call {
 		const here = this.conn.sessions.filter((s) => s.inCall).map((s) => s.sid)
 		const fresh = here.some((s) => !this.transport?.remotes.has(s))
 		this.transport?.update(here)
-		if (fresh && this.transport instanceof Sfu) window.setTimeout(() => (this.transport as Sfu).announce?.(), 1500)
+		if (fresh && this.transport instanceof Sfu) { const sfu = this.transport; window.setTimeout(() => { if (this.transport === sfu) sfu.announce() }, 1500) }
 		this.urgent()
 	}
 
@@ -273,7 +273,7 @@ export class Call {
 		;[this.mic, this.cam, this.screen].forEach((x) => x?.stop())
 		this.mic = this.cam = this.screen = null
 		this.transport?.close(); this.transport = null
-		this.conn.inCall = false; this.conn.callId = 0
+		this.conn.inCall = this.conn.entering = false; this.conn.callId = 0
 		this.conn.live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0, direct: false }
 		this.conn.onSignal = () => {}; this.conn.onSessions = () => {}; this.conn.poke = () => {}
 		this.conn.soon()
