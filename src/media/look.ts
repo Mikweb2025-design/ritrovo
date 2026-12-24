@@ -470,12 +470,13 @@ export class Dresser {
 	/** A small copy of the outline comes back without waiting for the graphics card. */
 	private ask(wide: boolean) {
 		const gl = this.gl; if (this.reading) return
-		if (!this.pack) { this.pack = gl.createBuffer()!; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pack); gl.bufferData(gl.PIXEL_PACK_BUFFER, TW * TH * 4, gl.STREAM_READ) }
-		gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo.tiny.f); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pack); gl.readPixels(0, 0, TW, TH, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+		this.pack ??= gl.createBuffer()
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo.tiny.f); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pack); gl.bufferData(gl.PIXEL_PACK_BUFFER, TW * TH * 4, gl.STREAM_READ); gl.readPixels(0, 0, TW, TH, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
 		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (sync) this.reading = { sync, wide }
 	}
 	private answer() {
-		const gl = this.gl, r = this.reading; if (!r || gl.getSyncParameter(r.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return
+		const gl = this.gl, r = this.reading; if (!r) return
+		const k = gl.clientWaitSync(r.sync, 0, 0); if (k !== gl.ALREADY_SIGNALED && k !== gl.CONDITION_SATISFIED) return
 		this.reading = null; gl.deleteSync(r.sync)
 		const a = new Uint8Array(TW * TH * 4), v = this.video; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pack); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, a); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
 		const box = tidy(a, r.wide ? new Uint8Array(a.length) : this.fixed)
@@ -505,7 +506,7 @@ export class Dresser {
 			gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.mask); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m as HTMLCanvasElement)
 			if (wide) { this.paint('copy', this.fbo.tiny, { a: 'mask' }, (u) => gl.uniform2f(u('size'), TW, TH)); this.ask(true) } else {
 				for (const o of [this.tex, this.fbo] as Record<string, any>[]) [o.line, o.last] = [o.last, o.line]
-				this.paint('merge', this.fbo.line, { mask: 'mask', then: 'then', old: 'last' }, (u) => { gl.uniform2f(u('size'), lw, lh); gl.uniform4f(u('view'), x, y, w, h); gl.uniform1f(u('calm'), this.steady ? 0.3 : -1) }); this.steady = true
+				this.paint('merge', this.fbo.line, { mask: 'mask', then: 'then', old: 'last' }, (u) => { gl.uniform2f(u('size'), lw, lh); gl.uniform4f(u('view'), x, y, w, h); gl.uniform1f(u('calm'), !this.steady ? -1 : performance.now() - this.movedAt < 500 ? 0.9 : 0.3) }); this.steady = true
 				this.paint('copy', this.fbo.tiny, { a: 'line' }, (u) => gl.uniform2f(u('size'), TW, TH)); this.ask(false)
 			}
 			this.stats.masks++; this.maskAt = performance.now(); this.told = false
