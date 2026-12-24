@@ -287,6 +287,7 @@ function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, on
 				{r.guests && <><Switch on={r.lobby} set={(lobby) => put({ lobby })} label={t('Guests wait until someone lets them in')} />
 					<label class="f"><span>{r.hasPassword ? t('New password (a password is set)') : t('Password (optional)')}</span><input value={pw} autocomplete="off" onInput={(e) => setPw(e.currentTarget.value)} /></label>
 					<div class="acts">{pw && <button class="rtv-btn s" onClick={async () => { if (await put({ password: pw })) { setPw(''); toast(t('Password saved')) } }}>{t('Save password')}</button>}{r.hasPassword && <button class="rtv-btn s" onClick={() => put({ password: '' })}>{t('Remove password')}</button>}</div></>}
+				{r.kind !== 'direct' && <Switch on={s.tape.every} set={(tape) => put({ tape })} label={t('Record every meeting')} hint={t('The browser of a member records by itself, and everybody sees it, also before joining. The film is in the chat afterwards.')} />}
 				{r.kind === 'meeting' && <Switch on={r.autoShrink} set={(autoShrink) => put({ autoShrink })} label={t('Shorten the meeting when topics are settled')} />}
 				{r.kind === 'meeting' && r.state === 'open' && r.startsAt * 1000 > Date.now() && <button class="rtv-btn" onClick={() => attempt(async () => { await conn.act('POST', '/cancel'); onClose() })}>{t('Call the meeting off')}</button>}
 			</>}

@@ -93,7 +93,7 @@ class RoomService {
 			'owner' => $uid, 'kind' => $kind, 'hue' => random_int(0, 5), 'guests' => $guests, 'lobby' => !empty($in['lobby']) ? 1 : 0,
 			'cast_on' => empty($in['cast']) ? 0 : 1, 'pass_hash' => $guests && (string)($in['password'] ?? '') !== '' ? $this->hasher->hash((string)$in['password']) : '',
 			'starts_at' => $start, 'ends_at' => $start ? $start + $minutes * 60 : 0, 'planned_end' => $start ? $start + $minutes * 60 : 0,
-			'cal_uri' => $draft ? CalendarService::PENDING : '', 'cal_object' => '', 'auto_shrink' => !empty($in['autoShrink']) ? 1 : 0, 'state' => 'open', 'saved_min' => 0,
+			'cal_uri' => $draft ? CalendarService::PENDING : '', 'cal_object' => '', 'auto_shrink' => !empty($in['autoShrink']) ? 1 : 0, 'state' => 'open', 'saved_min' => 0, 'tape' => !empty($in['tape']) ? 1 : 0,
 			'rev' => 1, 'created_at' => $now, 'active_at' => $now,
 		];
 		$speakers = !empty($in['cast']) ? $this->expand((array)($in['speakers'] ?? []), $uid) : [];

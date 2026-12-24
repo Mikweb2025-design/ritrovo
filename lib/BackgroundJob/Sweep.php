@@ -26,6 +26,7 @@ class Sweep extends TimedJob {
 		private ProtocolService $protocol,
 		private RoomService $rooms,
 		private \OCA\RoundTable\Service\ChatService $chat,
+		private \OCA\RoundTable\Service\RecordingService $tapes,
 	) {
 		parent::__construct($time);
 		$this->setInterval(300);
@@ -48,6 +49,7 @@ class Sweep extends TimedJob {
 		$this->chat->expire();
 		$this->protocol->sweep();
 		$this->speech->tidy();
+		$this->tapes->sweep();
 		// Rooms made in the calendar's editor whose event was never saved. One that people used stays.
 		foreach ($this->db->all('rtv_rooms', ['cal_uri' => CalendarService::PENDING, 'active_at' => ['<', time() - 2 * 86400]]) as $room) {
 			if ($this->db->one('rtv_calls', ['room_id' => $room['id']]) !== null || $this->db->count('rtv_messages', ['room_id' => $room['id'], 'kind' => ['text', 'file']]) > 0) {

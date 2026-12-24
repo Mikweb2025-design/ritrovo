@@ -56,6 +56,7 @@ function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string)
 		{info.cast && <span class={'rtv-onair' + (info.live ? ' on' : '')}><i /><b>{info.live ? t('LIVE') : t('Livestream')}</b></span>}<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && !info.cast && ' ' + t('The call is running.')}</p>
 		{!start.uid && <label class="f"><span>{t('Your name')}</span><input ref={focus} required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
 		{info.password && <label class="f"><span>{t('Password')}</span><input type="password" required value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>}
+		{info.taped && <p class="warn" role="note"><span><b>{info.taped === 1 ? t('Every meeting in this room is recorded.') : t('This meeting is being recorded right now.')}</b> {t('Whoever takes part can be seen and heard in it. Afterwards the film is in the chat of this room.')}</span></p>}
 		{err && <p class="warn" role="alert">{err}</p>}
 		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : info.cast ? t('Take a seat') : t('Come in')}</button></form></div>
 }

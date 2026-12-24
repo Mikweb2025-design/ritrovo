@@ -9,6 +9,7 @@ import { PulseAsk, PulseBar, usePulse } from './pulse'
 import { GroupBar, Groups } from './groups'
 import { asker, canTranslate, languages, mine as tongue, prepare, useReading } from './lang'
 import { Board, useBoard } from './board'
+import { Lamp, Told, useTape } from './tape'
 import { PollAsk, PollView, Questions, usePoll, useQuestions } from './votes'
 import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
@@ -243,6 +244,7 @@ export function Prejoin({ conn, s, onJoin, onClose }: { conn: RoomConn, s: State
 		</div>
 		<div class="info"><h2>{s.room.name}</h2>
 			<p>{here.length ? t('Inside: {names}', { names: here.map((x) => x.name).join(', ') }) : t('You are the first.')}</p>
+			<Told s={s} all={here} />
 			{(!secure || err) && <p class="warn">{!secure ? t('Camera and microphone need a secure address (https). You can still join and listen.') : err === 'look' ? t('This browser can not change the background. Your room stays hidden until you choose “My room”.') : err === 'mic' ? t('No access to the microphone. You can still join and listen.') : t('No access to the camera. You can join without it.')}</p>}
 			{looks && <Looks look={look} set={wear} cam={cam} />}
 			{!looks && devs.filter((d) => d.kind === 'audioinput' && d.label).length > 1 && <label class="f"><span>{t('Microphone')}</span><select value={prefs.micId} onChange={(e) => change({ micId: e.currentTarget.value })}>{devs.filter((d) => d.kind === 'audioinput').map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}</select></label>}
@@ -287,7 +289,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	call.brisk = interpreter.on && (!!bridge || lone)
 	const closeBridge = () => { setBridge(null); interpreter.stop() }
 	useEffect(() => { if (bridge && (mini || group)) closeBridge() }, [mini, group])
-	const board = useBoard(call, group), poll = usePoll(call, group), qs = useQuestions(call, group), [polling, setPolling] = useState(false)
+	const board = useBoard(call, group), poll = usePoll(call, group), qs = useQuestions(call, group), [polling, setPolling] = useState(false), tape = useTape(call, conn, s, { board, poll, gauge })
 	const screens = all.filter((x) => (x.sid === conn.sid ? !!call.screen : x.screen && (call.transport?.remotes.get(x.sid)?.screen.getTracks().length ?? 0) > 0))
 	const [ownScreen, setOwnScreen] = useState<MediaStream | null>(null)
 	useEffect(() => setOwnScreen(call.screen ? new MediaStream([call.screen]) : null), [call.screen])
@@ -355,7 +357,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		spots.current = next
 	}, [mode, all.map((x) => x.sid).join(), panel, mini, box.w, box.h, main?.sid])
 	const free = freeToGo(s.points, s.me.id)
-	const problem: Record<string, string> = { mic: t('No access to the microphone.'), cam: t('No access to the camera.'), look: t('This browser can not change the background. Your room stays hidden until you choose “My room”.'), whisperEnd: t('The whisper is over. Your microphone is off, press M to speak to everyone.'), busy: t('This person is whispering with somebody else.'), muted: t('A moderator muted you. Press M to speak again.'), rec: t('The recording could not be saved.'), front: t('This browser can not cut you out of the picture.'), link: t('The connection to the group failed. Leave and join again.') }
+	const problem: Record<string, string> = { mic: t('No access to the microphone.'), cam: t('No access to the camera.'), look: t('This browser can not change the background. Your room stays hidden until you choose “My room”.'), whisperEnd: t('The whisper is over. Your microphone is off, press M to speak to everyone.'), busy: t('This person is whispering with somebody else.'), muted: t('A moderator muted you. Press M to speak again.'), rec: t('The recording could not be saved.'), recFull: t('There is not enough space in your files for a recording.'), front: t('This browser can not cut you out of the picture.'), link: t('The connection to the group failed. Leave and join again.') }
 	const writing = !!s.call?.transcript && !group
 	const [told, setTold] = useState(0), [caps, setCaps] = useState(true)
 	// A sentence is shown when it arrives, however long the writing took, and stays as long as reading it takes.
@@ -398,7 +400,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 
 	return <div class={`rtv-stage ${mode}${panel && !mini ? ' with-panel' : ''}${split && !mini ? ' split' : ''}`} ref={stage} onMouseMove={lean}>
 		{!mini && <Air key={'g' + group} world={world} mood={mood} lamps={lamps} table={() => stage.current?.querySelector('.tbl') ?? null} />}
-		{!mini && <header><div class="ti"><b>{s.room.name}</b><small title={call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}>{s.call ? clock(now - s.call.startedAt) : ''}</small></div>{cast && <OnAir cast={cast} now={now} />}<Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
+		{!mini && <header><div class="ti"><b>{s.room.name}</b><small title={call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}>{s.call ? clock(now - s.call.startedAt) : ''}</small></div>{cast && <OnAir cast={cast} now={now} />}<Lamp s={s} all={all} /><Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
 			<button class="rtv-viewb" data-opens aria-label={t('View')} title={t('View')} aria-expanded={views} onClick={() => { setViews(!views); setMore(false) }}><Icon name={layout} /></button></header>}
 		<div class="room" ref={room} onClick={mini ? expand : undefined}>
 			{mode === 'stars' && <Flow call={call} />}
@@ -490,7 +492,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 					!split && { icon: 'realm', label: t('Map of the realm'), hint: t('What you talk about rises as a landscape.'), run: () => { setMapFrom(''); setMap(true) } },
 					{ icon: 'clock', label: t('Topics and time'), hint: t('What is still to come, and how many minutes it gets.'), run: () => setAgenda(true) },
 					conn.member && !group && { icon: 'grail', label: t('Goal of the meeting'), hint: t('A grail that fills as you get there.'), run: () => setGoal(true) },
-					conn.member && (call.recorder ? { icon: 'rec', label: t('Stop recording'), hint: t('The recording is then saved to your files.'), run: () => call.recorder!.stop() } : { icon: 'rec', label: t('Record to my files'), hint: t('Picture and sound. Everybody sees that you record.'), run: () => { call.record(() => room.current, s.room.name) } }),
+					conn.member && (call.recorder || tape.other ? { icon: 'rec', label: tape.other ? t('Stop recording this call') : t('Stop recording'), hint: tape.other ? t('What was recorded so far is kept.') : t('The recording is then saved to your files.'), run: tape.stop } : { icon: 'rec', label: t('Record to my files'), hint: t('Picture and sound. Everybody sees that you record.'), run: () => { call.record() } }),
 					writing ? { icon: 'quote', label: t('Show the transcript'), hint: t('Every sentence, with the name of who said it.'), run: () => setPanel('said') } : conn.member && { icon: 'quote', label: t('Write down what is said'), off: !s.speech.can, hint: s.speech.can ? t('A transcript for all, and meeting notes at the end.') : t('Needs speech recognition on this Nextcloud, for example the app Local Whisper.'), run: () => { turn(true) } },
 					writing && conn.member && { icon: 'x', label: t('Stop the transcript'), hint: t('What was written so far stays.'), run: () => { turn(false) } },
 					conn.member && !cast && !split && { icon: 'lantern', label: t('Lanterns'), hint: t('End together: one thought from everybody.'), off: s.rounds.some((r) => r.state === 'open'), run: () => setSkyAsk(true) },

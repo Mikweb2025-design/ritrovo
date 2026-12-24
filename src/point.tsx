@@ -58,7 +58,7 @@ export function Pointers({ call, owner, me }: { call: Call, owner: string, me: {
 			if (!(e.buttons & 1)) return
 			const [x, y] = at(e)
 			if (x < 0 || y < 0 || x > 1 || y > 1) return
-			put(me.sid, me.actor, me.name, x, y)
+			put(me.sid, me.actor, me.name, x, y); call.onPoint?.(owner, x, y)
 			const now = performance.now()
 			if (now - sent > 70 || e.type === 'pointerdown') { sent = now; call.transport?.send({ k: 'pt', o: owner, x: +x.toFixed(4), y: +y.toFixed(4) }) }
 		}
