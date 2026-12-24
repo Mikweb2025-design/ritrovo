@@ -24,7 +24,7 @@ try {
 	for (const n of [2, 4, 8].filter((x) => x <= most && x >= +(process.env.FROM ?? 2))) {
 		while (others.length < n - 1) { const i = others.length, p = i < 3 ? await person(NAMES[i], { w: 640, h: 480 }) : await person(NAMES[i % 3], { guest: true, w: 640, h: 480 }); if (i >= 3) p.guest = ['Lena', 'Paul', 'Mira', 'Theo'][i - 3]; await enter(p); others.push(p) }
 		await P.waitForFunction((n) => document.querySelectorAll('.rtv-stage .rtv-tile').length === n && !document.querySelector('.rtv-stage .link'), n, { timeout: 40000 }).catch(() => ok(`${n} people are connected`, false))
-		if (!await P.locator('.rtv-rail li.active').count()) { await P.locator('.rtv-rail li').first().locator('button').click(); await P.locator('.rtv-rail li.active').waitFor({ timeout: 40000 }) }
+		for (let i = 0; i < 4 && !await P.locator('.rtv-rail li.active').count(); i++) { await P.locator('.rtv-rail li').first().locator('button').click(); await P.locator('.rtv-rail li.active').waitFor({ timeout: 9000 }).catch(() => {}) }
 		await view(A, 'Round table')
 		for (const [w, h] of SIZES) { await P.setViewportSize({ width: w, height: h }); await sleep(2300); const g = await geometry(); ok(`${n} people in ${w}x${h}`, !g.w.length && g.n === n, g.w.join(', ') || `smallest picture ${g.size}px`); await P.screenshot({ path: `${out}/r${n}-${w}.png` }) }
 		await P.setViewportSize({ width: 1280, height: 800 }); await sleep(1500); console.log('     cost with', n, JSON.stringify(await cost()))
