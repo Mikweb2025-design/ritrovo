@@ -79,7 +79,7 @@ export function QuestHall({ s, conn, group, away, setAway }: { s: State, conn: R
 		return () => { x?.stop(); brush.current = null }
 	}, [on])
 	if (!on) return null
-	const done = list!.filter((q) => q.fate === 'done').length, left = s.promises
+	const done = list!.filter((q) => q.fate === 'done').length, left = Math.max(s.promises ?? 0, list!.filter((q) => !q.fate).length) // guests only know what hangs here
 	return <section class={'rtv-quests' + (flat ? ' flat' : '')} ref={root} tabIndex={-1} role="dialog" aria-label={t('Promises from earlier')} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setAway(true) } }}>
 		<canvas ref={cv} aria-hidden="true" />
 		<header><div><h2>{t('What became of it?')}</h2><p aria-live="polite">{list!.length || left ? left ? n('%n promise is waiting', '%n promises are waiting', left) + (done ? ' · ' + n('%n fulfilled', '%n fulfilled', done) : '') : t('Everything is settled. The table is free for something new.') : t('Nothing is waiting from earlier.')}</p></div>

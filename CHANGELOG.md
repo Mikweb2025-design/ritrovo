@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1 – 2026-12-24
+
+- The black knight speaks in whole sentences: what can go wrong, and the question you have to answer
+- Guests see how many promises are still waiting instead of “everything is settled”
+
 ## 0.14.0 – 2026-12-24
 
 - New: **the black knight**. Call him before a decision counts. He rides out of the fog and names its three weakest points; the table answers. A good answer cracks his armour, and when all three are parried he burns away: your decision holds. What nobody can answer is kept as an open question. An AI speaks for him, and the last word is always yours (needs an AI service)
