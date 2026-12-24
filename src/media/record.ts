@@ -82,8 +82,9 @@ class Reel {
 					this.bad = key; this.wait = []; this.part = null; this.held = 0
 					this.onBad(); return
 				}
-				pause = Math.min(15000, (pause || 500) * 2)
-				await wait(pause * (0.7 + Math.random() * 0.6))
+				pause = Math.min(code ? 15000 : 4000, (pause || 500) * 2)
+				// The moment the line is back everything goes out: until then it is only in the memory of this window.
+				await new Promise<void>((ok) => { const go = () => { clearTimeout(i); removeEventListener('online', go); ok() }, i = setTimeout(go, pause * (0.7 + Math.random() * 0.6)); addEventListener('online', go) })
 			}
 		}
 	}
@@ -137,6 +138,8 @@ export class Film {
 	private off: (() => void)[] = []
 	private rate = 0; private last = 0; private cost = 5; private painted = 0; private asked = 0; private checked = 0; private easy = 0; private slowed = 0
 	private wired = 0
+	/** Where the words begin; cards stand above them. */
+	private low = H - PAD - 12
 	private shut = 1
 	private born = 0
 	private stopping: Promise<boolean> | null = null
@@ -352,7 +355,7 @@ export class Film {
 	/** What is shown large, if anything: whatever was opened last. */
 	private main(all: ReturnType<Film['people']>, ms: number) {
 		const on: { id: string, name: string, track?: MediaStreamTrack, v?: HTMLVideoElement }[] = all.filter((p) => p.screen && p.screen.readyState === 'live').map((p) => ({ id: 's' + p.sid, name: t('{name} shares the screen', { name: p.name }), track: p.screen! }))
-		if (this.call.show?.board?.open()) on.push({ id: 'board', name: t('Whiteboard') })
+		if (this.call.show?.board?.open()) on.push({ id: 'board', name: t('Board') })
 		if (this.chair) on.push({ id: 'chair', name: '', v: this.chair.v })
 		for (const k of this.opened.keys()) if (!on.some((x) => x.id === k)) this.opened.delete(k)
 		for (const x of on) if (!this.opened.has(x.id)) this.opened.set(x.id, ms)
@@ -482,11 +485,12 @@ export class Film {
 			g.font = face(700, 15); g.fillStyle = '#8a5a00'; g.fillText(this.fit(q.anon ? t('A question from the audience') : t('{name} asks', { name: q.name }), w - 60), (W - w) / 2 + 30, y + 28)
 			g.font = face(650, 24); g.fillStyle = NIGHT; l.forEach((x, i) => g.fillText(x, (W - w) / 2 + 30, y + 60 + i * 32))
 		}
+		this.low = Math.min(H - PAD - 12, y - (rows.length || q ? 6 : 0))
 	}
 
 	/** Decisions as they are taken, and the vote that led there. */
 	private cards(ms: number) {
-		const g = this.g, s = this.call.conn.state!
+		const g = this.g, s = this.call.conn.state!, right = W - PAD - 12 - (this.opened.size ? 234 : 0) // not in front of the faces
 		for (const m of s.moments) if (!this.known.has(m.id)) { this.known.add(m.id); if ((m.kind === 'decision' || m.kind === 'task') && m.callId === s.call?.id) this.news.push({ m, at: 0 }) }
 		const n = this.news[0]
 		if (n) {
@@ -504,7 +508,7 @@ export class Film {
 		const p = this.call.show?.poll
 		if (p && (!p.end || Date.now() - p.end < 12000)) {
 			g.save(); g.font = face(650, 20)
-			const w = 372, head = this.lines(p.q, w - 44, 3), h = head.length * 26 + 44 + p.a.length * 46 + 22, x = W - PAD - 12 - w, y = H - PAD - 12 - h, top = Math.max(1, ...p.n)
+			const w = 372, head = this.lines(p.q, w - 44, 3), h = head.length * 26 + 44 + p.a.length * 46 + 22, x = right - w, y = this.low - h, top = Math.max(1, ...p.n)
 			this.box(x, y, w, h, 18, '#1b1e40f2', '#ffc65c90', 1.5)
 			g.font = face(700, 14); g.fillStyle = GOLD; g.fillText(p.end ? t('Result') : t('Poll'), x + 22, y + 28)
 			g.font = face(650, 20); g.fillStyle = '#fff'; head.forEach((q, i) => g.fillText(q, x + 22, y + 54 + i * 26))
@@ -517,7 +521,7 @@ export class Film {
 			g.font = face(550, 14); g.fillStyle = '#ffffff90'; g.fillText(t('{n} of {of} have voted', { n: p.t, of: p.of }), x + 22, y + h - 14)
 			g.restore()
 		} else if (this.call.show?.gauge) {
-			const q = this.call.show.gauge, w = 460, x = W - PAD - 12 - w, y = H - PAD - 12 - 136
+			const q = this.call.show.gauge, w = 460, x = right - w, y = this.low - 136
 			this.box(x, y, w, 136, 18, '#1b1e40f2', '#ffc65c90', 1.5)
 			g.font = face(650, 19); g.fillStyle = '#fff'; this.lines(q.q, w - 44, 2).forEach((l, i) => g.fillText(l, x + 22, y + 32 + i * 24))
 			this.box(x + 22, y + 90, w - 44, 4, 2, '#ffffff30')

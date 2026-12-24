@@ -25,6 +25,7 @@ const at = (p) => p.page.evaluate(() => { const c = window.__rtvCall; return c.r
 const [A, M, S, G] = await Promise.all([person('anna'), person('marco'), person('sofia'), person('jonas', { guest: true })])
 const room = { name: 'The spring campaign', kind: 'space', guests: true, lobby: false, members: ['marco', 'sofia'], points: [{ title: 'Budget for the spring', minutes: 10 }], tape: true }
 const { token } = await api(A, 'POST', '/rooms', room)
+for (const p of [A, M, S, G]) p.page.setDefaultTimeout(30000) // other things may run on this machine
 
 // ---- told before anybody comes in
 await A.app('/r/' + token); await A.page.locator('.rtv-room .acts .go').first().click()
@@ -32,6 +33,10 @@ ok('the pre-join screen says it', await has(A, '.rtv-pre .rtv-told')); await A.p
 await A.page.locator('.rtv-pre .x').click()
 await G.page.goto(`${URL_}/index.php/apps/roundtable/r/${token}`)
 ok('the door for guests says it', await has(G, '.rtv-gate .warn')); await G.page.screenshot({ path: dir + '/2-door.png' })
+
+// The spoken films of the cast have long pauses: for the ears of this test both voices are steady tones.
+for (const [p, hz] of [[A, 330], [M, 520]]) await p.page.addInitScript((hz) => { const real = navigator.mediaDevices?.getUserMedia.bind(navigator.mediaDevices); if (real) navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); if (!c.audio) return s; s.getAudioTracks().forEach((x) => { x.stop(); s.removeTrack(x) }); const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(), d = a.createMediaStreamDestination(); o.frequency.value = hz; g.gain.value = 0.3; o.connect(g).connect(d); o.start(); s.addTrack(d.stream.getAudioTracks()[0]); return s } }, hz)
+await A.app('/r/' + token); await has(A, '.rtv-room .acts')
 
 // ---- records by itself
 await join(A); ok('it begins by itself', await has(A, '.rtv-tape.on', 15000)); await A.page.waitForFunction(() => window.__rtvCall.recorder)
@@ -41,7 +46,7 @@ ok('only one records', await M.page.evaluate(() => !window.__rtvCall.recorder))
 await mic(M, false); await wait(700); const aAlone = await at(A); await wait(4000)
 await mic(M, true); await mic(A, false); await wait(900); const mAlone = await at(A); await wait(4000)
 await mic(M, false); await wait(900); const quiet = await at(A); await wait(3000); await mic(M, true); await mic(A, true)
-const topic = (await api(A, 'GET', `/r/${token}/state`)).points[0]; await api(A, 'PUT', `/r/${token}/points/${topic.id}`, { state: 'active' }).catch(() => {}); await wait(500)
+const topic = (await api(A, 'GET', `/r/${token}/state`)).points[0]; await api(A, 'POST', `/r/${token}/points/${topic.id}/go`); await wait(500)
 const before = await at(A)
 await G.page.locator('input:visible').first().fill('Gwen'); await G.page.keyboard.press('Enter'); await join(G)
 ok('the guest sees it in the call', await has(G, '.rtv-tape.on')); await G.page.screenshot({ path: dir + '/3-guest.png' })
@@ -112,7 +117,7 @@ const f2 = await fetchFilm(S, token, l[1], 'two'), long2 = +probe(f2, 'format=du
 const hid = [long2 - 4, long2 - 2.5, long2 - 1].map((x) => grey(f2, x)); ok('the hidden window went on filming', differ(hid[0], hid[1]) + differ(hid[1], hid[2]) > 0.05, differ(hid[0], hid[1]).toFixed(2)); frame(f2, long2 - 2, 'g-hidden')
 
 // ---- it can be watched, with the words of the call beside it
-await S.page.reload(); await S.page.locator('.rtv-file', { hasText: '.webm' }).first().click(); await wait(2500); await S.page.screenshot({ path: dir + '/4-replay.png' })
+await S.app('/chat/' + token); await S.page.locator('.rtv-file .see', { hasText: '.webm' }).first().click(); await wait(2500); await S.page.screenshot({ path: dir + '/4-replay.png' })
 ok('it plays in the conversation', await S.page.evaluate(() => { const v = [...document.querySelectorAll('video')].find((x) => x.videoWidth === 1280); return !!v && Number.isFinite(v.duration) && v.duration > 10 }))
 if (box) { occ('background-job:list', '-c', 'OCA\\RoundTable\\BackgroundJob\\Sweep'); ok('nothing is left behind', sql(`select count(*) from oc_rtv_tapes where state<>'done'`) === '0', sql(`select id,state,parts,tries from oc_rtv_tapes where state<>'done'`)) }
 await api(S, 'DELETE', '/r/' + token).catch(() => {})

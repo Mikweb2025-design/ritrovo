@@ -1242,7 +1242,6 @@ OC.L10N.register(
     "The groups talk among themselves": "Die Gruppen reden unter sich",
     "The livestream begins in a moment": "Der Livestream beginnt gleich",
     "{name} shares the screen": "{name} teilt den Bildschirm",
-    "Whiteboard": "Tafel",
     "and {n} more": "und {n} weitere",
     "{n} of {of} have voted": "{n} von {of} haben abgestimmt",
     "The media server does not answer.": "Der Medienserver antwortet nicht.",
