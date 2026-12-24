@@ -32,5 +32,5 @@ export type Level = 'all' | 'mention' | 'none'
 export interface Waiting { id: number, body: string, at: number, thread: number }
 export interface Presence { s: string, icon: string, text: string }
 /** A conversation in the list of the chat. */
-export interface Talk { token: string, kind: 'space' | 'meeting' | 'direct', hue: number, picture?: string, name: string, with: string, self: boolean, status: Presence | null, unread: number, notify: Level, fav: boolean, live: boolean, at: number, last: { id: number, mine: boolean, name: string, kind: string, body: string, voice: boolean } | null }
+export interface Talk { token: string, kind: 'space' | 'meeting' | 'direct', hue: number, picture?: string, name: string, with: string, self: boolean, status: Presence | null, unread: number, notify: Level, fav: boolean, may?: boolean, live: boolean, at: number, last: { id: number, mine: boolean, name: string, kind: string, body: string, voice: boolean } | null }
 export interface Found extends Message { room: string, token: string }

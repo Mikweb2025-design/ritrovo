@@ -1,3 +1,4 @@
+import { pixels, type Pixels } from './pixels'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { boot, n, t } from './nc'
 import type { Parcel } from './room'
@@ -47,7 +48,7 @@ export function useTray() {
 const LONG = 2560
 /** Makes a photo light enough for the road. Where it was taken stays out of it. */
 async function light(file: File): Promise<{ file: File, w: number, h: number }> {
-	const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null)
+	const bmp = await pixels(file).catch(() => null)
 	if (!bmp) return { file, w: 0, h: 0 }
 	const { width, height } = bmp, k = Math.min(1, LONG / Math.max(width, height)), w = Math.round(width * k), h = Math.round(height * k)
 	try {
@@ -68,7 +69,7 @@ export async function pack(items: Item[], original: boolean): Promise<Parcel[]> 
 	for (const x of items) {
 		if (x.film) out.push({ file: x.file, src: x.src, ...await measure(x.src) })
 		else if (!x.pic) out.push({ file: x.file, src: '', w: 0, h: 0 })
-		else if (original) { const b = await createImageBitmap(x.file, { imageOrientation: 'from-image' }).catch(() => null); out.push({ file: x.file, src: b ? x.src : '', w: b?.width ?? 0, h: b?.height ?? 0 }); b?.close() }
+		else if (original) { const b = await pixels(x.file).catch(() => null); out.push({ file: x.file, src: b ? x.src : '', w: b?.width ?? 0, h: b?.height ?? 0 }); b?.close() }
 		else { const l = await light(x.file); if (l.w && l.file !== x.file) out.push({ ...l, src: URL.createObjectURL(l.file) }); else out.push({ ...l, src: l.w ? x.src : '' }) }
 	}
 	return out
@@ -77,7 +78,7 @@ export async function pack(items: Item[], original: boolean): Promise<Parcel[]> 
 const INKS = ['#ff4d4d', '#ffc65c', '#3fd0b4', '#ffffff', '#12142b']
 /** Circle something, point at it, cross it out, before anybody sees the picture. */
 function Draw({ item, done, close }: { item: Item, done: (f: File) => void, close: () => void }) {
-	const cv = useRef<HTMLCanvasElement>(null), img = useRef<ImageBitmap | null>(null), lines = useRef<{ ink: string, p: [number, number][] }[]>([]), [ink, setInk] = useState(INKS[0]), [, draw] = useState(0)
+	const cv = useRef<HTMLCanvasElement>(null), img = useRef<Pixels | null>(null), lines = useRef<{ ink: string, p: [number, number][] }[]>([]), [ink, setInk] = useState(INKS[0]), [, draw] = useState(0)
 	const paint = () => {
 		const c = cv.current, b = img.current
 		if (!c || !b) return
@@ -90,7 +91,7 @@ function Draw({ item, done, close }: { item: Item, done: (f: File) => void, clos
 	}
 	useEffect(() => {
 		let on = true
-		createImageBitmap(item.file, { imageOrientation: 'from-image' }).then((b) => { if (!on) return b.close(); img.current = b; const k = Math.min(1, LONG / Math.max(b.width, b.height)), c = cv.current!; c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); paint() }).catch(() => { toast(t('This picture can not be drawn on here.')); close() })
+		pixels(item.file).then((b) => { if (!on) return b.close(); img.current = b; const k = Math.min(1, LONG / Math.max(b.width, b.height)), c = cv.current!; c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); paint() }).catch(() => { toast(t('This picture can not be drawn on here.')); close() })
 		return () => { on = false; img.current?.close() }
 	}, [])
 	const spot = (e: PointerEvent): [number, number] => { const c = cv.current!, r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * c.width, (e.clientY - r.top) / r.height * c.height] }

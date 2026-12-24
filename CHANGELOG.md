@@ -4,6 +4,9 @@
 
 - Better: **translations are read by a real voice**. An administrator can connect a natural voice (any service that speaks the language of OpenAI, also one of your own such as LocalAI), with one model for each language. Without one, or when it is too slow, the best voice of the device reads. Until now it could be one of the joke voices that Apple mixes in with the real ones
 - New: choose who reads aloud, next to the language. The voice says a sentence at once, so you hear what it is like
+- Fixed: **the black knight on an iPhone**. He held up the whole page while he was being drawn, and the keyboard covered the field and the button. He is now prepared beside the page, needs far less of the telephone, and stays as a picture if the graphics card gives up
+- Fixed: **the picture of a group can be changed on an iPhone**, also with an older Safari that opens photos in another way. The same goes for photos sent in the chat
+- New: "Change the picture" is in the menu of every group you look after (hold it down), and touching the head of a conversation opens its details
 
 ## 0.18.0 – 2026-12-24
 

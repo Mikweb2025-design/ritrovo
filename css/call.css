@@ -885,3 +885,20 @@
 
 /* Who reads aloud, beside the language */
 .rtv-caps .how:has(label + label) { grid-template-columns: auto auto; justify-content: end; column-gap: 10px; } .rtv-caps .how:has(label + label) .pick { grid-column: 1 / -1; } .rtv-caps .how label + label select { width: 150px; } .rtv-caps .how:has(label + label) label select { width: 138px; }
+/* The knight as a picture: at once, and wherever the graphics card gives up */
+.rtv-knight .figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-mask: linear-gradient(90deg, #000 78%, transparent); mask: linear-gradient(90deg, #000 78%, transparent); }
+.rtv-knight .figure canvas { transition: opacity .5s; }
+@media (max-width: 800px) {
+	.rtv-knight .figure img { -webkit-mask: linear-gradient(#000 80%, transparent); mask: linear-gradient(#000 80%, transparent); }
+	.rtv-knight .figure { height: min(34vh, 34svh); }
+	.rtv .rtv-knight form .rtv-btn { flex: 1 0 100%; min-height: 48px; }
+	.rtv .rtv-knight .ways button { min-height: 40px; }
+}
+/* The keyboard is up: only what one writes and the button beside it */
+.rtv-knight.keys { position: fixed; inset: calc(var(--top) + 6px) 6px auto; width: auto; margin: 0; max-height: calc(var(--high) - 12px); z-index: 60; animation: none; }
+.rtv-knight.keys :is(.figure, .tip, .made, footer) { display: none; }
+.rtv-knight.keys .deed { padding: 14px 16px 16px; }
+.rtv .rtv-knight.keys :is(li form, .row) { flex-wrap: nowrap; }
+.rtv .rtv-knight.keys input { flex: 1 1 0; }
+.rtv .rtv-knight.keys form .rtv-btn { flex: none; }
+.rtv-knight.ask .figure:not(.flat) img { transform: scale(.5); opacity: .55; }

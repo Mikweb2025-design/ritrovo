@@ -63,7 +63,7 @@ function Results({ what, q, open }: { what: 'mentions' | 'stars' | 'search', q: 
 }
 
 const List = memo(function List({ chats, active, open, tables }: { today: string, chats: Talk[] | null, active: string, open: (t: string, id?: number) => void, tables: () => void }) {
-	const [q, setQ] = useState(''), [f, setF] = useState<Filter>(''), [fresh, setFresh] = useState<'' | 'any' | 'group'>(''), [menu, setMenu] = useState(''), [leave, setLeave] = useState<Talk | null>(null), hold = useRef(0), held = useRef(false), [people, setPeople] = useState<Person[]>([]), rest = useRef(0)
+	const [q, setQ] = useState(''), [f, setF] = useState<Filter>(''), [fresh, setFresh] = useState<'' | 'any' | 'group'>(''), [menu, setMenu] = useState(''), [leave, setLeave] = useState<Talk | null>(null), [face, setFace] = useState(''), hold = useRef(0), held = useRef(false), [people, setPeople] = useState<Person[]>([]), rest = useRef(0)
 	useEffect(() => { if (q.trim().length < 2) { setPeople([]); return } const i = setTimeout(() => api<Person[]>('GET', '/people?q=' + encodeURIComponent(q)).then((l) => setPeople(l.filter((p) => !p.group))).catch(() => {}), 200); return () => clearTimeout(i) }, [q])
 	const s = q.trim().toLowerCase(), all = (chats ?? []).filter((c) => (!s || title(c).toLowerCase().includes(s)) && (f !== 'unread' || c.unread > 0 || c.token === active))
 	const strangers = people.filter((p) => !chats?.some((c) => c.with === p.id))
@@ -76,6 +76,7 @@ const List = memo(function List({ chats, active, open, tables }: { today: string
 			{ icon: 'star', label: c.fav ? t('No longer a favourite') : t('Favourite'), run: () => change(c, { fav: !c.fav }) },
 			{ icon: c.notify === 'none' ? 'bell' : 'mute', label: c.notify === 'none' ? t('Tell me again') : t('Mute'), run: () => change(c, { notify: c.notify === 'none' ? (c.kind === 'direct' ? 'all' : 'mention') : 'none' }) },
 			{ icon: 'clock', label: t('Hide until something new comes'), run: () => change(c, { hidden: true }).then((ok) => { if (ok && c.token === active) open('') }) },
+			c.kind !== 'direct' && c.may && { icon: 'photo', label: c.picture ? t('Change the picture') : t('Add a picture'), run: () => setFace(c.token) },
 			c.kind !== 'direct' && { icon: 'door', label: t('Leave the group'), bad: true, run: () => setLeave(c) }]} />}</li>
 	const part = (name: string, l: Talk[], more?: any) => (l.length > 0 || more) && <section key={name}><h3>{name}{more}</h3><ul>{l.map(row)}</ul></section>
 	const pick = (x: Filter) => setF(f === x ? '' : x)
@@ -94,6 +95,7 @@ const List = memo(function List({ chats, active, open, tables }: { today: string
 		</div>
 		<InstallBar />
 		{fresh && <Group group={fresh === 'group'} close={() => setFresh('')} open={open} />}
+		{chats?.filter((c) => c.token === face).map((c) => <Modal key={face} title={title(c)} onClose={() => setFace('')}><RoomPortrait token={c.token} mark={c.picture} fresh={async () => {}} /></Modal>)}
 		{leave && <Leave token={leave.token} name={title(leave)} me={boot().uid ?? ''} close={() => setLeave(null)} left={() => { keep(leave.token, null); if (leave.token === active) dispatchEvent(new Event('rtv-left')); dispatchEvent(new Event('rtv-chats')) }} />}
 	</nav>
 }, (a, b) => a.chats === b.chats && a.active === b.active && a.today === b.today)
@@ -161,7 +163,7 @@ export function ChatView({ chats, token, conn, s, fail, open, tables, join, inCa
 			: fail ? <div class="empty"><p>{fail}</p></div>
 				: !s || !conn || !r ? <div class="rtv-wait" aria-label={t('Loading')} />
 					: <><header><button class="rtv-ib back" aria-label={t('All conversations')} onClick={() => open('')}><Icon name="back" /></button>
-						{c && <Face c={c} size={40} />}<div class="ti"><h2>{c ? title(c) : r.name}</h2><p>{sub}</p></div>
+						<button class="who" aria-label={t('Details')} aria-expanded={info} onClick={() => setInfo(!info)}>{c && <Face c={c} size={40} />}<span class="ti"><h2>{c ? title(c) : r.name}</h2><p>{sub}</p></span></button>
 						<div class="acts">{!two && <button class="rtv-ib" aria-label={t('To the round table')} title={t('To the round table')} onClick={() => go(token)}><Icon name="table" /></button>}
 							{!inCall && !c?.self && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name="cam" /><span>{s.call ? t('Join') : t('Call')}</span></button>}
 							<button class="rtv-ib" aria-label={t('Details')} title={t('Details')} aria-expanded={info} onClick={() => setInfo(!info)}><Icon name="info" /></button></div></header>

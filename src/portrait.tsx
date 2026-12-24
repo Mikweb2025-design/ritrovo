@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { t, url } from './nc'
+import { pixels, type Pixels } from './pixels'
 import { ApiError, call, csrfHeaders } from './room'
 import { Icon, Modal, attempt, toast } from './ui'
 
@@ -14,7 +15,7 @@ export async function setPortrait(token: string, picture: Blob) {
 const OUT = 512
 /** A photo is moved and brought closer until it sits well in the round. */
 function Fit({ file, done, close }: { file: File, done: (b: Blob) => void, close: () => void }) {
-	const cv = useRef<HTMLCanvasElement>(null), img = useRef<ImageBitmap | null>(null), at = useRef({ x: 0, y: 0 }), pts = useRef(new Map<number, [number, number]>()), [ready, setReady] = useState(false), [zoom, setZoom] = useState(1), z = useRef(1)
+	const cv = useRef<HTMLCanvasElement>(null), img = useRef<Pixels | null>(null), at = useRef({ x: 0, y: 0 }), pts = useRef(new Map<number, [number, number]>()), [ready, setReady] = useState(false), [zoom, setZoom] = useState(1), z = useRef(1)
 	const paint = () => {
 		const c = cv.current, b = img.current
 		if (!c || !b) return
@@ -25,7 +26,7 @@ function Fit({ file, done, close }: { file: File, done: (b: Blob) => void, close
 	const near = (k: number) => { k = Math.max(1, Math.min(5, k)); at.current = { x: at.current.x * k / z.current, y: at.current.y * k / z.current }; z.current = k; setZoom(k); paint() }
 	useEffect(() => {
 		let on = true
-		createImageBitmap(file, { imageOrientation: 'from-image' }).then((b) => { if (!on) return b.close(); img.current = b; paint(); setReady(true) }).catch(() => { toast(t('This picture can not be opened. Please take another one.')); close() })
+		pixels(file).then((b) => { if (!on) return b.close(); img.current = b; paint(); setReady(true) }).catch(() => { toast(t('This picture can not be opened. Please take another one.')); close() })
 		return () => { on = false; img.current?.close() }
 	}, [])
 	return <Modal title={t('Move it into place')} onClose={close}><div class="rtv-fit">

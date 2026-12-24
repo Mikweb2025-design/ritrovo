@@ -7,22 +7,32 @@ const VERT = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`
 
 /** Returns null where there is no real graphics card; the style sheet then draws a simpler version. */
-export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brush) => void, o: { scale?: number | (() => number), fps?: number | (() => number), rest?: () => boolean, keep?: boolean } = {}) {
+export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brush) => void, o: { scale?: number | (() => number), fps?: number | (() => number), rest?: () => boolean, keep?: boolean, calm?: boolean, lost?: () => void } = {}) {
 	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: !!o.keep, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
 	if (!gl) return null
-	const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn('Round Table shader', gl.getShaderInfoLog(s)); return s }
+	const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!o.calm && !gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn('Round Table shader', gl.getShaderInfoLog(s)); return s }
 	const prog = gl.createProgram()!
 	gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, frag)); gl.linkProgram(prog)
-	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
-	gl.useProgram(prog)
-	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-	const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+	// `calm`: a large shader is translated beside the page, which stays usable meanwhile.
+	const soon = o.calm ? gl.getExtension('KHR_parallel_shader_compile') : null
+	let set = false
+	const start = () => {
+		if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false
+		gl.useProgram(prog)
+		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+		const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+		return set = true
+	}
+	if (!soon && !start()) return null
+	const gone = (e: Event) => { e.preventDefault(); if (!over) { over = true; o.lost?.() } }
+	canvas.addEventListener('webglcontextlost', gone)
 	const known = new Map<string, WebGLUniformLocation | null>()
 	const u = (k: string) => { if (!known.has(k)) known.set(k, gl.getUniformLocation(prog, k)); return known.get(k)! }
 	let quality = 1, slow = 0, good = 0, raf = 0, last = 0, seen = true, over = false, begun = performance.now()
 	const frame = (t: number) => {
 		raf = 0
 		if (over) return
+		if (!set) { if (!gl.getProgramParameter(prog, soon!.COMPLETION_STATUS_KHR)) return next(); if (!start()) { over = true; o.lost?.(); return } }
 		if (o.rest ? !o.rest() : !still()) next()
 		const gap = 1000 / ((typeof o.fps === 'function' ? o.fps() : o.fps) ?? 60) - 3
 		if (t - last < gap) { if (o.rest) next(); return }

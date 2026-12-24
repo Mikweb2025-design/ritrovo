@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { still, surface } from './gl'
-import { t } from './nc'
+import { asset, t } from './nc'
 import type { RoomConn } from './room'
 import type { Knight, State } from './types'
 import { attempt, focus, Icon } from './ui'
 
 /* A knight of black steel, traced in the graphics card. `near` brings him out of the fog, every parried blow opens a golden crack, `fall` burns him away. */
-const STEEL = `#version 300 es
+export const STEEL = (steps: number) => `#version 300 es
 precision highp float; uniform vec3 res; uniform float time, near, crack, fall, hit, rage; out vec4 o;
 float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y), mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z); }
@@ -42,7 +42,7 @@ void main() {
 	vec2 uv = (gl_FragCoord.xy / res.z - res.xy * .5) / res.y; uv.y += .02; uv += hit * .012 * vec2(sin(time * 71.), cos(time * 63.));
 	float z = mix(6.5, 2.95, near); vec3 ro = vec3(sin(time * .17) * .16, .10, z), rd = normalize(vec3(uv * .96, -1.25)); rd.xz *= rot(-sin(time * .17) * .16 / z);
 	float t = z - 1.5, m = 0.; bool on = false; float burn = 0.; vec3 p;
-	for (int i = 0; i < 72; i++) { p = ro + rd * t; vec2 d = map(p); if (d.x < .0016 * t) { burn = fbm(p * 4.6 + 3.) - fall * 1.15; if (burn > 0. || fall < .001) { on = true; m = d.y; break; } t += .05; } t += max(d.x, .002) * .86; if (t > z + 1.6) break; }
+	for (int i = 0; i < ${steps}; i++) { p = ro + rd * t; vec2 d = map(p); if (d.x < .0016 * t) { burn = fbm(p * 4.6 + 3.) - fall * 1.15; if (burn > 0. || fall < .001) { on = true; m = d.y; break; } t += .05; } t += max(d.x, .002) * .86; if (t > z + 1.6) break; }
 	float fog = fbm(vec3(uv * 2.2 + vec2(time * .05, 0.), time * .08)); vec3 red = vec3(1., .16, .05); vec4 c = vec4(0.);
 	if (on) {
 		vec2 e = vec2(.0018, 0.); vec3 n = normalize(vec3(map(p + e.xyy).x - map(p - e.xyy).x, map(p + e.yxy).x - map(p - e.yxy).x, map(p + e.yyx).x - map(p - e.yyx).x)), r = reflect(rd, n); float fr = pow(1. - max(0., dot(n, -rd)), 4.), ao = clamp(map(p + n * .06).x / .06, .25, 1.); vec3 L = normalize(vec3(-.55, .62, .55)); float dif = max(0., dot(n, L)); vec3 k;
@@ -62,33 +62,46 @@ void main() {
 	o = vec4(min(c.rgb, vec3(1.)), clamp(max(c.a, max(c.r, max(c.g, c.b)) * .9), 0., 1.));
 }`
 
+const coarse = () => matchMedia('(pointer: coarse)').matches
 /** `down` counts the parried blows. */
 function Figure({ came, down, of, gone, rage }: { came: boolean, down: number, of: number, gone: boolean, rage: boolean }) {
-	const cv = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), want = useRef({ near: 0, crack: 0, fall: 0, rage: 0 }), hit = useRef(0), was = useRef(down), brush = useRef<ReturnType<typeof surface>>(null)
+	const cv = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), [shown, setShown] = useState(false), want = useRef({ near: 0, crack: 0, fall: 0, rage: 0 }), hit = useRef(0), was = useRef(down), brush = useRef<ReturnType<typeof surface>>(null)
 	want.current = { near: came ? 1 : .22, crack: of ? down / of : 0, fall: +gone, rage: +rage }
 	useEffect(() => { if (down > was.current) hit.current = 1; was.current = down }, [down])
 	useEffect(() => { if (still()) brush.current?.wake() })
 	useEffect(() => {
+		const small = matchMedia('(pointer: coarse)').matches || innerWidth < 800; let drawn = false
 		const at: Record<string, number> = { near: 0, crack: 0, fall: 0, rage: 0 }, pace: Record<string, number> = { near: 1.5, crack: 3, fall: .55, rage: 4 }
-		const x = brush.current = surface(cv.current!, STEEL, ({ gl, u, dt }) => {
+		const x = brush.current = surface(cv.current!, STEEL(small ? 46 : 72), ({ gl, u, dt }) => {
+			if (!drawn) { drawn = true; setTimeout(() => setShown(true), 60) }
 			for (const [k, v] of Object.entries(want.current)) { at[k] = still() ? v : k === 'fall' ? Math.max(0, Math.min(1, at[k] + Math.sign(v - at[k]) * Math.min(Math.abs(v - at[k]), dt * pace[k]))) : at[k] + (v - at[k]) * Math.min(1, dt * pace[k]); gl.uniform1f(u(k), at[k]) }
 			hit.current = still() ? 0 : Math.max(0, hit.current - dt * 1.7); gl.uniform1f(u('hit'), hit.current)
-		}, { fps: 30, scale: () => Math.min(1.15, devicePixelRatio || 1) })
+		}, { fps: small ? 24 : 30, calm: true, lost: () => setFlat(true), scale: () => (small ? 0.85 : Math.min(1.15, devicePixelRatio || 1)) })
 		if (!x) setFlat(true)
 		return () => x?.stop()
 	}, [])
-	return <div class={'figure' + (flat ? ' flat' : '') + (gone ? ' gone' : '')} aria-hidden="true"><canvas ref={cv} />{flat && <Icon name="knight" />}</div>
+	return <div class={'figure' + (flat ? ' flat' : '') + (gone ? ' gone' : '')} aria-hidden="true">{(flat || !shown) && <img src={asset('img/knight.webp')} alt="" />}{!flat && <canvas ref={cv} style={{ opacity: shown ? 1 : 0 }} />}</div>
+}
+
+/** While the keyboard of a phone is up, everything moves into the part of the screen that is left. */
+function useKeys(box: { current: HTMLElement | null }) {
+	useEffect(() => {
+		const v = window.visualViewport; if (!v) return
+		const fit = () => { const e = box.current; if (!e) return; const up = innerHeight - v.height > 120 && e.contains(document.activeElement); e.classList.toggle('keys', up); e.style.setProperty('--top', v.offsetTop + 'px'); e.style.setProperty('--high', v.height + 'px'); if (up) document.activeElement!.scrollIntoView({ block: 'center' }) }
+		v.addEventListener('resize', fit); v.addEventListener('scroll', fit); return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit) }
+	})
 }
 
 export function KnightAsk({ s, conn, close }: { s: State, conn: RoomConn, close: () => void }) {
 	const [text, setText] = useState(''), [busy, setBusy] = useState(false), made = s.moments.filter((m) => m.kind === 'decision' && m.callId === s.call?.id && !m.replaced).slice(-4)
-	const go = async (body: Record<string, unknown>) => { if (busy) return; setBusy(true); close(); await attempt(() => conn.act('POST', '/knight', body)) }
-	return <form class="rtv-knight ask" aria-label={t('The black knight')} onSubmit={(e) => { e.preventDefault(); if (text.trim()) void go({ body: text.trim() }) }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
+	const go = async (body: Record<string, unknown>) => { if (busy) return; setBusy(true); if (await attempt(() => conn.act('POST', '/knight', body))) close(); else setBusy(false) }
+	const form = useRef<HTMLFormElement>(null); useKeys(form)
+	return <form ref={form} class="rtv-knight ask" aria-label={t('The black knight')} onSubmit={(e) => { e.preventDefault(); if (text.trim()) void go({ body: text.trim() }) }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
 		<button type="button" class="rtv-ib out" aria-label={t('Close')} onClick={close}><Icon name="x" /></button>
 		<Figure came={false} down={0} of={3} gone={false} rage={false} />
 		<div class="deed"><h2>{t('What shall he challenge?')}</h2><p class="tip">{t('The black knight looks for the three weakest points of a decision. Answer him, and you know that it holds. What nobody can answer is kept as an open question.')}</p>
-			{made.length > 0 && <div class="made">{made.map((m) => <button type="button" key={m.id} dir="auto" onClick={() => go({ moment: m.id })}><Icon name="decide" />{m.body}</button>)}</div>}
-			<div class="row"><input ref={focus} dir="auto" value={text} maxLength={500} placeholder={t('A decision or a plan in one sentence')} aria-label={t('A decision or a plan in one sentence')} onInput={(e) => setText(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!text.trim() || busy}>{t('Call him')}</button></div></div>
+			{made.length > 0 && <div class="made">{made.map((m) => <button type="button" key={m.id} dir="auto" disabled={busy} onClick={() => go({ moment: m.id })}><Icon name="decide" />{m.body}</button>)}</div>}
+			<div class="row"><input ref={coarse() ? undefined : focus} enterKeyHint="go" dir="auto" value={text} maxLength={500} placeholder={t('A decision or a plan in one sentence')} aria-label={t('A decision or a plan in one sentence')} onInput={(e) => setText(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!text.trim() || busy}>{t('Call him')}</button></div></div>
 	</form>
 }
 
@@ -101,7 +114,7 @@ function Blow({ k, i, conn }: { k: Knight, i: number, conn: RoomConn }) {
 		{b.state === 'weigh' && <p class="wait" role="status">{t('He weighs the answer …')}</p>}
 		{b.state === 'back' && <p class="reply" role="status" dir="auto">{b.reply || t('He is not convinced.')}</p>}
 		{b.state === 'stands' && <p class="wait">{t('Kept as an open question.')}</p>}
-		{acts && <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(url, { blow: i, text: text.trim() }) }}><input dir="auto" value={text} maxLength={600} placeholder={t('What do you answer?')} aria-label={t('Answer to: {x}', { x: b.text })} onInput={(e) => setText(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!text.trim() || busy}>{t('Answer')}</button></form>}
+		{acts && <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(url, { blow: i, text: text.trim() }) }}><input enterKeyHint="send" dir="auto" value={text} maxLength={600} placeholder={t('What do you answer?')} aria-label={t('Answer to: {x}', { x: b.text })} onInput={(e) => setText(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!text.trim() || busy}>{t('Answer')}</button></form>}
 		{acts && <p class="ways">{b.answer && <button disabled={busy} onClick={() => run(url + '/settle', { blow: i, right: false })}>{t('Our answer is good enough')}</button>}<button disabled={busy} onClick={() => run(url + '/settle', { blow: i, right: true })}>{t('He has a point')}</button></p>}
 	</div></li>
 }
@@ -109,6 +122,7 @@ function Blow({ k, i, conn }: { k: Knight, i: number, conn: RoomConn }) {
 /** He stands before the table until every blow is answered or accepted. */
 export function KnightRite({ s, conn, group, away, setAway }: { s: State, conn: RoomConn, group: number, away: number, setAway: (id: number) => void }) {
 	const k = s.call?.knight ?? null, saw = useRef(0), [gone, setGone] = useState(0), root = useRef<HTMLElement>(null)
+	useKeys(root)
 	if (k && k.state !== 'done') saw.current = k.id
 	const slow = k?.state === 'summon' || !!k?.blows.some((b) => b.state === 'weigh')
 	useEffect(() => { if (!slow) return; const i = setInterval(() => { void conn.refresh() }, 9000); return () => clearInterval(i) }, [slow])
