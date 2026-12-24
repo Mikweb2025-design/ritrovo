@@ -297,7 +297,12 @@ class RecordingService {
 			$file->delete();
 			throw $e;
 		}
-		$seen = $to->get($file->getName()); // its size is known now
+		// A file written piece by piece is still empty in the books of the server, and would be sent out empty.
+		$file->getStorage()->getUpdater()->update($file->getInternalPath());
+		$seen = $to->get($file->getName());
+		if ($seen->getSize() === 0) {
+			throw new \RuntimeException('the film is empty');
+		}
 		return ['fileId' => $seen->getId(), 'uid' => $uid, 'name' => $seen->getName(), 'mime' => $t['kind'] === 'webm' ? 'video/webm' : 'video/mp4', 'size' => (int)$seen->getSize()]
 			+ ($plan !== null ? ['seconds' => (int)round($plan['seconds'])] : []);
 	}
