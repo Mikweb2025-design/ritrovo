@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Notification;
+namespace OCA\RoundTable\Notification;
 
-use OCA\Ritrovo\AppInfo\Application;
+use OCA\RoundTable\AppInfo\Application;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\L10N\IFactory;
@@ -38,7 +38,7 @@ class Notifier implements INotifier {
 		$l = $this->l10n->get(Application::APP_ID, $languageCode);
 		$p = $n->getSubjectParameters();
 		$room = (string)($p['room'] ?? '');
-		$link = $this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $p['token'] ?? '']);
+		$link = $this->urls->linkToRouteAbsolute('roundtable.page.room', ['token' => $p['token'] ?? '']);
 		$by = (string)($p['by'] ?? '');
 		$who = $by !== '' ? ($this->users->getDisplayName($by) ?? $by) : (string)($p['byName'] ?? '');
 		$min = (int)($p['minutes'] ?? 0);
@@ -65,7 +65,7 @@ class Notifier implements INotifier {
 		if ($n->getSubject() === 'task') {
 			$a = $n->createAction();
 			$a->setLabel('add')->setParsedLabel($l->t('Add to my tasks'))->setPrimary(true)
-				->setLink($this->urls->linkToRouteAbsolute('ritrovo.home.task', ['id' => (int)($p['id'] ?? 0)]), 'POST');
+				->setLink($this->urls->linkToRouteAbsolute('roundtable.home.task', ['id' => (int)($p['id'] ?? 0)]), 'POST');
 			$n->addParsedAction($a);
 		} else {
 			$a = $n->createAction();
@@ -73,7 +73,7 @@ class Notifier implements INotifier {
 			$n->addParsedAction($a);
 			foreach ($n->getSubject() === 'horn' ? [5 => $l->t('In 5 minutes'), 0 => $l->t('Not now')] : [] as $minutes => $text) {
 				$a = $n->createAction();
-				$a->setLabel('in' . $minutes)->setParsedLabel($text)->setPrimary(false)->setLink($this->urls->linkToRouteAbsolute('ritrovo.rite.coming', ['token' => $p['token'] ?? '', 'minutes' => $minutes]), 'POST');
+				$a->setLabel('in' . $minutes)->setParsedLabel($text)->setPrimary(false)->setLink($this->urls->linkToRouteAbsolute('roundtable.rite.coming', ['token' => $p['token'] ?? '', 'minutes' => $minutes]), 'POST');
 				$n->addParsedAction($a);
 			}
 		}

@@ -1,5 +1,5 @@
 // A running call becomes a livestream; a member watches; the audience votes. node tests/e2e/stream2.mjs <dir>
-import { person, api, problems, playing } from './lib.mjs'
+import { person, api, problems, playing, tool } from './lib.mjs'
 const dir = process.argv[2]; let bad = 0
 const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', n, x) }
 const until = async (f, ms = 15000) => { const e = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > e) return v; await new Promise((r) => setTimeout(r, 200)) } }
@@ -10,7 +10,7 @@ try {
 	;({ token } = await api(A, 'POST', '/rooms', { name: 'Town hall', kind: 'space', members: ['marco', 'sofia'] }))
 	for (const p of [A, M]) { await p.app('/r/' + token); await p.page.click('.rtv-room header .rtv-btn.go'); await p.page.click('.rtv-pre .rtv-btn.go'); await has(p, '.rtv-stage') }
 	await until(async () => (await playing(A.page)).filter((x) => x.w > 0).length === 2)
-	await A.page.click('[aria-label="More"]'); await A.page.locator('.rtv-more button', { hasText: 'Make it a livestream' }).click()
+	await tool(A.page, 'Make it a livestream')
 	ok('those already talking stay on stage', await has(A, '.rtv-backstage') && await has(M, '.rtv-backstage') && await M.page.evaluate(() => !window.__rtvCall.seat && !!window.__rtvCall.cam))
 	await S.app('/r/' + token)
 	ok('a member is offered a seat', await has(S, '.rtv-room header .rtv-btn.go >> text=Take a seat'))
@@ -20,7 +20,7 @@ try {
 	ok('sees both', await until(async () => (await playing(S.page)).filter((x) => x.w > 0).length === 2, 25000))
 	// A poll reaches the audience, and its votes count.
 	await new Promise((r) => setTimeout(r, 2700))
-	await A.page.click('[aria-label="More"]'); await A.page.locator('.rtv-more button', { hasText: 'Poll' }).click()
+	await tool(A.page, 'Poll')
 	const f = A.page.locator('.rtv-poll input:not([type=checkbox])'); await f.nth(0).fill('Longer breaks?'); await f.nth(1).fill('Yes'); await f.nth(2).fill('No')
 	await A.page.locator('.rtv-poll .go').click()
 	ok('the audience gets the poll', await has(S, '.rtv-poll >> text=Longer breaks?'))
@@ -32,7 +32,7 @@ try {
 	await new Promise((r) => setTimeout(r, 1500))
 	ok('a cheating viewer changes nothing', await A.page.evaluate(() => window.__rtvCall.captions.length === 0 && window.__rtvCall.mic.enabled) && !(await A.page.locator('text=Fake?').count()) && await M.page.locator('.rtv-stage').count() === 1)
 	ok('nor does their sound or picture reach the stage', await A.page.evaluate((s) => !document.querySelector(`[data-voice="${s}"]`), sid))
-	await A.page.click('[aria-label="More"]'); await A.page.locator('.rtv-more button', { hasText: 'Back to an ordinary meeting' }).click()
+	await tool(A.page, 'Back to an ordinary meeting')
 	ok('back to a meeting: the viewer sits at the table', await until(() => S.page.evaluate(() => !window.__rtvCall.seat)) && await has(S, '.rtv-stage:not(.watch)') && await until(async () => (await playing(A.page)).length === 3))
 	ok('with the microphone off until they switch it on', await S.page.evaluate(() => !window.__rtvCall.mic))
 } catch (e) { bad++; console.log('FAIL', e.message.slice(0, 600)); await Promise.all([A, M, S].map((p, i) => p.page.screenshot({ path: `${dir}/st2-fail-${i}.png` }).catch(() => {}))) }

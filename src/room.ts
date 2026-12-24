@@ -53,7 +53,7 @@ export class RoomConn {
 
 	subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn) } }
 	emit() { this.subs.forEach((f) => f()) }
-	get headers(): Record<string, string> { return this.sid ? { 'X-Ritrovo-Sid': this.sid, 'X-Ritrovo-Key': this.key } : {} }
+	get headers(): Record<string, string> { return this.sid ? { 'X-RoundTable-Sid': this.sid, 'X-RoundTable-Key': this.key } : {} }
 	api<T = any>(method: string, path: string, body?: unknown) { return call<T>(method, `/r/${this.token}${path}`, body, this.headers) }
 	/** For answers that are not JSON. */
 	async fetch(path: string) { const r = await fetch(url(`/api/r/${this.token}${path}`), { headers: { requesttoken: csrf(), ...this.headers } }); if (!r.ok) throw new ApiError('file_gone', r.status); return r }

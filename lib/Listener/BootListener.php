@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Listener;
+namespace OCA\RoundTable\Listener;
 
-use OCA\Ritrovo\AppInfo\Application;
+use OCA\RoundTable\AppInfo\Application;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -17,10 +17,10 @@ use OCP\Util;
 class BootListener implements IEventListener {
 	public function handle(Event $event): void {
 		if ($event instanceof BeforeTemplateRenderedEvent && $event->isLoggedIn() && $event->getResponse()->getRenderAs() === 'user') {
-			Util::addScript(Application::APP_ID, 'ritrovo-boot');
+			Util::addScript(Application::APP_ID, 'roundtable-boot');
 			Util::addStyle(Application::APP_ID, 'ring');
 			if ($event->getResponse()->getApp() === 'calendar') {
-				Util::addScript(Application::APP_ID, 'ritrovo-calendar');
+				Util::addScript(Application::APP_ID, 'roundtable-calendar');
 				Util::addStyle(Application::APP_ID, 'calendar');
 			}
 		}

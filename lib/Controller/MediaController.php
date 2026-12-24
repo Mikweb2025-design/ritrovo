@@ -5,16 +5,16 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Exception\Refused;
-use OCA\Ritrovo\Service\Access;
-use OCA\Ritrovo\Service\Actor;
-use OCA\Ritrovo\Service\CastService;
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\MediaService;
-use OCA\Ritrovo\Service\RoomService;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Exception\Refused;
+use OCA\RoundTable\Service\Access;
+use OCA\RoundTable\Service\Actor;
+use OCA\RoundTable\Service\CastService;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\MediaService;
+use OCA\RoundTable\Service\RoomService;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\BruteForceProtection;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -73,7 +73,7 @@ class MediaController extends Base {
 			try {
 				$this->media->entered($this->media->place($room['token'], $s['grp']), $s['sid']);
 			} catch (\Exception $e) {
-				$this->logger->warning('Round Table: the media server did not accept a participant', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->warning('Round Table: the media server did not accept a participant', ['app' => 'roundtable', 'exception' => $e]);
 				throw new Refused('media_server', 502);
 			}
 		});
@@ -82,7 +82,7 @@ class MediaController extends Base {
 	/** Called by the media server, never by a browser. Every request is signed with the shared secret. */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	#[BruteForceProtection(action: 'ritrovoMedia')]
+	#[BruteForceProtection(action: 'roundtableMedia')]
 	public function backend(): JSONResponse {
 		$server = $this->media->server();
 		$body = (string)file_get_contents('php://input');
@@ -100,16 +100,16 @@ class MediaController extends Base {
 				if ($s === null) {
 					return $no('invalid_ticket');
 				}
-				return $this->ocs(['type' => 'auth', 'auth' => ['version' => '1.0', 'userid' => 'ritrovo:' . $s['sid'], 'user' => ['sid' => $s['sid']]]]);
+				return $this->ocs(['type' => 'auth', 'auth' => ['version' => '1.0', 'userid' => 'roundtable:' . $s['sid'], 'user' => ['sid' => $s['sid']]]]);
 			case 'room':
 				$q = $in['room'] ?? [];
 				if (($q['action'] ?? 'join') === 'leave') {
 					return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'] ?? '']]);
 				}
-				$token = preg_replace('/^ritrovo-|-g\d+$/', '', (string)($q['roomid'] ?? ''));
+				$token = preg_replace('/^roundtable-|-g\d+$/', '', (string)($q['roomid'] ?? ''));
 				$room = $this->db->one('rtv_rooms', ['token' => $token]);
 				$s = $room ? $this->db->one('rtv_sessions', ['sid' => (string)($q['sessionid'] ?? ''), 'room_id' => $room['id'], 'admitted' => 1, 'seen_at' => ['>', time() - RoomService::SESSION_TTL]]) : null;
-				if ($s === null || (!$this->cast->live($room) && !$this->cast->onStage($room, $s['actor'], $s)) || ($q['userid'] ?? '') !== 'ritrovo:' . $s['sid'] || $q['roomid'] !== $this->media->place($token, $s['grp'])) {
+				if ($s === null || (!$this->cast->live($room) && !$this->cast->onStage($room, $s['actor'], $s)) || ($q['userid'] ?? '') !== 'roundtable:' . $s['sid'] || $q['roomid'] !== $this->media->place($token, $s['grp'])) {
 					return $no('no_such_room');
 				}
 				return $this->ocs(['type' => 'room', 'room' => ['version' => '1.0', 'roomid' => $q['roomid'], 'properties' => ['name' => ''],

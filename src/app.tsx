@@ -1,42 +1,47 @@
 import { render } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { Foyer, Invited, Watch } from './cast'
 import { Composer } from './composer'
-import { HomeView, useHome } from './home'
-import { Call } from './media/call'
+import { Token } from './hall'
+import { HomeView, isPast, useHome } from './home'
+import type { Call } from './media/call'
 import { boot, t, url, when } from './nc'
 import { ApiError, RoomConn, call as api } from './room'
 import { RoomView } from './roomview'
-import { Prejoin, Stage } from './stage'
 import type { HomeRoom, Person } from './types'
-import { Icon, Toasts, attempt, explain, focus, toast } from './ui'
+import { Icon, Toasts, attempt, explain, focus, stale, toast } from './ui'
 
 const start = boot()
+type Kit = typeof import('./incall')
+let kit: Kit | null = null, coming: Promise<Kit> | null = null
+/** Fetched once, tried again if the line was down. */
+const fetchKit = () => coming ??= import('./incall').then((k) => (kit = k), (e) => { coming = null; throw e })
 // The call covers the whole page, so it lives outside the content area of Nextcloud.
 const layer = document.createElement('div')
 layer.className = 'rtv rtv-top'
 
-function Rooms({ rooms, active, open, home, plan }: { rooms: HomeRoom[], active: string, open: (t: string) => void, home: () => void, plan: () => void }) {
-	const [q, setQ] = useState('')
-	const list = rooms.filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()))
-	const now = Date.now() / 1000
-	const old = (r: HomeRoom) => r.kind === 'meeting' && !r.live && (r.state !== 'open' || r.endsAt < now - 3600)
-	const row = (r: HomeRoom) => <li key={r.token}><button class={active === r.token ? 'on' : ''} aria-current={active === r.token} onClick={() => open(r.token)}><i class={`h${r.hue}${r.live ? ' live' : ''}`} /><span><b>{r.name}</b><small>{r.live ? t('Live now') : r.state === 'cancelled' ? t('Called off') : r.kind === 'meeting' ? when(r.startsAt) : ''}</small></span>{r.unread > 0 && <em>{r.unread > 99 ? '99+' : r.unread}</em>}</button></li>
-	return <nav class="rtv-nav" aria-label={t('Rooms')}>
-		<button class={'today' + (active ? '' : ' on')} onClick={home}><Icon name="table" />{t('Today')}</button>
-		<div class="find"><input type="search" value={q} placeholder={t('Find a room')} aria-label={t('Find a room')} onInput={(e) => setQ(e.currentTarget.value)} /><button class="rtv-ib" aria-label={t('New meeting or room')} title={t('New meeting or room')} onClick={plan}><Icon name="plus" /></button></div>
-		<ul>{list.filter((r) => !old(r)).map(row)}</ul>
-		{list.some(old) && <details open={!!q}><summary>{t('Past meetings')}</summary><ul>{list.filter(old).map(row)}</ul></details>}
+/** The other rooms, under the name of this one. */
+function Rooms({ rooms, active, open, plan, close }: { rooms: HomeRoom[], active: string, open: (t: string) => void, plan: () => void, close: () => void }) {
+	const [q, setQ] = useState(''), box = useRef<HTMLElement>(null), shut = useRef(close); shut.current = close
+	useEffect(() => {
+		const key = (e: KeyboardEvent) => { if (e.key === 'Escape') shut.current() }, down = (e: PointerEvent) => { if (!box.current?.parentElement?.contains(e.target as Node)) shut.current() }
+		document.addEventListener('keydown', key); document.addEventListener('pointerdown', down)
+		return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', down) }
+	}, [])
+	const list = rooms.filter((r) => r.token !== active && (q ? r.name.toLowerCase().includes(q.toLowerCase()) : !isPast(r))).slice(0, 30)
+	return <nav class="rtv-nav" aria-label={t('Other rooms')} ref={box}>
+		<input type="search" ref={focus as any} value={q} placeholder={t('Find a room')} aria-label={t('Find a room')} onInput={(e) => setQ(e.currentTarget.value)} />
+		{list.length ? <ul>{list.map((r) => <li key={r.token}><button onClick={() => { close(); open(r.token) }}><Token points={r.points} hue={r.hue} live={!!r.live} size={38} /><span><b>{r.name}</b><small>{r.live ? t('Live now') : r.kind === 'meeting' ? when(r.startsAt) : ''}</small></span>{r.unread > 0 && <em>{r.unread > 99 ? '99+' : r.unread}</em>}</button></li>)}</ul> : <p class="none">{q ? t('No room with this name.') : t('This is your only room.')}</p>}
+		<button class="rtv-btn" onClick={() => { close(); plan() }}><Icon name="plus" />{t('Plan a meeting')}</button>
 	</nav>
 }
 
 function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string) => Promise<unknown> }) {
 	const [info, setInfo] = useState<any>(null), [err, setErr] = useState('')
-	const [name, setName] = useState(() => { try { return localStorage.getItem('ritrovo.name') ?? '' } catch { return '' } }), [pw, setPw] = useState('')
+	const [name, setName] = useState(() => { try { return localStorage.getItem('roundtable.name') ?? '' } catch { return '' } }), [pw, setPw] = useState('')
 	useEffect(() => { api('GET', `/r/${token}/info`).then(setInfo).catch((e) => setErr(explain(e))) }, [])
 	if (!info) return <div class="rtv-gate">{err ? <p>{err}</p> : <div class="rtv-wait" />}</div>
-	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('ritrovo.name', name) } catch { /* private window */ } try { await onIn(name, pw) } catch (x) { setErr(explain(x)) } }}>
+	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('roundtable.name', name) } catch { /* private window */ } try { await onIn(name, pw) } catch (x) { setErr(explain(x)) } }}>
 		{info.cast && <span class={'rtv-onair' + (info.live ? ' on' : '')}><i /><b>{info.live ? t('LIVE') : t('Livestream')}</b></span>}<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && !info.cast && ' ' + t('The call is running.')}</p>
 		{!start.uid && <label class="f"><span>{t('Your name')}</span><input ref={focus} required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
 		{info.password && <label class="f"><span>{t('Password')}</span><input type="password" required value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>}
@@ -53,6 +58,8 @@ function App() {
 	const [plan, setPlan] = useState<{ people?: Person[] } | null>(null)
 	const [fail, setFail] = useState('')
 	const [, draw] = useState(0)
+	const here = !!conn?.state
+	useEffect(() => { if (here || pre) fetchKit().then(() => draw((x) => x + 1), () => { if (pre) { setPre(false); toast(stale()) } }) }, [here, pre])
 	const wantCall = useRef(location.hash === '#call')
 	const { home, load } = start.uid ? useHome(!token) : { home: null, load: () => {} }
 	const callRef = useRef<{ call: Call | null, conn: RoomConn | null }>({ call: null, conn: null })
@@ -75,7 +82,7 @@ function App() {
 	}, [token])
 
 	useEffect(() => {
-		const pop = () => setToken(location.pathname.match(/\/apps\/ritrovo\/r\/(\w+)/)?.[1] ?? '')
+		const pop = () => setToken(location.pathname.match(/\/apps\/roundtable\/r\/(\w+)/)?.[1] ?? '')
 		addEventListener('popstate', pop)
 		const h = location.hash.match(/^#with=(.+)$/)
 		if (h) api<Person[]>('GET', '/people?q=' + h[1]).then((l) => setPlan({ people: l.filter((p) => p.id === decodeURIComponent(h[1])) })).catch(() => setPlan({}))
@@ -98,7 +105,7 @@ function App() {
 	}
 	const join = async (tr: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => {
 		if (call) leave()
-		const c = new Call(conn!)
+		const c = new (await fetchKit()).Call(conn!)
 		c.onOver = () => leaveNow.current()
 		setPre(false); setCall(c); setCallConn(conn); setMini(false)
 		if (!await attempt(() => c.start(tr)) && callRef.current.call === c) { await c.stop(); setCall(null); setCallConn(null) }
@@ -116,26 +123,27 @@ function App() {
 	const title = useMemo(() => document.title, [])
 	useEffect(() => { document.title = s && token ? `${s.room.name} – Round Table` : title }, [s?.room.name, token])
 
+	const { Foyer, Invited, Watch, Prejoin, Stage } = kit ?? {} as Kit, wait = <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>
 	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '')}>
-		{start.uid && <Rooms rooms={home?.rooms ?? []} active={token} open={open} home={() => open('')} plan={() => setPlan({})} />}
 		{!token ? <HomeView home={home} open={open} plan={() => setPlan({})} reload={load} />
 			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p) => { await conn!.open(n, p); if (location.hash === '#call') setPre(true) }} />
 					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
-						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : <Foyer conn={conn} s={s} enter={watch} seen={seen} />) : conn && s ? <RoomView key={token} conn={conn} s={s} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} gone={() => { conn.close(); open(''); load() }} />
-							: <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>}
+						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <RoomView key={token} conn={conn} s={s} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { conn.close(); open(''); load() }} />
+							: wait}
 		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
 		{plan && <Composer people={plan.people} onClose={() => setPlan(null)} onDone={(tk) => { setPlan(null); load(); open(tk) }} />}
 		{createPortal(<>
-			{pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={() => setPre(false)} /></div>}
-			{conn && s?.cast?.seat && s.cast.invited && callConn !== conn && <div class="rtv-pre ask"><Invited conn={conn} go={() => setPre(true)} /></div>}
-			{pre && conn && s && !s.cast?.seat && <Prejoin conn={conn} s={s} onJoin={join} onClose={() => setPre(false)} />}
-			{call && callConn?.state && (callConn.state.cast?.seat ? <Watch call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={() => leave()} /> : <Stage call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={leave} />)}
+			{pre && !kit && <div class="rtv-pre"><div class="rtv-wait" aria-label={t('Loading')} /></div>}
+			{kit && pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={() => setPre(false)} /></div>}
+			{kit && conn && s?.cast?.seat && s.cast.invited && callConn !== conn && <div class="rtv-pre ask"><Invited conn={conn} go={() => setPre(true)} /></div>}
+			{kit && pre && conn && s && !s.cast?.seat && <Prejoin conn={conn} s={s} onJoin={join} onClose={() => setPre(false)} />}
+			{kit && call && callConn?.state && (callConn.state.cast?.seat ? <Watch call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={() => leave()} /> : <Stage call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={leave} />)}
 			<Toasts />
 		</>, layer)}
 	</div>
 }
 
-const el = document.getElementById('ritrovo')
+const el = document.getElementById('roundtable')
 if (el) document.body.append(layer)
 if (el) render(<App />, el)

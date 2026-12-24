@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0 – 2026-12-24
+
+- New: **the hall**. Every room opens in a hall in real three dimensions: tall coloured windows, candle light, a polished stone floor and in the middle the round table with your topics in enamel and gold. Everybody who belongs to the room has a throne. Its velvet turns gold for whoever has answered every topic and red for whoever is in the call, and a free throne invites somebody
+- The hall is worked out by your graphics card in a moment and then rests, so an open room costs no power. Without a graphics card a simpler table is drawn
+- **One name everywhere**: the app is `roundtable` in its address, its folder, its commands and on GitHub. Whoever ran an earlier version under the old technical name: rooms and settings stay in the database, enable `roundtable` and remove the old app
+- A look of its own instead of the usual three columns: one thing at a time, chosen at the top (topics, conversation, meeting notes, people). The name of the room opens the list of your rooms
+- The start page shows your rooms as small round tables with their topics and minutes
+- **Fewer buttons in a call**: 8 instead of 13 at the bottom. Everything else is in one menu with three pages: together, just for you, this meeting. Layouts and surroundings are little pictures behind one button
+- Chat, meeting notes, people and transcript share one side panel
+- Messages are bubbles, and lines about a changed length no longer fill the conversation
+- The table in the call has an edge and legs too
+- Faster: the page loads less than half the code at first, the call itself comes in the background, and a running call keeps the computer less busy
+- Fixed: the bar of a running call on the start page stood out of line
+
 ## 0.9.0 – 2026-12-24
 
 - New: **the grail**. Say what a meeting is for, and a golden cup stands in the call for everybody to see. While the meeting is written down it fills as you get closer, and tells you the one thing that is still missing
@@ -59,7 +73,7 @@
 
 ## 0.4.0 – 2026-12-23
 
-- The app is now called **Round Table**. Addresses, rooms, settings and the technical name `ritrovo` stay as they are, and so does a folder “Ritrovo” you already have
+- The app is now called **Round Table**
 - New: whisper to one person during a call. Your voice leaves the room and goes over a line of its own to that person only; the others see that you whisper, not with whom
 - New: “What was that?” Press R and hear the last seconds again, a little faster, while the call goes on quietly. Kept for 30 seconds in the memory of your window, never stored or sent
 - New: quiet signs such as “Slower, please” or “Hard to hear”. Everybody sees how many, without names

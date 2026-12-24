@@ -13,7 +13,7 @@ export function useFloat() {
 		busy.current = true
 		try {
 			const w: Window = await dpip().requestWindow({ width: 400, height: 300 })
-			for (const l of document.querySelectorAll<HTMLElement>('link[rel=stylesheet], style')) if (l.tagName === 'STYLE' || /ritrovo/.test((l as HTMLLinkElement).href)) w.document.head.append(l.cloneNode(true))
+			for (const l of document.querySelectorAll<HTMLElement>('link[rel=stylesheet], style')) if (l.tagName === 'STYLE' || /roundtable/.test((l as HTMLLinkElement).href)) w.document.head.append(l.cloneNode(true))
 			w.document.documentElement.lang = document.documentElement.lang; w.document.documentElement.dir = document.documentElement.dir; w.document.title = document.title
 			w.document.body.className = 'rtv-floats'
 			w.addEventListener('pagehide', () => { now.current = null; set(null) })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { still, surface } from './gl'
 import { n, t } from './nc'
+import { furnish, hall, type Hall3D } from './scene'
 import type { Stance } from './types'
 
 export interface TablePoint { id: number, title: string, minutes: number, state: string, stances?: Stance[], mine?: string }
@@ -93,12 +94,14 @@ export const enamel = (i: number, count: number) => i === count - 1 && count > 1
 
 interface Seat { id: number, m: number, to: number, mood: number, toMood: number, light: number }
 
+export interface TableProps { points: TablePoint[], members?: { id: string, name: string }[], height: number, onPick?: (id: number) => void, picked?: number, stage?: { canvas: { current: HTMLCanvasElement | null }, hall: Hall3D, flat: () => void } }
+
 /**
  * The agenda as King Arthur's round table: every topic has its place, as wide as its minutes.
  * Agreement runs in as gold. When everybody agrees the place closes, and the table really gets smaller.
  */
-export function RoundTable({ points, members, height, onPick, picked }: { points: TablePoint[], members?: { id: string, name: string }[], height: number, onPick?: (id: number) => void, picked?: number }) {
-	const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), seats = useRef<Seat[]>([]), mouse = useRef<{ x: number, y: number } | null>(null), skin = useRef<ReturnType<typeof surface>>(null)
+export function RoundTable({ points, members, height, onPick, picked, stage }: TableProps) {
+	const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), seats = useRef<Seat[]>([]), mouse = useRef<{ x: number, y: number } | null>(null), skin = useRef<ReturnType<typeof surface>>(null), size = useRef(''), wake = () => { requestAnimationFrame(() => skin.current?.wake()) }
 	const [w, setW] = useState(0), [flat, setFlat] = useState(false), [, turn] = useState(0), [over, setOver] = useState(0), before = useRef<Map<number, string>>(new Map()), [going, setGoing] = useState<number[]>([])
 	const uid = useRef('rt' + Math.random().toString(36).slice(2, 8)).current
 	useEffect(() => { const o = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width))); o.observe(box.current!); return () => o.disconnect() }, [])
@@ -119,6 +122,7 @@ export function RoundTable({ points, members, height, onPick, picked }: { points
 		const gone = going.includes(p.id); s.to = gone ? 0 : p.minutes; s.toMood = gone ? 1 : say.some((x) => x.stance === 'talk') || p.mine === 'talk' ? -0.8 : members?.length ? ok / members.length * 0.94 : p.mine ? 0.6 : 0
 		return s
 	})
+	const set = useRef(stage?.hall), passes = useRef(0); set.current = stage?.hall
 	const key = seats.current.map((s) => `${s.id}:${s.to}:${s.toMood}`).join() + over + picked
 	useEffect(() => { // moves until everything is in its place, then rests
 		let raf = 0, last = performance.now()
@@ -131,7 +135,7 @@ export function RoundTable({ points, members, height, onPick, picked }: { points
 				if (s.to || s.mood > 0.9) s.m += (s.to - s.m) * k * (s.to ? 1 : 0.6) // full of gold first, then it closes
 				if (Math.abs(s.to - s.m) > 0.03 || Math.abs(s.toMood - s.mood) > 0.004 || Math.abs(light - s.light) > 0.01) busy = true; else { s.m = s.to; s.mood = s.toMood; s.light = light }
 			}
-			turn((x) => x + 1); skin.current?.wake(); if (busy) raf = requestAnimationFrame(go)
+			passes.current = 0; turn((x) => x + 1); skin.current?.wake(); if (busy) raf = requestAnimationFrame(go)
 		}
 		raf = requestAnimationFrame(go); return () => cancelAnimationFrame(raf)
 	}, [key])
@@ -140,20 +144,33 @@ export function RoundTable({ points, members, height, onPick, picked }: { points
 	const live = useRef(at); live.current = at
 	useEffect(() => {
 		const a = new Float32Array(MOST * 4), k = new Float32Array(MOST)
-		skin.current = surface(canvas.current!, OAK, ({ gl, u }) => {
-			const s = seats.current, { R, cx, cy } = lit.current
+		const load = (gl: WebGL2RenderingContext, u: (n: string) => WebGLUniformLocation | null) => {
+			const s = seats.current
 			s.forEach((x, i) => { const [f, t] = live.current[i] ?? [0, 0]; a.set([f, i === s.length - 1 ? 7 : t, x.mood, x.light], i * 4); k[i] = enamel(i, s.length) })
-			gl.uniform1i(u('count'), s.length); gl.uniform4fv(u('a'), a); gl.uniform1fv(u('k'), k); gl.uniform3f(u('disc'), cx + PAD, cy + PAD, R)
+			gl.uniform1i(u('count'), s.length); gl.uniform4fv(u('a'), a); gl.uniform1fv(u('k'), k)
+		}
+		// The hall is painted in a few passes, each a hair beside the last, until every edge is smooth. Then it rests.
+		let drawn = 0; const smooth = 14, back = stage?.canvas.current
+		if (back) skin.current = surface(back, hall(MOST), (b) => {
+			const now = performance.now(); if (passes.current > 1 && passes.current < 5 && now - drawn > 140) passes.current = smooth - 3 // a slow machine is content with less
+			drawn = now; const { gl, u } = b, i = passes.current++, was = b.w + 'x' + b.h + '@' + b.scale; if (was !== size.current) { size.current = was; passes.current = 1 }
+			const j = passes.current - 1; load(gl, u); furnish(b, set.current!); gl.uniform2f(u('jit'), j ? ((j * 0.7549) % 1) - 0.5 : 0, j ? ((j * 0.5698) % 1) - 0.5 : 0)
+			gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / (j + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); if (i !== j) wake()
+		}, { fps: 30, scale: () => Math.min(1.5, devicePixelRatio || 1), keep: true, rest: () => passes.current >= smooth })
+		else skin.current = surface(canvas.current!, OAK, ({ gl, u }) => {
+			const { R, cx, cy } = lit.current; load(gl, u); gl.uniform3f(u('disc'), cx + PAD, cy + PAD, R)
 			gl.uniform2f(u('eye'), (mouse.current?.x ?? cx - R * 0.6) + PAD, (mouse.current?.y ?? cy - R * 0.9) + PAD)
-		}, { fps: 30, scale: () => Math.min(2, devicePixelRatio || 1) })
-		setFlat(!skin.current); return () => skin.current?.stop()
+		}, { fps: () => (mouse.current ? 30 : 12), scale: () => Math.min(lit.current.R > 260 ? 1.5 : 2, devicePixelRatio || 1) }) // the candle light wanders slowly; only a hand over it asks for more
+		setFlat(!skin.current); if (back && !skin.current) stage!.flat(); return () => skin.current?.stop()
 	}, [])
+	const hallKey = stage ? JSON.stringify(stage.hall) : ''
+	useEffect(() => { passes.current = 0; skin.current?.wake() }, [hallKey])
 	const xy = (a: number, r: number) => `${(cx + Math.sin(a) * r).toFixed(1)} ${(cy - Math.cos(a) * r).toFixed(1)}`
 	const arc = (f: number, u: number, r: number, back = false) => back ? `M${xy(u, r)}A${r} ${r} 0 ${u - f > Math.PI ? 1 : 0} 0 ${xy(f, r)}` : `M${xy(f, r)}A${r} ${r} 0 ${u - f > Math.PI ? 1 : 0} 1 ${xy(u, r)}`
 	const total = shown.reduce((a, p) => a + (going.includes(p.id) ? 0 : p.minutes), 0), fs = Math.max(11.5, Math.min(18, R / 9.5))
-	const move = (e: PointerEvent) => { const r = box.current!.getBoundingClientRect(); mouse.current = { x: e.clientX - r.left, y: e.clientY - r.top }; skin.current?.wake() }
+	const move = (e: PointerEvent) => { const r = box.current!.getBoundingClientRect(); mouse.current = { x: e.clientX - r.left, y: e.clientY - r.top }; if (!stage) skin.current?.wake() }
 	return <div class={'rtv-table' + (flat ? ' flat' : '')} ref={box} style={{ height: height + 'px' }} onPointerMove={move} onPointerLeave={() => { mouse.current = null; setOver(0) }}>
-		<canvas ref={canvas} aria-hidden="true" />
+		{!stage && <canvas ref={canvas} aria-hidden="true" />}
 		{w > 0 && <svg width={w} height={height}>
 			{shown.map((p, i) => {
 				const f = at[i][0], u = Math.min(at[i][1], f + TAU - 0.002), size = u - f, mid = size > 6 ? f : (f + u) / 2, gone = going.includes(p.id), low = Math.cos(mid) < -0.05
@@ -163,7 +180,7 @@ export function RoundTable({ points, members, height, onPick, picked }: { points
 				const tall = !two && size * R * 0.5 > px * 2.3 ? lines(p.title, px, long, long - px * 2) : null, ray = tall ?? [short(p.title, px, long - px * 2)]
 				const say = members?.length ? ', ' + t('{a} of {b} agree', { a: p.stances?.filter((x) => x.stance === 'ok').length ?? 0, b: members.length }) : ''
 				const label = `${p.title}, ${n('%n minute', '%n minutes', p.minutes)}${say}`, pick = () => { if (!gone) onPick?.(p.id) }
-				const crowd = (members ?? []).slice(0, Math.max(0, Math.floor(size * R * 0.95 / 11)))
+				const crowd = stage ? [] : (members ?? []).slice(0, Math.max(0, Math.floor(size * R * 0.95 / 11)))
 				return <g key={p.id} class={`rtv-b k${enamel(i, shown.length)}${gone ? ' gone' : ''}${picked === p.id ? ' on' : ''}${onPick ? '' : ' mute'}`} {...(onPick ? { role: 'button', tabIndex: 0, 'aria-pressed': picked === p.id } : { role: 'img' })} aria-label={label}
 					onClick={pick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick() } }} onPointerEnter={() => onPick && setOver(p.id)} onPointerLeave={() => setOver(0)}>
 					<title>{label}</title>

@@ -5,7 +5,7 @@ const dir = process.argv[2]; let bad = 0
 const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', n, x) }
 const until = async (f, ms = 15000) => { const e = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > e) return v; await new Promise((r) => setTimeout(r, 200)) } }
 const has = (p, s, ms) => until(async () => (await p.page.locator(s).count()) > 0, ms)
-const sql = (q) => execFileSync('docker', ['exec', 'nc-ritrovo-db', 'psql', '-U', 'nc', '-d', 'nc', '-qAtc', q]).toString().trim()
+const sql = (q) => execFileSync('docker', ['exec', 'nc-roundtable-db', 'psql', '-U', 'nc', '-d', 'nc', '-qAtc', q]).toString().trim()
 const now = () => Math.floor(Date.now() / 1000)
 const [A, M, V] = await Promise.all([person('anna'), person('marco'), person('sofia', { guest: true })])
 let token

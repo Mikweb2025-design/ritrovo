@@ -61,7 +61,12 @@ const cards = {
 		<p class="abs" style="left:0;right:0;bottom:120px;text-align:center;font-size:27px">Kept for 30 seconds in the memory of your window. Never stored, never sent.</p>`, noLogo: true },
 	drops: { html: `<div class="glow" style="width:800px;height:800px;left:900px;top:60px;background:#4a3fd0aa"></div>
 		${text(80, 150, 640, 'Agree now.<br><em>Meet less.</em>', 'Every topic has its place, as wide as its minutes. When all say “Fine with me”, it closes in gold and the meeting gets shorter.', 100)}
-		${crop('plan', [770, 90, 900, 850], [1172, 122, 428])}${logo()}` },
+		${crop('plan', [800, 90, 900, 830], [1090, 122, 500])}${logo()}` },
+	// The hall with the wooden table: the first thing you see of every room.
+	hall: { html: `<img class="abs" src="${pic('plan')}" style="width:2350px;left:-34px;top:36px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 33%, #0c0d2200 90%, #0c0d22)"></div>
+		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:92px">Take a seat at<br><em>the round table.</em></h1><p style="font-size:28px;max-width:560px">Your topics lie on it, as wide as their minutes. Everybody has a throne, and gold shows who is ready.</p></div>`, noLogo: true },
+	home: { html: `<body style="background:#eef0fb"><style>h1{color:#12142b}p{color:#4a4e78}em{color:#5b4fd6}</style>${crop('home', [80, 300, 1440, 780], [150, 60, 1300], 'box-shadow:0 0 0 1.5px #12142b1f,0 50px 120px #12142b3d')}
+		<div class="abs" style="left:80px;top:64px;width:1440px;display:flex;justify-content:space-between;align-items:end;gap:70px"><h1 style="flex:none;font-size:88px">Your rooms<br><em>at a glance</em></h1><p style="font-size:28px;max-width:560px">Every room is a small round table. You see what waits for you before you open it.</p></div>`, noLogo: true },
 	calendar: { html: `<body style="background:#eef0fb"><style>h1{color:#12142b}p{color:#4a4e78}.logo{color:#12142b}.logo svg{color:#5b4fd6}em{color:#5b4fd6}</style>
 		${crop('calendar2', [80, 330, 1440, 740], [520, 190, 1080], 'box-shadow:0 0 0 1.5px #12142b1f,0 50px 120px #12142b3d')}
 		<div class="abs" style="left:80px;top:70px;width:1440px;display:flex;justify-content:space-between;align-items:end;gap:70px"><h1 style="flex:none;font-size:88px">One click in<br><em>your calendar</em></h1><p style="font-size:28px;max-width:620px">Adds the video call to the event and mails the link to everybody invited. Move the event, and the room follows.</p></div>`, noLogo: true },

@@ -1,4 +1,4 @@
-import { api, person, playing, problems } from './lib.mjs'
+import { api, person, playing, problems, view } from './lib.mjs'
 const out = process.argv[2]
 const start = (Math.floor(Date.now() / 3600e3) + 2) * 3600
 const [anna, marco] = await Promise.all([person('anna'), person('marco', { dark: true })])
@@ -24,6 +24,6 @@ await anna.page.waitForFunction(() => [...document.querySelectorAll('.rtv-stage 
 await anna.page.waitForTimeout(2500)
 console.log(JSON.stringify(await playing(anna.page)), JSON.stringify(await playing(marco.page)))
 await anna.page.screenshot({ path: out + '/06-call.png' })
-await anna.page.getByRole('radio', { name: 'Round table' }).click(); await anna.page.waitForTimeout(1200); await anna.page.screenshot({ path: out + '/07-table.png' })
+await view(anna.page, 'Round table'); await anna.page.waitForTimeout(1200); await anna.page.screenshot({ path: out + '/07-table.png' })
 console.log(token); console.log('problems', problems)
 await Promise.all([anna.close(), marco.close()])

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
-	<id>ritrovo</id>
+	<id>roundtable</id>
 	<name>Round Table – Video calls and meetings</name>
 	<summary>Rooms, chat and video calls. Settle topics beforehand and the meeting shrinks, or get called only for your topic</summary>
 	<summary lang="de">Räume, Chat, Videoanrufe. Themen vorab klären, dann schrumpft das Treffen. Oder nur fürs eigene Thema gerufen werden</summary>
@@ -62,46 +62,46 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.9.0</version>
+	<version>0.10.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
-	<namespace>Ritrovo</namespace>
+	<namespace>RoundTable</namespace>
 	<category>social</category>
 	<category>organization</category>
 	<category>office</category>
-	<website>https://github.com/Mikweb2025-design/ritrovo</website>
-	<bugs>https://github.com/Mikweb2025-design/ritrovo/issues</bugs>
-	<repository type="git">https://github.com/Mikweb2025-design/ritrovo.git</repository>
-	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/cover.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/drops.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/grail.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/seal.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/sky.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/merlin.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/chair.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/stream.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/sword.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/calendar.jpg</screenshot>
+	<website>https://github.com/Mikweb2025-design/roundtable</website>
+	<bugs>https://github.com/Mikweb2025-design/roundtable/issues</bugs>
+	<repository type="git">https://github.com/Mikweb2025-design/roundtable.git</repository>
+	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/cover.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/hall.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/grail.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/seal.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/sky.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/merlin.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chair.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/stream.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/sword.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/calendar.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>
 	</dependencies>
 	<background-jobs>
-		<job>OCA\Ritrovo\BackgroundJob\Sweep</job>
+		<job>OCA\RoundTable\BackgroundJob\Sweep</job>
 	</background-jobs>
 	<settings>
-		<admin>OCA\Ritrovo\Settings\Admin</admin>
-		<admin-section>OCA\Ritrovo\Settings\Section</admin-section>
+		<admin>OCA\RoundTable\Settings\Admin</admin>
+		<admin-section>OCA\RoundTable\Settings\Section</admin-section>
 	</settings>
 	<navigations>
 		<navigation>
 			<name>Round Table</name>
-			<route>ritrovo.page.index</route>
+			<route>roundtable.page.index</route>
 			<icon>table.svg</icon>
 			<order>6</order>
 		</navigation>
 	</navigations>
 	<contactsmenu>
-		<provider>OCA\Ritrovo\ContactsMenu\Provider</provider>
+		<provider>OCA\RoundTable\ContactsMenu\Provider</provider>
 	</contactsmenu>
 </info>

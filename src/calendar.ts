@@ -6,7 +6,7 @@ declare const OC: { requestToken: string }
  * Runs inside the Calendar app: a Round Table call can be added to any event, next to the button for Talk.
  * The event itself invites everybody by mail, so the link goes into its place and its description.
  */
-const LINK = /https?:\/\/[^\s<>"]*\/apps\/ritrovo\/r\/([A-Za-z0-9]{8,24})/
+const LINK = /https?:\/\/[^\s<>"]*\/apps\/roundtable\/r\/([A-Za-z0-9]{8,24})/
 const ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M13.3 3.7a8 8 0 1 1-6.600 0" fill="none" stroke="#000" stroke-width="1.900" stroke-linecap="round"/><circle cx="10" cy="1.600" r="1.300"/><path d="M9.300 2.500h1.400v2.700H9.300ZM6.700 5.100h6.600a.8.8 0 0 1 0 1.600H6.700a.8.8 0 0 1 0-1.600ZM8.800 6.900h2.400v7.600L10 16.700l-1.200-2.200Z"/></svg>'
 const made = new Set<string>()
 
@@ -70,12 +70,12 @@ function look() {
 	document.querySelectorAll('.property-location, .event-popover__location-row').forEach((at) => {
 		const box = at.closest('.app-full, .event-popover, .event-popover__inner, .modal-container, .v-popper__inner') ?? at.parentElement!
 		const found = words(box).match(LINK), hit = found && new URL(found[0]).origin === location.origin ? found : null, edit = !!box.querySelector('.property-title input')
-		let row = at.nextElementSibling?.classList.contains('ritrovo-cal') ? at.nextElementSibling as HTMLElement : null
+		let row = at.nextElementSibling?.classList.contains('roundtable-cal') ? at.nextElementSibling as HTMLElement : null
 		const talk = !hit && TALK.test(words(box)), want = hit ? 'join:' + hit[1] + edit : edit ? talk ? 'swap' : 'add' : ''
 		if (row?.dataset.is === want) return
 		row?.remove()
 		if (!want) return
-		row = document.createElement('div'); row.className = 'ritrovo-cal'; row.dataset.is = want; row.innerHTML = ICON
+		row = document.createElement('div'); row.className = 'roundtable-cal'; row.dataset.is = want; row.innerHTML = ICON
 		// Leaving a text makes it a link of another height; the button would slip away from under the pointer.
 		row.onmousedown = (e) => { if ((e.target as Element).closest('button')) e.preventDefault() }
 		if (hit) {

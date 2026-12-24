@@ -51,7 +51,7 @@ export class Mesh implements Transport {
 		this.drop(sid)
 		const pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: 'max-bundle' })
 		const r = remote(sid)
-		const dc = pc.createDataChannel('ritrovo', { negotiated: true, id: 1 })
+		const dc = pc.createDataChannel('roundtable', { negotiated: true, id: 1 })
 		const l: Link = { pc, dc, epoch: `${this.epoch}.${++this.made}`, theirs: '', pending: [], r, retry: 0, born: Date.now() }
 		dc.onmessage = (e) => { try { this.onData(sid, JSON.parse(e.data)) } catch { /* not ours */ } }
 		pc.onicecandidate = (e) => { if (e.candidate) this.out(sid, { t: 'ice', c: e.candidate.toJSON(), epoch: this.epoch }) }
@@ -124,7 +124,7 @@ export class Mesh implements Transport {
 				else l.pending.push(d.c)
 			}
 		} catch (e) {
-			console.debug('ritrovo: signal ignored', e)
+			console.debug('roundtable: signal ignored', e)
 		}
 	}
 

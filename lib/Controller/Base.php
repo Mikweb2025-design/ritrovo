@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\Exception\Refused;
+use OCA\RoundTable\Exception\Refused;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
 
@@ -18,7 +18,7 @@ abstract class Base extends Controller {
 		} catch (Refused $e) {
 			$r = new JSONResponse(['error' => $e->getMessage()], $e->getCode());
 			if (in_array($e->getMessage(), ['bad_password', 'not_found'], true)) {
-				$r->throttle(['action' => 'ritrovo']);
+				$r->throttle(['action' => 'roundtable']);
 			}
 			return $r;
 		}

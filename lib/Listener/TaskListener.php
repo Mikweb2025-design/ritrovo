@@ -5,10 +5,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Listener;
+namespace OCA\RoundTable\Listener;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Service\SpeechService;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Service\SpeechService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\TaskProcessing\Events\AbstractTaskProcessingEvent;

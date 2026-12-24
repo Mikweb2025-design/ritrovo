@@ -5,7 +5,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
 use OCP\App\IAppManager;
 use OCP\AppFramework\Services\IAppConfig;
@@ -84,12 +84,12 @@ class MediaService {
 
 	public function backendUrl(): string {
 		// With index.php on purpose: that way every web server set-up finds it.
-		return $this->urls->getAbsoluteURL('/index.php/apps/ritrovo/api/signaling/backend');
+		return $this->urls->getAbsoluteURL('/index.php/apps/roundtable/api/signaling/backend');
 	}
 
 	/** Every group of a call is a room of its own there. */
 	public function place(string $token, int $group): string {
-		return 'ritrovo-' . $token . ($group > 0 ? '-g' . $group : '');
+		return 'roundtable-' . $token . ($group > 0 ? '-g' . $group : '');
 	}
 
 	/** Only who is known to be in the call may hear the others; the media server learns it from here. */
@@ -134,13 +134,13 @@ class MediaService {
 	/** A short-lived proof that this browser session may enter this room on the media server. */
 	public function ticket(string $sid, string $token, string $secret, int $now): string {
 		$body = $sid . '.' . $token . '.' . ($now + 3600);
-		return $body . '.' . hash_hmac('sha256', 'ritrovo|' . $body, $secret);
+		return $body . '.' . hash_hmac('sha256', 'roundtable|' . $body, $secret);
 	}
 
 	/** @return array{0:string,1:string}|null session id and room token */
 	public function readTicket(string $ticket, string $secret, int $now): ?array {
 		$p = explode('.', $ticket);
-		if (count($p) !== 4 || (int)$p[2] < $now || !hash_equals(hash_hmac('sha256', "ritrovo|$p[0].$p[1].$p[2]", $secret), $p[3])) {
+		if (count($p) !== 4 || (int)$p[2] < $now || !hash_equals(hash_hmac('sha256', "roundtable|$p[0].$p[1].$p[2]", $secret), $p[3])) {
 			return null;
 		}
 		return [$p[0], $p[1]];

@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\ContactsMenu;
+namespace OCA\RoundTable\ContactsMenu;
 
-use OCA\Ritrovo\AppInfo\Application;
+use OCA\RoundTable\AppInfo\Application;
 use OCP\Contacts\ContactsMenu\IActionFactory;
 use OCP\Contacts\ContactsMenu\IEntry;
 use OCP\Contacts\ContactsMenu\IProvider;
@@ -30,6 +30,6 @@ class Provider implements IProvider {
 		}
 		$entry->addAction($this->actions->newLinkAction(
 			$this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'table-dark.svg')), $this->l->t('Meet in Round Table'),
-			$this->urls->linkToRouteAbsolute('ritrovo.page.index') . '#with=' . rawurlencode((string)$uid), Application::APP_ID));
+			$this->urls->linkToRouteAbsolute('roundtable.page.index') . '#with=' . rawurlencode((string)$uid), Application::APP_ID));
 	}
 }

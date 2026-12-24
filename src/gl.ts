@@ -7,8 +7,8 @@ const VERT = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`
 
 /** Returns null where there is no real graphics card; the style sheet then draws a simpler version. */
-export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brush) => void, o: { scale?: number | (() => number), fps?: number | (() => number) } = {}) {
-	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
+export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brush) => void, o: { scale?: number | (() => number), fps?: number | (() => number), rest?: () => boolean, keep?: boolean } = {}) {
+	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: !!o.keep, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
 	if (!gl) return null
 	const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.warn('Round Table shader', gl.getShaderInfoLog(s)); return s }
 	const prog = gl.createProgram()!
@@ -23,9 +23,9 @@ export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brus
 	const frame = (t: number) => {
 		raf = 0
 		if (over) return
-		if (!still()) next()
+		if (o.rest ? !o.rest() : !still()) next()
 		const gap = 1000 / ((typeof o.fps === 'function' ? o.fps() : o.fps) ?? 60) - 3
-		if (t - last < gap) return
+		if (t - last < gap) { if (o.rest) next(); return }
 		const dt = Math.min(0.05, (t - last) / 1000)
 		// A weak machine gets fewer pixels, not fewer pictures.
 		if (last && t - last > gap * 2.2 && t - last < 400) { good = 0; if (++slow > 24 && quality > 0.6) { quality = Math.max(0.6, quality * 0.8); slow = 0 } }

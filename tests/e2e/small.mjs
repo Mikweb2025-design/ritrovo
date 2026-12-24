@@ -15,7 +15,7 @@ try {
 	await pop.locator('.property-title input').fill(title); await place.fill(`${URL_}/call/f5g7kxi9`)
 	const swap = pop.getByRole('button', { name: 'Use Round Table instead of Talk' }); await swap.waitFor(); await swap.click(); await join.waitFor()
 	let txt = await pop.innerText(); ok('takes the place of Talk', !txt.includes('/call/'), (txt.match(/http\S+/g) ?? []).join(' '))
-	await pop.getByRole('button', { name: 'Remove', exact: true }).click(); await add.waitFor(); ok('can be taken out again', !/ritrovo\/r\//.test(await pop.innerText() + (await pop.locator('textarea').evaluateAll((l) => l.map((x) => x.value).join())))); await P.waitForTimeout(500)
+	await pop.getByRole('button', { name: 'Remove', exact: true }).click(); await add.waitFor(); ok('can be taken out again', !/roundtable\/r\//.test(await pop.innerText() + (await pop.locator('textarea').evaluateAll((l) => l.map((x) => x.value).join())))); await P.waitForTimeout(500)
 	await add.click(); await join.waitFor(); const tk = (await join.getAttribute('href')).split('/r/')[1]
 	await P.waitForTimeout(500); await P.screenshot({ path: out + '/97-calendar-small-ready.png' })
 	await pop.getByRole('button', { name: /^Save/ }).click(); await P.waitForTimeout(2500)

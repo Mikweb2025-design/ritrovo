@@ -1,5 +1,5 @@
 // Whispering, quiet signs, listening again, the constellation. node tests/e2e/quiet.mjs <dir>
-import { api, person, problems } from './lib.mjs'
+import { api, person, problems, view } from './lib.mjs'
 const out = process.argv[2]; let bad = 0
 const ok = (n, v, x = '') => { console.log(v ? 'ok  ' : 'FAIL', n, typeof x === 'string' ? x : JSON.stringify(x)); if (!v) bad++ }
 const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x)))
@@ -38,10 +38,10 @@ try {
 	for (const p of [M, S]) { await p.page.getByRole('button', { name: 'React' }).first().click(); await p.page.getByRole('button', { name: 'Slower, please' }).click() }
 	await A.page.locator('.rtv-pulse', { hasText: '2' }).waitFor({ timeout: 5000 }); const tx = await A.page.locator('.rtv-pulse').innerText(); ok('quiet signs are counted without names', /Slower/.test(tx) && !/marco|sofia/i.test(tx), tx.replace(/\n/g, ' ')); await shot(A, 'q4-signs')
 
-	for (const p of [A, M]) await p.page.getByRole('radio', { name: 'Constellation' }).click()
+	for (const p of [A, M]) await view(p.page, 'Constellation')
 	await A.page.waitForTimeout(6000); await shot(A, 'q5-stars')
 	const over = await A.page.evaluate(() => { const b = [...document.querySelectorAll('.rtv-stage .slot')].map((x) => x.getBoundingClientRect()).map((x) => [x.left + x.width / 2, x.top + x.height / 2, x.width / 2]); return b.some((p, i) => b.slice(i + 1).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < p[2] + q[2] - 2)) || b.some((p) => p[2] < 40) }); ok('nobody covers anybody', !over)
-	await A.page.getByRole('radio', { name: 'Everyone' }).click()
+	await view(A.page, 'Everyone')
 	await S.page.locator(tile('anna')).hover(); await S.page.locator(tile('anna') + ' .wb').click(); await A.page.locator('.rtv-whisper').waitFor({ timeout: 9000 }); await S.page.locator('footer .hang').click()
 	await A.page.locator('.rtv-whisper').waitFor({ state: 'detached', timeout: 9000 }); ok('leaving ends a whisper', true)
 } catch (e) { ok(String(e.message).split('\n').slice(0, 3).join(' '), false); for (const p of all) await shot(p, 'qfail-' + p.id).catch(() => {}) }

@@ -5,10 +5,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Listener;
+namespace OCA\RoundTable\Listener;
 
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\RoomService;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\RoomService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserDeletedEvent;

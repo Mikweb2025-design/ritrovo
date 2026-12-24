@@ -4,20 +4,20 @@ declare const window: Window & { t?: (app: string, s: string, v?: object) => str
 
 const fill = (s: string, v?: Record<string, unknown>) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m)) : s)
 // Values are filled in here as plain text: Preact escapes them when rendering.
-export const t = (s: string, v?: Record<string, unknown>) => fill(window.t ? window.t('ritrovo', s, undefined) : s, v)
+export const t = (s: string, v?: Record<string, unknown>) => fill(window.t ? window.t('roundtable', s, undefined) : s, v)
 export const n = (one: string, many: string, count: number, v?: Record<string, unknown>) =>
-	fill(window.n ? window.n('ritrovo', one, many, count) : (count === 1 ? one : many).replace('%n', String(count)), v)
+	fill(window.n ? window.n('roundtable', one, many, count) : (count === 1 ? one : many).replace('%n', String(count)), v)
 
-export const url = (p: string) => OC.generateUrl('/apps/ritrovo' + p)
+export const url = (p: string) => OC.generateUrl('/apps/roundtable' + p)
 export const root = () => (OC.getRootPath ? OC.getRootPath() : '')
 export const asset = (p: string) => {
-	const s = document.querySelector<HTMLScriptElement>('script[src*="/ritrovo/js/ritrovo-main"]')
+	const s = document.querySelector<HTMLScriptElement>('script[src*="/roundtable/js/roundtable-main"]')
 	return s ? new URL('../' + p, s.src).toString() : url('/../' + p)
 }
 export const token = () => OC.requestToken
 
 export function boot(): { token: string, uid: string | null, name: string } {
-	const el = document.getElementById('initial-state-ritrovo-boot') as HTMLInputElement | null
+	const el = document.getElementById('initial-state-roundtable-boot') as HTMLInputElement | null
 	try {
 		return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(el!.value), (c) => c.charCodeAt(0))))
 	} catch {

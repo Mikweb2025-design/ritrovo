@@ -1,5 +1,5 @@
 <?php declare(strict_types=1); /** @var array $_ @var \OCP\IL10N $l */ ?>
-<div id="ritrovo-admin" class="section">
+<div id="roundtable-admin" class="section">
 	<h2><?php p($l->t('Connections')); ?></h2>
 	<p class="settings-hint"><?php p($_['server']
 		? $l->t('A media server is ready: large calls run through it.')
@@ -32,7 +32,7 @@
 	<?php endif; ?>
 	<p><button id="rtv-save" class="primary"><?php p($l->t('Save')); ?></button> <span id="rtv-saved" role="status"></span></p>
 </div>
-<div id="ritrovo-ai" class="section" data-ai="<?php p(json_encode($_['ai'])); ?>">
+<div id="roundtable-ai" class="section" data-ai="<?php p(json_encode($_['ai'])); ?>">
 	<h2><?php p($l->t('AI services')); ?></h2>
 	<p class="settings-hint"><?php p($l->t('Connect the AI you like. It writes down what is said while people speak, translates it, sums meetings up and answers questions about them.')); ?></p>
 	<div id="rtv-ais"></div>

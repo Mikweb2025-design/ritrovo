@@ -5,11 +5,11 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Exception\Refused;
-use OCA\Ritrovo\Service\Ai;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Exception\Refused;
+use OCA\RoundTable\Service\Ai;
 use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Services\IAppConfig;

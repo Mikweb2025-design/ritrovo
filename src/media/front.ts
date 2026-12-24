@@ -36,7 +36,7 @@ export class Front {
 		outline(this.small, (m) => {
 			const g = this.mask.getContext('2d')!
 			g.clearRect(0, 0, 256, 144); g.drawImage(m, 0, 0, 256, 144); this.maskAt = performance.now()
-		}).catch((e) => { console.error('ritrovo: in front', e); if (!this.over && !this.maskAt) this.fail() }).finally(() => { this.busy = false })
+		}).catch((e) => { console.error('roundtable: in front', e); if (!this.over && !this.maskAt) this.fail() }).finally(() => { this.busy = false })
 	}
 
 	private frame() {

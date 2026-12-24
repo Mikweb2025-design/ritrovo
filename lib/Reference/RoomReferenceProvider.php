@@ -5,10 +5,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Reference;
+namespace OCA\RoundTable\Reference;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Service\Db;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Service\Db;
 use OCP\Collaboration\Reference\ADiscoverableReferenceProvider;
 use OCP\Collaboration\Reference\IReference;
 use OCP\Collaboration\Reference\ISearchableReferenceProvider;
@@ -49,7 +49,7 @@ class RoomReferenceProvider extends ADiscoverableReferenceProvider implements IS
 	}
 
 	private function token(string $text): ?string {
-		foreach ([$this->urls->getAbsoluteURL('/index.php/apps/ritrovo/r/'), $this->urls->getAbsoluteURL('/apps/ritrovo/r/')] as $base) {
+		foreach ([$this->urls->getAbsoluteURL('/index.php/apps/roundtable/r/'), $this->urls->getAbsoluteURL('/apps/roundtable/r/')] as $base) {
 			if (preg_match('#^' . preg_quote($base, '#') . '([A-Za-z0-9]{8,24})(?:[/?\#].*)?$#', $text, $m)) {
 				return $m[1];
 			}

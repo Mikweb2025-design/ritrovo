@@ -12,7 +12,7 @@ try {
 	const state = () => api(A, 'GET', '/r/' + token + '/state')
 	const r0 = await state(); ok('topics are there', r0.points?.length === 2, JSON.stringify(r0.error ?? ''))
 	// Marco can not come.
-	await M.app('/r/' + token); await has(M, '.rtv-leave', 8000) || await M.page.locator('[role=tab]', { hasText: 'Topics' }).click()
+	await M.app('/r/' + token); await M.page.locator('.rtv-extra > summary').first().click();
 	await M.page.locator('.rtv-leave').first().scrollIntoViewIfNeeded(); await M.page.screenshot({ path: `${dir}/ch-1-topic.png` })
 	await M.page.locator('.rtv-leave').first().click()
 	ok('the studio shows the camera', await until(() => M.page.evaluate(() => document.querySelector('.rtv-studio video')?.videoWidth > 0)))

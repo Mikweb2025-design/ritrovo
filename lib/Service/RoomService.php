@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
-use OCA\Ritrovo\Exception\Refused;
+use OCA\RoundTable\Exception\Refused;
 use OCP\IGroupManager;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
@@ -35,7 +35,7 @@ class RoomService {
 	}
 
 	public function link(array $room): string {
-		return $this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $room['token']]);
+		return $this->urls->linkToRouteAbsolute('roundtable.page.room', ['token' => $room['token']]);
 	}
 
 	public function name(string $uid): string {

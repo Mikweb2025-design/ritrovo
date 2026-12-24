@@ -61,7 +61,7 @@ export class Sfu implements Transport {
 		if (e.target !== 'room') return
 		if (e.type === 'join') {
 			for (const j of e.join) {
-				const sid = j.user?.sid ?? String(j.userid ?? '').replace(/^ritrovo:/, '')
+				const sid = j.user?.sid ?? String(j.userid ?? '').replace(/^roundtable:/, '')
 				if (sid && j.sessionid !== this.own) { this.toSid.set(j.sessionid, sid); this.toRemote.set(sid, j.sessionid) }
 			}
 			this.nudge()
@@ -131,12 +131,12 @@ export class Sfu implements Transport {
 				const c = d.payload?.candidate
 				const box = from === this.own ? this.pubs.get(lane) : this.subs.get(lane + sid)
 				if (c && box) { if (box.pc.remoteDescription) await box.pc.addIceCandidate(c); else box.pending.push(c) }
-			} else if (d.type === 'ritrovo' && sid) {
+			} else if (d.type === 'roundtable' && sid) {
 				if (d.data.k === 'pub') { if (this.want.has(sid)) this.ask(sid, d.data.lane, true) }
 				else if (d.data.k === 'unscreen') this.unscreen(sid)
 				else this.onData(sid, d.data)
 			}
-		} catch (e) { console.debug('ritrovo: media message ignored', e) }
+		} catch (e) { console.debug('roundtable: media message ignored', e) }
 	}
 
 	private async subscribe(from: string, sid: string, lane: Lane, d: any) {
@@ -175,7 +175,7 @@ export class Sfu implements Transport {
 	}
 
 	signal() { /* everything arrives over the socket */ }
-	send(data: any) { this.tx({ type: 'message', message: { recipient: { type: 'room' }, data: { type: 'ritrovo', data } } }) }
+	send(data: any) { this.tx({ type: 'message', message: { recipient: { type: 'room' }, data: { type: 'roundtable', data } } }) }
 
 	/** Newcomers must learn that a screen is already being shared. */
 	announce() { if (this.pubs.has('screen')) this.send({ k: 'pub', lane: 'screen' }) }

@@ -5,25 +5,25 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Exception\Refused;
-use OCA\Ritrovo\Service\ProtocolService;
-use OCA\Ritrovo\Service\HornService;
-use OCA\Ritrovo\Service\RiteService;
-use OCA\Ritrovo\Service\Access;
-use OCA\Ritrovo\Service\CastService;
-use OCA\Ritrovo\Service\ChairService;
-use OCA\Ritrovo\Service\Actor;
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\FileService;
-use OCA\Ritrovo\Service\GroupService;
-use OCA\Ritrovo\Service\MeetingService;
-use OCA\Ritrovo\Service\Notifier;
-use OCA\Ritrovo\Service\RoomService;
-use OCA\Ritrovo\Service\Shrink;
-use OCA\Ritrovo\Service\SpeechService;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Exception\Refused;
+use OCA\RoundTable\Service\ProtocolService;
+use OCA\RoundTable\Service\HornService;
+use OCA\RoundTable\Service\RiteService;
+use OCA\RoundTable\Service\Access;
+use OCA\RoundTable\Service\CastService;
+use OCA\RoundTable\Service\ChairService;
+use OCA\RoundTable\Service\Actor;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\FileService;
+use OCA\RoundTable\Service\GroupService;
+use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\Notifier;
+use OCA\RoundTable\Service\RoomService;
+use OCA\RoundTable\Service\Shrink;
+use OCA\RoundTable\Service\SpeechService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\BruteForceProtection;
@@ -69,7 +69,7 @@ class RoomController extends Base {
 
 	/** What somebody with only the link may know. */
 	#[PublicPage]
-	#[BruteForceProtection(action: 'ritrovo')]
+	#[BruteForceProtection(action: 'roundtable')]
 	public function info(string $token): JSONResponse {
 		return $this->answer(function () use ($token): array {
 			$room = $this->access->room($token);
@@ -87,7 +87,7 @@ class RoomController extends Base {
 
 	#[PublicPage]
 	#[AnonRateLimit(limit: 30, period: 60)]
-	#[BruteForceProtection(action: 'ritrovo')]
+	#[BruteForceProtection(action: 'roundtable')]
 	public function join(string $token, string $name = '', string $password = ''): JSONResponse {
 		return $this->answer(function () use ($token, $name, $password): array {
 			$room = $this->access->room($token);

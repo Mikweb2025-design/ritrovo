@@ -1,12 +1,12 @@
 {
-  "name": "ritrovo",
-  "version": "0.9.0",
+  "name": "roundtable",
+  "version": "0.10.0",
   "private": true,
   "description": "Meetings that shrink themselves, for Nextcloud",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "build": "RITROVO_ENTRY=main vite build && RITROVO_ENTRY=boot vite build && RITROVO_ENTRY=calendar vite build",
+    "build": "rm -rf js/parts js/roundtable-main.js && ROUNDTABLE_ENTRY=main vite build && ROUNDTABLE_ENTRY=boot vite build && ROUNDTABLE_ENTRY=calendar vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

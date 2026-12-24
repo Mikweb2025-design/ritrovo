@@ -1,5 +1,5 @@
 // A livestream: a few speak, the others watch, ask, and are asked up. node tests/e2e/stream.mjs <dir>
-import { person, api, problems, playing } from './lib.mjs'
+import { person, api, problems, playing, tool } from './lib.mjs'
 const dir = process.argv[2]; let bad = 0
 const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', n, x) }
 const until = async (f, ms = 12000) => { const e = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > e) return v; await new Promise((r) => setTimeout(r, 200)) } }
@@ -19,11 +19,11 @@ try {
 	ok('only a moderator can go live', await M.page.locator('.golive').count() === 0)
 	ok('the stage sees each other', await until(async () => (await playing(A.page)).filter((x) => x.w > 0).length === 2, 20000))
 	ok('those who wait are counted', await until(async () => (await A.page.textContent('.rtv-onair em')).includes('2')))
-	const raw = (p, m, path, body) => p.page.evaluate(async ([m, u, b]) => { const k = window.__conn; const r = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken, ...k }, body: JSON.stringify(b ?? {}) }); return { status: r.status, body: await r.json().catch(() => null) } }, [m, '/index.php/apps/ritrovo/api/r/' + token + path, body])
+	const raw = (p, m, path, body) => p.page.evaluate(async ([m, u, b]) => { const k = window.__conn; const r = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken, ...k }, body: JSON.stringify(b ?? {}) }); return { status: r.status, body: await r.json().catch(() => null) } }, [m, '/index.php/apps/roundtable/api/r/' + token + path, body])
 	// The key of the seat, as somebody who wants to cheat would take it from their own browser.
-	const keyOf = async (p) => { const q = p.page.waitForRequest((r) => r.url().includes('/sync')); const h = (await q).headers(); await p.page.evaluate((h) => { window.__conn = h }, { 'X-Ritrovo-Sid': h['x-ritrovo-sid'], 'X-Ritrovo-Key': h['x-ritrovo-key'] }); return h['x-ritrovo-sid'] }
+	const keyOf = async (p) => { const q = p.page.waitForRequest((r) => r.url().includes('/sync')); const h = (await q).headers(); await p.page.evaluate((h) => { window.__conn = h }, { 'X-RoundTable-Sid': h['x-roundtable-sid'], 'X-RoundTable-Key': h['x-roundtable-key'] }); return h['x-roundtable-sid'] }
 	const vs = await keyOf(V)
-	ok('nothing of the backstage reaches the audience', (await raw(V, 'POST', '/media')).status === 409 && (await V.page.evaluate(async (t) => (await (await fetch(`/index.php/apps/ritrovo/api/r/${t}/state`, { headers: { requesttoken: OC.requestToken, ...window.__conn } })).json()).call, token)) === null)
+	ok('nothing of the backstage reaches the audience', (await raw(V, 'POST', '/media')).status === 409 && (await V.page.evaluate(async (t) => (await (await fetch(`/index.php/apps/roundtable/api/r/${t}/state`, { headers: { requesttoken: OC.requestToken, ...window.__conn } })).json()).call, token)) === null)
 	await shot(A, '2-backstage')
 	await A.page.click('.golive')
 	ok('everybody on stage counts down', await has(M, '.rtv-count span', 4000)); await shot(M, '3-count')
@@ -43,7 +43,7 @@ try {
 	await new Promise((r) => setTimeout(r, 3500))
 	ok('nobody else in the audience sees it', await W.page.locator('text=When does the new library open?').count() === 0)
 	ok('nor does a speaker who does not moderate', !(await M.page.evaluate(() => JSON.stringify(window.__rtvCall.conn.cast.asks))).includes('library'))
-	await A.page.click('[aria-label="Questions and audience"]')
+	await A.page.locator('footer').getByRole('button', { name: /^Chat, / }).click(); await A.page.locator('.rtv-ptabs').getByRole('tab', { name: 'Livestream' }).click()
 	ok('the moderator reads both', await until(async () => await A.page.locator('.rtv-asks ul.new li').count() === 2))
 	ok('one without a name, for the moderator too', (await A.page.textContent('.rtv-asks ul.new')).includes('Without a name') && !(await A.page.evaluate(() => JSON.stringify(window.__rtvCall.conn.cast.asks))).includes('Will'))
 	await shot(A, '5-moderate')
@@ -72,7 +72,7 @@ try {
 	ok('back in the seat, everything off', await has(V, '.rtv-stage.watch') && await until(() => V.page.evaluate(() => !window.__rtvCall.mic && !window.__rtvCall.cam)))
 	ok('and still watching', await until(async () => (await playing(V.page)).filter((x) => x.w > 0).length === 2, 25000), JSON.stringify(await playing(V.page)))
 	// The end
-	await A.page.click('[aria-label="More"]'); await A.page.locator('.rtv-more button', { hasText: 'End for everyone' }).click()
+	await tool(A.page, 'End for everyone')
 	ok('the end is the end for all', await has(V, '.rtv-foyer') && await has(W, '.rtv-foyer') && await until(async () => (await V.page.textContent('.rtv-foyer')).includes('is over')))
 	await shot(V, '9-over')
 	await api(A, 'DELETE', '/r/' + token)

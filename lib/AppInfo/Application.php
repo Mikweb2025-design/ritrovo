@@ -5,16 +5,16 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\AppInfo;
+namespace OCA\RoundTable\AppInfo;
 
-use OCA\Ritrovo\Dashboard\Widget;
-use OCA\Ritrovo\Listener\BootListener;
-use OCA\Ritrovo\Listener\CalendarListener;
-use OCA\Ritrovo\Listener\TaskListener;
-use OCA\Ritrovo\Listener\UserDeletedListener;
-use OCA\Ritrovo\Notification\Notifier;
-use OCA\Ritrovo\Reference\RoomReferenceProvider;
-use OCA\Ritrovo\Search\Provider;
+use OCA\RoundTable\Dashboard\Widget;
+use OCA\RoundTable\Listener\BootListener;
+use OCA\RoundTable\Listener\CalendarListener;
+use OCA\RoundTable\Listener\TaskListener;
+use OCA\RoundTable\Listener\UserDeletedListener;
+use OCA\RoundTable\Notification\Notifier;
+use OCA\RoundTable\Reference\RoomReferenceProvider;
+use OCA\RoundTable\Search\Provider;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -31,7 +31,7 @@ use OCP\TaskProcessing\Events\TaskSuccessfulEvent;
 use OCP\User\Events\UserDeletedEvent;
 
 class Application extends App implements IBootstrap {
-	public const APP_ID = 'ritrovo';
+	public const APP_ID = 'roundtable';
 
 	public function __construct() {
 		parent::__construct(self::APP_ID);

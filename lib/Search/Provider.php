@@ -5,10 +5,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Search;
+namespace OCA\RoundTable\Search;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Service\Db;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Service\Db;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\IUser;
@@ -52,16 +52,16 @@ class Provider implements IProvider {
 		if ($term !== '') {
 			foreach ($this->rooms($user->getUID(), $term, $query->getLimit()) as $r) {
 				$out[] = new SearchResultEntry($icon, $r['name'], $r['kind'] === 'meeting' ? $this->l->t('Meeting') : $this->l->t('Room'),
-					$this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $r['token']]), 'icon-ritrovo');
+					$this->urls->linkToRouteAbsolute('roundtable.page.room', ['token' => $r['token']]), 'icon-roundtable');
 			}
 			if (mb_strlen($term) > 2) {
 				foreach ($this->db->searchMessages($user->getUID(), $term, $query->getLimit()) as $m) {
 					$out[] = new SearchResultEntry($icon, mb_substr((string)$m['body'], 0, 120), $m['actor_name'] . ' · ' . $m['room_name'],
-						$this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $m['room_token']]) . '#m' . $m['id'], 'icon-ritrovo');
+						$this->urls->linkToRouteAbsolute('roundtable.page.room', ['token' => $m['room_token']]) . '#m' . $m['id'], 'icon-roundtable');
 				}
 				foreach ($this->db->searchLines($user->getUID(), $term, $query->getLimit()) as $m) {
 					$out[] = new SearchResultEntry($icon, '“' . mb_substr((string)$m['body'], 0, 120) . '”', $this->l->t('Said by %1$s · %2$s', [$m['actor_name'], $m['room_name']]),
-						$this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $m['room_token']]) . '#minutes', 'icon-ritrovo');
+						$this->urls->linkToRouteAbsolute('roundtable.page.room', ['token' => $m['room_token']]) . '#minutes', 'icon-roundtable');
 				}
 			}
 		}

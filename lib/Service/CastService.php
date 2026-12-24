@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
-use OCA\Ritrovo\Exception\Refused;
+use OCA\RoundTable\Exception\Refused;
 
 /** A livestream: a few people on stage, everybody else watches. Decides who may be seen and heard, and which question is shown. */
 class CastService {

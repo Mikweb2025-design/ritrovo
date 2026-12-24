@@ -5,10 +5,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Service\Access;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Service\Access;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\BruteForceProtection;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -30,7 +30,7 @@ class PageController extends Controller {
 		private Access $access,
 		private IInitialState $state,
 		private IUserSession $session,
-		private \OCA\Ritrovo\Service\MediaService $media,
+		private \OCA\RoundTable\Service\MediaService $media,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -60,14 +60,14 @@ class PageController extends Controller {
 	private function app(string $token): Response {
 		$u = $this->session->getUser();
 		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName()]);
-		Util::addStyle(Application::APP_ID, 'ritrovo');
-		Util::addScript(Application::APP_ID, 'ritrovo-main');
+		Util::addStyle(Application::APP_ID, 'roundtable');
+		Util::addScript(Application::APP_ID, 'roundtable-main');
 		return $this->prepare(new TemplateResponse(Application::APP_ID, 'main'));
 	}
 
 	#[PublicPage]
 	#[NoCSRFRequired]
-	#[BruteForceProtection(action: 'ritrovo')]
+	#[BruteForceProtection(action: 'roundtable')]
 	public function room(string $token): Response {
 		if ($this->session->isLoggedIn()) {
 			return $this->app($token);
@@ -75,19 +75,19 @@ class PageController extends Controller {
 		try {
 			$room = $this->access->room($token);
 			$ok = $room['guests'] === 1;
-		} catch (\OCA\Ritrovo\Exception\Refused) {
+		} catch (\OCA\RoundTable\Exception\Refused) {
 			$ok = false;
 		}
 		if (!$ok) {
 			// The same answer for a closed and an unknown room, so links cannot be probed.
 			$r = new PublicTemplateResponse(Application::APP_ID, 'closed');
 			$r->setStatus(404);
-			$r->throttle(['action' => 'ritrovo']);
+			$r->throttle(['action' => 'roundtable']);
 			return $r;
 		}
 		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => null, 'name' => '']);
-		Util::addStyle(Application::APP_ID, 'ritrovo');
-		Util::addScript(Application::APP_ID, 'ritrovo-main');
+		Util::addStyle(Application::APP_ID, 'roundtable');
+		Util::addScript(Application::APP_ID, 'roundtable-main');
 		$r = new PublicTemplateResponse(Application::APP_ID, 'main');
 		$r->setHeaderTitle('Round Table');
 		$r->setFooterVisible(false);

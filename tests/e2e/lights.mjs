@@ -1,11 +1,11 @@
 // Lanterns (everybody ends with a thought) and the horn (calling in who is missing). node tests/e2e/lights.mjs <dir>
-import { person, api, problems } from './lib.mjs'
+import { person, api, problems, tool } from './lib.mjs'
 const dir = process.argv[2]; let bad = 0, tk
 const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', n, c ? '' : x) }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 15000) => { const e = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > e) return v; await wait(150) } }
 const has = (p, s, ms) => until(async () => (await p.page.locator(s).count()) > 0, ms), gone = (p, s, ms) => until(async () => !(await p.page.locator(s).count()), ms), txt = (p, s) => p.page.locator(s).first().innerText().catch(() => '')
 const [A, M, S, V] = await Promise.all([person('anna'), person('marco'), person('sofia'), person('vera', { guest: true })])
-const http = (p, m, path, b = '{}') => p.page.evaluate(async ([m, u, b]) => (await fetch(OC.generateUrl('/apps/ritrovo/api' + u), { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: b })).status, [m, path, b])
+const http = (p, m, path, b = '{}') => p.page.evaluate(async ([m, u, b]) => (await fetch(OC.generateUrl('/apps/roundtable/api' + u), { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: b })).status, [m, path, b])
 const enter = async (p) => { await p.app('/r/' + tk); await p.page.locator('.rtv-room .acts .go').first().click(); await p.page.locator('.rtv-pre .go').click(); await p.page.waitForSelector('.rtv-stage') }
 const fits = (p, s) => p.page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(s + ' button')].filter((b) => b.offsetParent).every((b) => { b.scrollIntoView({ block: 'nearest' }); const q = b.getBoundingClientRect(); return document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)?.closest('button') === b }) }, s)
 try {
@@ -13,11 +13,11 @@ try {
 	const R = `/r/${tk}`, state = () => api(A, 'GET', R + '/state')
 	await M.page.goto(new URL('/index.php/apps/files/', M.page.url()).href, { waitUntil: 'domcontentloaded' }); await enter(A)
 	ok('strangers can not blow it', (await http(S, 'POST', R + '/horn', '{"uid":"marco"}')) >= 400); ok('nor for strangers', (await http(A, 'POST', R + '/horn', '{"uid":"sofia"}')) === 404); ok('nor answer', (await http(S, 'POST', R + '/horn/5')) >= 400)
-	await M.page.mouse.click(5, 400); await wait(3500); if (await M.page.locator('.ritrovo-ring').count()) await M.page.locator('.ritrovo-ring button').last().click()
-	await A.page.getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('button', { name: /Blow the horn/ }).click(); await A.page.getByLabel('Why?').fill('Five minutes for the budget, please'); await wait(900); await A.page.screenshot({ path: `${dir}/h1-ask.png` }); ok('the form can be reached', await fits(A, '.rtv-hornc'))
+	await M.page.mouse.click(5, 400); await wait(3500); if (await M.page.locator('.roundtable-ring').count()) await M.page.locator('.roundtable-ring button').last().click()
+	await tool(A.page, /Blow the horn/); await A.page.getByLabel('Why?').fill('Five minutes for the budget, please'); await wait(900); await A.page.screenshot({ path: `${dir}/h1-ask.png` }); ok('the form can be reached', await fits(A, '.rtv-hornc'))
 	await A.page.locator('.rtv-hornc .go').click(); await has(A, '.rtv-hornc.blown'); await wait(900); await A.page.screenshot({ path: `${dir}/h2-blown.png` }); const t0 = Date.now()
-	ok('he hears it wherever he is', await has(M, '.ritrovo-ring.horn', 45000)); console.log('     after', Date.now() - t0, 'ms'); const ring = await txt(M, '.ritrovo-ring'); ok('and why', ring.includes('Five minutes for the budget') && ring.includes('Anna'), ring); await M.page.screenshot({ path: `${dir}/h3-ring.png` })
-	ok('not twice in a minute', (await http(A, 'POST', R + '/horn', '{"uid":"marco"}')) === 409); await M.page.locator('.ritrovo-ring button', { hasText: 'In 2 minutes' }).click()
+	ok('he hears it wherever he is', await has(M, '.roundtable-ring.horn', 45000)); console.log('     after', Date.now() - t0, 'ms'); const ring = await txt(M, '.roundtable-ring'); ok('and why', ring.includes('Five minutes for the budget') && ring.includes('Anna'), ring); await M.page.screenshot({ path: `${dir}/h3-ring.png` })
+	ok('not twice in a minute', (await http(A, 'POST', R + '/horn', '{"uid":"marco"}')) === 409); await M.page.locator('.roundtable-ring button', { hasText: 'In 2 minutes' }).click()
 	ok('she sees him coming', await until(async () => (await txt(A, '.horned')).includes('Marco is on the way'))); await gone(A, '.rtv-hornc'); await wait(400); await A.page.screenshot({ path: `${dir}/h4-coming.png` })
 	await enter(M); ok('here he is, the sign goes', await gone(A, '.horned'))
 	await V.app('/r/' + tk); await V.page.fill('.rtv-gate input', 'Vera'); await V.page.click('.rtv-gate .rtv-btn.go'); await has(V, '.rtv-btn.go'); if (!(await has(V, '.rtv-stage', 2500))) { await V.page.getByRole('button', { name: 'Join' }).first().click().catch(() => {}); await V.page.locator('.rtv-pre .go').click().catch(() => {}) } await has(V, '.rtv-stage')
@@ -28,7 +28,7 @@ try {
 	await api(A, 'POST', R + '/groups', { count: 2, minutes: 5 }); ok('not while they talk apart', (await http(A, 'POST', R + '/rounds', '{"question":"x","sky":true}')) === 409); await api(A, 'DELETE', R + '/groups'); await until(async () => !(await state()).call.groups)
 	await V.app('/r/' + tk); await wait(1500); if (await V.page.locator('.rtv-gate input').count()) { await V.page.fill('.rtv-gate input', 'Vera'); await V.page.click('.rtv-gate .rtv-btn.go') } if (!(await has(V, '.rtv-stage', 2500))) { await V.page.getByRole('button', { name: 'Join' }).first().click().catch(() => {}); await V.page.locator('.rtv-pre .go').click().catch(() => {}) } await has(V, '.rtv-stage')
 	// lanterns
-	await A.page.getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('button', { name: /^Lanterns/ }).click(); await wait(800); await A.page.screenshot({ path: `${dir}/n1-ask.png` }); ok('the question can be reached', await fits(A, '.rtv-skyask')); await A.page.locator('.rtv-skyask .go').click()
+	await tool(A.page, /^Lanterns/); await wait(800); await A.page.screenshot({ path: `${dir}/n1-ask.png` }); ok('the question can be reached', await fits(A, '.rtv-skyask')); await A.page.locator('.rtv-skyask .go').click()
 	ok('everybody gets one', await has(A, '.rtv-sky') && await has(M, '.rtv-sky') && await has(V, '.rtv-sky')); await V.page.setViewportSize({ width: 390, height: 844 })
 	const say = async (p, s) => { await p.page.getByLabel('Your thought').fill(s); return p.page.getByRole('button', { name: 'Light it' }) }
 	const b = await say(A, 'We are finally doing this!'); await wait(700); await A.page.screenshot({ path: `${dir}/n2-write.png` }); await b.click(); await (await say(M, 'I order the lights tomorrow')).click(); await until(async () => (await state()).rounds.at(-1).count === 2)

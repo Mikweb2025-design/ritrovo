@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
-use OCA\Ritrovo\Exception\Refused;
+use OCA\RoundTable\Exception\Refused;
 use OCP\ICacheFactory;
 use Psr\Log\LoggerInterface;
 
@@ -132,7 +132,7 @@ class MemoryService {
 		// People who may see the same decisions share one answer.
 		$ids = array_column($offer, 'id');
 		sort($ids);
-		$cache = $this->caches->createDistributed('ritrovo-memory');
+		$cache = $this->caches->createDistributed('roundtable-memory');
 		$key = md5($call['id'] . '|' . ($lines[0]['id'] ?? 0) . '|' . $said . '|' . implode(',', $ids) . '|' . implode('', array_column($offer, 'body')));
 		$x = $cache->get($key);
 		if (!is_array($x)) {
@@ -140,7 +140,7 @@ class MemoryService {
 				$lang = (string)$lines[0]['lang'];
 				$x = $this->judge($ai, $said, $offer, $lang === '' ? 'the language of what is being said now' : (class_exists(\Locale::class) ? (\Locale::getDisplayLanguage($lang, 'en') ?: $lang) : $lang));
 			} catch (\Throwable $e) {
-				$this->logger->info('Round Table could not look into its memory', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->info('Round Table could not look into its memory', ['app' => 'roundtable', 'exception' => $e]);
 				return null;
 			}
 			$cache->set($key, $x, 300);

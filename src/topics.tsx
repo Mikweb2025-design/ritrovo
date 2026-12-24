@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { nextMinutes, parsePoint } from './logic'
 import { t } from './nc'
@@ -43,11 +44,11 @@ export function AddTopic({ add, hint, focus, draft }: { add: (p: { title: string
 }
 
 /** The open topics as a list: change the minutes, the order, or take one out. */
-export function TopicList({ conn, open }: { conn: RoomConn, open: Point[] }) {
+export function TopicList({ conn, open, picked, pick, detail }: { conn: RoomConn, open: Point[], picked?: number, pick?: (id: number) => void, detail?: (p: Point) => ComponentChildren }) {
 	const all = open.filter((p) => p.state === 'open')
 	if (!all.length) return null
-	return <ul class="rtv-tlist" aria-label={t('Topics and their minutes')}>{all.map((x) => <li key={x.id} class={'k' + enamel(open.indexOf(x), open.length)}><i /><span title={x.title}>{x.title}</span>
+	return <ul class="rtv-tlist" aria-label={t('Topics and their minutes')}>{all.map((x) => <li key={x.id} class={'k' + enamel(open.indexOf(x), open.length) + (picked === x.id ? ' on' : '')}><i />{pick ? <button type="button" class="ttl" aria-expanded={picked === x.id} title={x.title} onClick={() => pick(picked === x.id ? -1 : x.id)}>{x.title}</button> : <span title={x.title}>{x.title}</span>}
 		<PointMinutes conn={conn} p={x} />
 		{conn.moderator && <><button type="button" class="rtv-ib" aria-label={t('Move {title} up', { title: x.title })} disabled={x === all[0]} onClick={() => attempt(() => conn.act('PUT', `/points/${x.id}`, { move: -1 }))}><Icon name="up" /></button>
-			<button type="button" class="rtv-ib" aria-label={t('Remove {title}', { title: x.title })} onClick={() => attempt(() => conn.act('DELETE', `/points/${x.id}`))}><Icon name="trash" /></button></>}</li>)}</ul>
+			<button type="button" class="rtv-ib" aria-label={t('Remove {title}', { title: x.title })} onClick={() => attempt(() => conn.act('DELETE', `/points/${x.id}`))}><Icon name="trash" /></button></>}{picked === x.id && detail?.(x)}</li>)}</ul>
 }

@@ -5,14 +5,14 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Listener;
+namespace OCA\RoundTable\Listener;
 
-use OCA\Ritrovo\Service\Actor;
-use OCA\Ritrovo\Service\CalendarService;
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\MeetingService;
-use OCA\Ritrovo\Service\Notifier;
-use OCA\Ritrovo\Service\RoomService;
+use OCA\RoundTable\Service\Actor;
+use OCA\RoundTable\Service\CalendarService;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\Notifier;
+use OCA\RoundTable\Service\RoomService;
 use OCP\Calendar\Events\AbstractCalendarObjectEvent;
 use OCP\Calendar\Events\CalendarObjectDeletedEvent;
 use OCP\Calendar\Events\CalendarObjectMovedEvent;
@@ -47,13 +47,13 @@ class CalendarListener implements IEventListener {
 				$this->follow($event);
 			}
 		} catch (\Throwable $e) {
-			$this->logger->warning('Round Table could not follow a calendar event', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not follow a calendar event', ['app' => 'roundtable', 'exception' => $e]);
 		}
 	}
 
 	private function room(string $ics): ?array {
 		$flat = preg_replace('/\r?\n[ \t]/', '', $ics) ?? '';
-		return preg_match('#/apps/ritrovo/r/([A-Za-z0-9]{8,24})#', $flat, $m) ? $this->db->one('rtv_rooms', ['token' => $m[1]]) : null;
+		return preg_match('#/apps/roundtable/r/([A-Za-z0-9]{8,24})#', $flat, $m) ? $this->db->one('rtv_rooms', ['token' => $m[1]]) : null;
 	}
 
 	private function moved(CalendarObjectMovedEvent $event): void {

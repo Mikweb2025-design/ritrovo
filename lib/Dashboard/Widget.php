@@ -5,10 +5,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Dashboard;
+namespace OCA\RoundTable\Dashboard;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Service\Db;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Service\Db;
 use OCP\Dashboard\IAPIWidgetV2;
 use OCP\Dashboard\IButtonWidget;
 use OCP\Dashboard\IIconWidget;
@@ -41,7 +41,7 @@ class Widget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 	}
 
 	public function getIconClass(): string {
-		return 'icon-ritrovo';
+		return 'icon-roundtable';
 	}
 
 	public function getIconUrl(): string {
@@ -49,7 +49,7 @@ class Widget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 	}
 
 	public function getUrl(): ?string {
-		return $this->urls->linkToRouteAbsolute('ritrovo.page.index');
+		return $this->urls->linkToRouteAbsolute('roundtable.page.index');
 	}
 
 	public function load(): void {
@@ -57,7 +57,7 @@ class Widget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 	}
 
 	public function getWidgetButtons(string $userId): array {
-		return [new WidgetButton(WidgetButton::TYPE_NEW, $this->urls->linkToRouteAbsolute('ritrovo.page.index') . '#new', $this->l->t('Plan a meeting'))];
+		return [new WidgetButton(WidgetButton::TYPE_NEW, $this->urls->linkToRouteAbsolute('roundtable.page.index') . '#new', $this->l->t('Plan a meeting'))];
 	}
 
 	public function getItemsV2(string $userId, ?string $since = null, int $limit = 7): WidgetItems {
@@ -74,7 +74,7 @@ class Widget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 			$sub = in_array($r['id'], $live, true) ? $this->l->t('Live now') : ($rank($r) < PHP_INT_MAX
 				? $this->dates->formatDateTime($r['starts_at'], 'medium', 'short') . ' · ' . $this->l->n('%n minute', '%n minutes', intdiv($r['ends_at'] - $r['starts_at'], 60))
 				: $this->l->n('%n new message', '%n new messages', $unread[$r['id']]));
-			$items[] = new WidgetItem($r['name'], $sub, $this->urls->linkToRouteAbsolute('ritrovo.page.room', ['token' => $r['token']]), $this->getIconUrl(), (string)$r['id']);
+			$items[] = new WidgetItem($r['name'], $sub, $this->urls->linkToRouteAbsolute('roundtable.page.room', ['token' => $r['token']]), $this->getIconUrl(), (string)$r['id']);
 		}
 		return new WidgetItems($items, $items ? '' : $this->l->t('Nothing planned. Enjoy the quiet.'));
 	}

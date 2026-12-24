@@ -107,3 +107,11 @@ export function Count({ to }: { to: number }) {
 	return <>{v}</>
 }
 export const attempt = async (fn: () => Promise<unknown>) => { try { await fn(); return true } catch (e) { toast(explain(e)); return false } }
+
+/** A part of the app that is fetched when it is first opened. */
+export function Later({ get, ...props }: { get: () => Promise<any>, [k: string]: any }) {
+	const [C, set] = useState<any>(null)
+	useEffect(() => { get().then((c) => set(() => c)).catch(() => toast(stale())) }, [])
+	return C ? <C {...props} /> : null
+}
+export const stale = () => t('This part could not be loaded. Reload the page, Round Table may have been updated.')

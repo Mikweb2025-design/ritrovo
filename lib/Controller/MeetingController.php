@@ -5,15 +5,15 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Exception\Refused;
-use OCA\Ritrovo\Service\Access;
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\MeetingService;
-use OCA\Ritrovo\Service\MinutesService;
-use OCA\Ritrovo\Service\RoomService;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Exception\Refused;
+use OCA\RoundTable\Service\Access;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\MinutesService;
+use OCA\RoundTable\Service\RoomService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;

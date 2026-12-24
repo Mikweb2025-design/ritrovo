@@ -24,7 +24,7 @@ try {
 	ok('room takes time and name from the event', room?.room.startsAt === t0 && room.room.endsAt === t0 + 3600 && room.room.name === title, room && `${room.room.name} ${room.room.startsAt - t0}`)
 	ok('invited colleague is a member', room?.members.some((m) => m.id === 'marco'))
 	const got = await until(() => { const l = mails(); return l.length >= 2 ? l : null }) ?? mails()
-	ok('mail to colleague and to outside, with the link', ['marco@example.test', 'guest@outside.test'].every((x) => got.some((m) => m.to === x && m.text.includes('/apps/ritrovo/r/' + tk))), got.map((m) => m.to).join())
+	ok('mail to colleague and to outside, with the link', ['marco@example.test', 'guest@outside.test'].every((x) => got.some((m) => m.to === x && m.text.includes('/apps/roundtable/r/' + tk))), got.map((m) => m.to).join())
 	// Somebody drags the event to another hour, then deletes it.
 	const dav = (method, path, body, h = {}) => P.evaluate(async ([m, p, b, h]) => { const r = await fetch('/remote.php/dav/calendars/anna/' + p, { method: m, body: b ?? undefined, headers: { requesttoken: OC.requestToken, 'Content-Type': 'text/calendar', ...h } }); return [r.status, await r.text()] }, [method, path, body, h])
 	const list = await dav('PROPFIND', 'personal/', '<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/></d:prop></d:propfind>', { Depth: '1', 'Content-Type': 'application/xml' })

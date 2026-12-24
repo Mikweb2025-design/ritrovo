@@ -5,7 +5,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
 use DateTimeImmutable;
 use DateTimeZone;
@@ -95,11 +95,11 @@ class CalendarService {
 		if ($user === null || $cal === null) {
 			return null;
 		}
-		$v = new VCalendar(['PRODID' => '-//Ritrovo//Nextcloud//EN']);
+		$v = new VCalendar(['PRODID' => '-//Round Table//Nextcloud//EN']);
 		$zone = $this->zone($uid, $v, $room['starts_at']);
-		$join = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($user))->t('Join the video call');
+		$join = $this->l10n->get('roundtable', $this->l10n->getUserLanguage($user))->t('Join the video call');
 		$e = $v->add('VEVENT', [
-			'UID' => 'ritrovo-' . $room['token'],
+			'UID' => 'roundtable-' . $room['token'],
 			'SUMMARY' => $room['name'],
 			'DTSTART' => (new DateTimeImmutable('@' . $room['starts_at']))->setTimezone($zone),
 			'DTEND' => (new DateTimeImmutable('@' . $room['ends_at']))->setTimezone($zone),
@@ -120,13 +120,13 @@ class CalendarService {
 		}
 		$alarm = $e->add('VALARM', ['ACTION' => 'DISPLAY', 'DESCRIPTION' => $room['name']]);
 		$alarm->add('TRIGGER', '-PT5M');
-		$object = 'ritrovo-' . $room['token'] . '.ics';
+		$object = 'roundtable-' . $room['token'] . '.ics';
 		self::$writing = true;
 		try {
 			$cal->createFromString($object, $v->serialize());
 			return [$cal->getUri(), $object];
 		} catch (\Throwable $ex) {
-			$this->logger->warning('Round Table could not create the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->warning('Round Table could not create the calendar event', ['app' => 'roundtable', 'exception' => $ex]);
 			return null;
 		} finally {
 			self::$writing = false;
@@ -194,7 +194,7 @@ class CalendarService {
 			$server->updateFile($path, $v->serialize());
 			return true;
 		} catch (\Throwable $ex) {
-			$this->logger->warning('Round Table could not update the calendar event', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->warning('Round Table could not update the calendar event', ['app' => 'roundtable', 'exception' => $ex]);
 			return false;
 		} finally {
 			self::$writing = false;
@@ -219,7 +219,7 @@ class CalendarService {
 					}
 					$loc = (string)($o['LOCATION'][0] ?? '');
 					$text = $loc . ' ' . (string)($o['DESCRIPTION'][0] ?? '');
-					$token = preg_match('#/apps/ritrovo/r/([A-Za-z0-9]{8,24})#', $text, $m) ? $m[1] : '';
+					$token = preg_match('#/apps/roundtable/r/([A-Za-z0-9]{8,24})#', $text, $m) ? $m[1] : '';
 					$url = $token === '' && preg_match('#https?://[^\s<>"]+#', $loc, $u) ? $u[0] : '';
 					$row = ['title' => (string)($o['SUMMARY'][0] ?? ''), 'start' => $s->getTimestamp(), 'end' => $e->getTimestamp(),
 						'location' => $url !== '' ? $url : $loc, 'token' => $token,
@@ -230,7 +230,7 @@ class CalendarService {
 				}
 			}
 		} catch (\Throwable $ex) {
-			$this->logger->info('Round Table could not read the calendar', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->info('Round Table could not read the calendar', ['app' => 'roundtable', 'exception' => $ex]);
 		}
 		ksort($out, SORT_NATURAL);
 		return array_values($out);
@@ -284,7 +284,7 @@ class CalendarService {
 						$busy += $r->isAvailable() ? 0 : 1;
 					}
 				} catch (\Throwable $ex) {
-					$this->logger->info('Round Table could not check availability', ['app' => 'ritrovo', 'exception' => $ex]);
+					$this->logger->info('Round Table could not check availability', ['app' => 'roundtable', 'exception' => $ex]);
 				}
 			}
 			if (!$mine && $busy === 0) {
@@ -315,8 +315,8 @@ class CalendarService {
 			if ($target === null) {
 				return null;
 			}
-			$id = 'ritrovo-' . bin2hex(random_bytes(10));
-			$v = new VCalendar(['PRODID' => '-//Ritrovo//Nextcloud//EN']);
+			$id = 'roundtable-' . bin2hex(random_bytes(10));
+			$v = new VCalendar(['PRODID' => '-//Round Table//Nextcloud//EN']);
 			$todo = $v->add('VTODO', ['UID' => $id, 'SUMMARY' => $title, 'DESCRIPTION' => $note, 'STATUS' => 'NEEDS-ACTION',
 				'CREATED' => new DateTimeImmutable('now', new DateTimeZone('UTC'))]);
 			if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $due)) {
@@ -325,7 +325,7 @@ class CalendarService {
 			$backend->createCalendarObject($target['id'], $id . '.ics', $v->serialize());
 			return $id . '.ics';
 		} catch (\Throwable $ex) {
-			$this->logger->warning('Round Table could not create the task', ['app' => 'ritrovo', 'exception' => $ex]);
+			$this->logger->warning('Round Table could not create the task', ['app' => 'roundtable', 'exception' => $ex]);
 			return null;
 		}
 	}

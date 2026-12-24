@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { hueOf, lanes } from './logic'
-import { store } from './media/call'
+import { store } from './media/devices'
 import { day, n, t } from './nc'
 import type { RoomConn } from './room'
 import { kindOf } from './roomview'

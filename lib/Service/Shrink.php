@@ -5,7 +5,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
 /** The pure rules behind shrinking meetings, topic calls and the fair queue. No database, no clock. */
 final class Shrink {

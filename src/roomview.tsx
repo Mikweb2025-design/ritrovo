@@ -1,17 +1,18 @@
+import type { ComponentChildren } from 'preact'
 import { Chairs, LeaveChair } from './chair'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { RoundTable } from './table'
-import { AddTopic, PointMinutes, TopicList } from './topics'
+import { Hall } from './hall'
+import { enamel } from './table'
+import { AddTopic, TopicList } from './topics'
 import { PeoplePicker } from './composer'
 import { openMinutes } from './logic'
 import { day, n, t, time, url, when } from './nc'
 import { call as api, type RoomConn } from './room'
 import type { Call } from './media/call'
 import type { Line, Message, Moment, Person, Point, State } from './types'
-import { Avatar, Icon, Modal, Switch, attempt, toast, useNow } from './ui'
+import { Avatar, Icon, Later, Modal, Switch, attempt, toast, useNow } from './ui'
 import { canTranslate, home, languages, mine, prepare, asker, useReading, type Readable } from './lang'
 import { AskMerlin } from './merlin'
-import { Poster } from './poster'
 import { Viewer, save, viewable } from './viewer'
 
 const REACTS = ['👍', '❤️', '😂', '🎉', '👏', '🤔']
@@ -74,6 +75,13 @@ export function FilePicker({ onPick, onClose }: { onPick: (id: number) => void, 
 	</Modal>
 }
 
+/** While the minutes are being set the length changes many times. Only the last of such a run is worth a line. */
+function lengthAgain(all: Message[], i: number) {
+	if (all[i].kind !== 'system' || all[i].body !== 'reshaped') return false
+	for (let k = i + 1; k < all.length && all[k].kind === 'system'; k++) if (all[k].body === 'reshaped') return true
+	return false
+}
+
 export function Chat({ conn, s }: { conn: RoomConn, s: State }) {
 	const [text, setText] = useState('')
 	const [reply, setReply] = useState<Message | null>(null)
@@ -102,7 +110,7 @@ export function Chat({ conn, s }: { conn: RoomConn, s: State }) {
 	let lastDay = '', lastWho = '', lastAt = 0
 	return <div class={'rtv-chat' + (drag ? ' drag' : '')} onDragOver={(e) => { if (conn.member) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); if (conn.member) upload(e.dataTransfer?.files ?? null) }}>
 		<div class="log" ref={list} onScroll={(e) => { const l = e.currentTarget; stick.current = l.scrollHeight - l.scrollTop - l.clientHeight < 60 }} role="log" aria-label={t('Messages')}>
-			{s.messages.map((m) => {
+			{s.messages.filter((m, i) => !lengthAgain(s.messages, i)).map((m) => {
 				const d = day(m.at), newDay = d !== lastDay
 				lastDay = d
 				if (m.kind === 'system') { lastWho = ''; return <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}<p class="sys" key={m.id}>{systemText(m)}<time>{time(m.at)}</time></p></> }
@@ -150,14 +158,14 @@ function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
 	const open = s.members.filter((m) => p.stances.find((x) => x.id === m.id)?.stance !== 'ok')
 	return <div class="rtv-card">
 		<h3>{p.title}</h3>
-		<p class="sub">{p.state === 'open' && conn.member ? <PointMinutes conn={conn} p={p} /> : t('{n} min', { n: p.minutes })}{p.ownerName && ` · ${p.ownerName}`}{p.state === 'open' && open.length > 0 && <> · {t('waiting for {names}', { names: open.slice(0, 3).map((m) => m.name.split(' ')[0]).join(', ') + (open.length > 3 ? ' …' : '') })}</>}</p>
+		<p class="sub">{p.ownerName}{p.state === 'open' && open.length > 0 && <>{p.ownerName && ' · '}{t('waiting for {names}', { names: open.slice(0, 3).map((m) => m.name.split(' ')[0]).join(', ') + (open.length > 3 ? ' …' : '') })}</>}</p>
 		<div class="choice">
 			<button class={'ok' + (mine?.stance === 'ok' ? ' on' : '')} aria-pressed={mine?.stance === 'ok'} onClick={() => say({ stance: mine?.stance === 'ok' ? '' : 'ok', remark })}><Icon name="check" /><span><b>{t('Fine with me')}</b><small>{t('No need to talk about it')}</small></span></button>
 			<button class={'talk' + (mine?.stance === 'talk' ? ' on' : '')} aria-pressed={mine?.stance === 'talk'} onClick={() => say({ stance: mine?.stance === 'talk' ? '' : 'talk', remark })}><Icon name="chat" /><span><b>{t('Let’s talk')}</b><small>{t('Keep it in the meeting')}</small></span></button>
 		</div>
 		<label class="f"><span>{t('Anything the others should know')}</span><input value={remark} maxLength={1000} onInput={(e) => setRemark(e.currentTarget.value)} onBlur={() => { if (remark !== (mine?.remark ?? '')) say({ remark }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
-		{p.state === 'open' && <LeaveChair conn={conn} p={p} />}
-		<Switch on={!!mine?.callMe} set={(callMe) => say({ callMe })} label={t('Call me when this starts')} hint={t('Stay out until then. Round Table rings you when the topic comes up.')} />
+		<details class="rtv-extra" open={!!mine?.callMe}><summary>{t('Can’t be there the whole time?')}</summary>{p.state === 'open' && <LeaveChair conn={conn} p={p} />}
+		<Switch on={!!mine?.callMe} set={(callMe) => say({ callMe })} label={t('Call me when this starts')} hint={t('Stay out until then. Round Table rings you when the topic comes up.')} /></details>
 		{p.stances.filter((x) => x.remark && x.id !== s.me.id).map((x) => <p class="remark" key={x.id}><Avatar id={x.id} name={x.name} size={24} /><span><b>{x.name}</b> {x.remark}</span></p>)}
 	</div>
 }
@@ -168,23 +176,28 @@ function HowTo({ close }: { close?: () => void }) {
 	return <section class="rtv-howto">{close && <button class="rtv-ib x" aria-label={t('Close')} onClick={close}><Icon name="x" /></button>}<h3>{t('What are topics?')}</h3><p>{t('The list of what you want to discuss.')}</p><ol>{steps.map(([i, a, b]) => <li key={i}><Icon name={i} /><span><b>{a}</b>{b}</span></li>)}</ol>{close && <button class="rtv-btn s" onClick={close}>{t('Understood')}</button>}</section>
 }
 
-export function Points({ conn, s, height = 300 }: { conn: RoomConn, s: State, height?: number }) {
+export function Points({ conn, s, talk, people }: { conn: RoomConn, s: State, talk: () => void, people: () => void }) {
 	const [pick, setPick] = useState(0)
 	const open = s.points.filter((p) => p.state === 'open' || p.state === 'active')
 	const settled = s.points.filter((p) => p.state === 'settled'), done = s.points.filter((p) => p.state === 'done')
-	const p = s.points.find((x) => x.id === pick && (x.state === 'open' || x.state === 'settled')) ?? open.find((x) => x.state === 'open' && !x.stances.find((y) => y.id === s.me.id)?.stance)
+	const p = pick < 0 ? undefined : s.points.find((x) => x.id === pick && (x.state === 'open' || x.state === 'settled')) ?? open.find((x) => x.state === 'open' && !x.stances.find((y) => y.id === s.me.id)?.stance)
 	useEffect(() => { if (s.points.find((x) => x.id === pick)?.state === 'settled') { const i = setTimeout(() => setPick(0), 2600); return () => clearTimeout(i) } }, [settled.length])
 	const add = async (all: { title: string, minutes: number }[]) => { for (const x of all) if (!await attempt(() => conn.act('POST', '/points', x))) return false; return true }
-	const [how, setHow] = useState(() => { try { return !localStorage.getItem('ritrovo.how') } catch { return true } })
-	const learnt = () => { setHow(false); try { localStorage.setItem('ritrovo.how', '1') } catch { /* private window */ } }
+	const [how, setHow] = useState(false)
+	const total = openMinutes(s.points)
 	return <div class="rtv-points">
-		{how || !s.points.length ? <HowTo close={s.points.length ? learnt : undefined} /> : <button class="rtv-howto-b" onClick={() => setHow(true)}><Icon name="question" />{t('How topics work')}</button>}
-		{open.length > 0 || settled.length > 0 ? <RoundTable points={s.points} members={s.members} height={height} picked={p?.id} onPick={setPick} /> : null}
-		{s.points.length > 0 && open.length === 0 && done.length === 0 && s.room.kind === 'meeting' && s.room.state === 'open' && <div class="rtv-free"><h3>{t('Nothing left to discuss')}</h3><p>{t('Everybody agrees on every topic. Give people their time back.')}</p>{conn.moderator ? <button class="rtv-btn go" onClick={() => attempt(() => conn.act('POST', '/cancel'))}>{t('Call it off')}</button> : <p>{t('Moderators can call it off now.')}</p>}</div>}
-		{p && conn.member && <PointCard key={p.id} p={p} conn={conn} s={s} />}
-		{conn.member && s.room.state === 'open' && <section class="rtv-plan"><h3>{t('Topics and their minutes')}</h3><TopicList conn={conn} open={open} /><AddTopic add={add} /></section>}
-		{(settled.length > 0 || done.length > 0) && <ul class="through">{[...settled, ...done].map((x) => <li key={x.id}><button onClick={() => setPick(x.id)} disabled={x.state === 'done'}><Icon name="check" /><b>{x.title}</b><small>{x.state === 'settled' ? t('settled beforehand') : t('{a} of {b} min', { a: Math.max(1, Math.round(x.spent / 60)), b: x.minutes })}</small></button></li>)}</ul>}
-		<Chairs conn={conn} s={s} />
+		<Hall conn={conn} s={s} picked={p?.id} pick={setPick} talk={talk} people={people} />
+		<div class="rtv-agd">
+			<header><h2>{t('What you talk about')}</h2>{total > 0 && <b>{t('{n} min', { n: total })}</b>}</header>
+			{!s.points.length && <HowTo />}
+			{s.points.length > 0 && open.length === 0 && done.length === 0 && s.room.kind === 'meeting' && s.room.state === 'open' && <div class="rtv-free"><h3>{t('Nothing left to discuss')}</h3><p>{t('Everybody agrees on every topic. Give people their time back.')}</p>{conn.moderator ? <button class="rtv-btn go" onClick={() => attempt(() => conn.act('POST', '/cancel'))}>{t('Call it off')}</button> : <p>{t('Moderators can call it off now.')}</p>}</div>}
+			{conn.member && s.room.state === 'open' ? <section class="rtv-plan">{open.filter((x) => x.state === 'active').map((x) => <p class="nowon" key={x.id}><i />{t('Now: {title}', { title: x.title })}</p>)}<TopicList conn={conn} open={open} picked={p?.id} pick={setPick} detail={(x) => <PointCard key={x.id} p={x} conn={conn} s={s} />} /><AddTopic add={add} /></section>
+				: <ul class="rtv-tlist">{open.map((x, i) => <li key={x.id} class={'k' + enamel(i, open.length)}><i /><span>{x.title}</span><small>{t('{n} min', { n: x.minutes })}</small></li>)}</ul>}
+			{p?.state === 'settled' && conn.member && <PointCard key={p.id} p={p} conn={conn} s={s} />}
+			{(settled.length > 0 || done.length > 0) && <ul class="through">{[...settled, ...done].map((x) => <li key={x.id}><button onClick={() => setPick(x.id)} disabled={x.state === 'done'}><Icon name="check" /><b>{x.title}</b><small>{x.state === 'settled' ? t('settled beforehand') : t('{a} of {b} min', { a: Math.max(1, Math.round(x.spent / 60)), b: x.minutes })}</small></button></li>)}</ul>}
+			<Chairs conn={conn} s={s} />
+			{s.points.length > 0 && (how ? <HowTo close={() => setHow(false)} /> : <button class="rtv-howto-b" onClick={() => setHow(true)}><Icon name="question" />{t('How topics work')}</button>)}
+		</div>
 	</div>
 }
 
@@ -297,7 +310,7 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 	const groups = useMemo(() => { const g = new Map<number, Moment[]>(); [...s.moments].reverse().forEach((m) => g.set(m.callId, [...(g.get(m.callId) ?? []), m])); return [...g] }, [s.moments])
 	const [ask, setAsk] = useState(false), [poster, setPoster] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
 	return <div class="rtv-minutes">
-		{poster > 0 && <Poster conn={conn} s={s} call={poster} onClose={() => setPoster(0)} />}
+		{poster > 0 && <Later get={() => import('./poster').then((m) => m.Poster)} conn={conn} s={s} call={poster} onClose={() => setPoster(0)} />}
 		<Marker conn={conn} s={s} kind={kind} setKind={setKind} />
 		{conn.member && <button class="rtv-merl" onClick={() => setAsk(true)}><i /><span><b>{t('What did we decide about …?')}</b><small>{t('Merlin knows every decision from your rooms.')}</small></span></button>}{ask && <AskMerlin conn={conn} close={() => setAsk(false)} />}
 		<Protocol conn={conn} s={s} />
@@ -347,33 +360,33 @@ function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, on
 }
 
 export type Tab = 'points' | 'minutes' | 'people'
-export function RoomView({ conn, s, join, inCall, back, gone }: { conn: RoomConn, s: State, join: () => void, inCall: boolean, back?: () => void, gone: () => void }) {
+type View = Tab | 'chat'
+export function RoomView({ conn, s, join, inCall, back, gone, rooms }: { conn: RoomConn, s: State, join: () => void, inCall: boolean, back?: () => void, gone: () => void, rooms?: (close: () => void) => ComponentChildren }) {
 	const now = useNow(5000)
 	const waiting = conn.sessions.filter((x) => !x.admitted).length
-	const [tab, setTab] = useState<Tab>(location.hash === '#minutes' ? 'minutes' : s.room.kind === 'meeting' ? 'points' : s.points.length ? 'points' : 'people')
-	const [settings, setSettings] = useState(false)
-	const [side, setSide] = useState(false)
+	const [tab, setTab] = useState<View>(location.hash === '#minutes' ? 'minutes' : /^#m\d/.test(location.hash) ? 'chat' : s.room.kind === 'meeting' || s.points.length || s.call ? 'points' : 'chat')
+	const [settings, setSettings] = useState(false), [others, setOthers] = useState(false)
+	const lastMsg = s.messages[s.messages.length - 1]?.id ?? 0, [read, setRead] = useState(lastMsg)
+	useEffect(() => { if (tab === 'chat') setRead(lastMsg) }, [tab, lastMsg])
+	const unread = tab === 'chat' ? 0 : s.messages.filter((m) => m.id > read && m.kind !== 'system' && m.actor !== s.me.id).length
 	const r = s.room
 	const min = Math.round((r.endsAt - r.startsAt) / 60)
 	const copy = async () => { try { await navigator.clipboard.writeText(r.link); toast(r.guests ? t('Link copied. Anyone with it can knock.') : t('Link copied. It works for members.')) } catch { toast(r.link) } }
+	const views: [View, string, string, number][] = [['points', 'table', t('Topics'), 0], ['chat', 'chat', t('Conversation'), unread], ['minutes', 'doc', t('Meeting notes'), 0], ['people', 'people', t('People'), waiting]]
+	const step = (e: KeyboardEvent) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const i = (views.findIndex((x) => x[0] === tab) + d + 4) % 4; setTab(views[i][0]); ((e.currentTarget as HTMLElement).children[i] as HTMLElement).focus() }
 	return <main class="rtv-room">
 		<header class={`h${r.hue}`}>
-			{back && <button class="rtv-ib back" aria-label={t('Back')} onClick={back}><Icon name="back" /></button>}
-			<div class="ti"><h1>{r.name}</h1><p>{r.state === 'cancelled' ? t('Called off. The time is yours.') : r.startsAt ? <>{when(r.startsAt)} · <b>{t('{n} min', { n: min })}</b>{r.savedMin > 0 && <span class="gain">{n('%n minute given back', '%n minutes given back', r.savedMin)}</span>}</> : n('%n person', '%n people', s.members.length)}</p></div>
+			{back && <button class="rtv-ib back" aria-label={t('Back to today')} title={t('Back to today')} onClick={back}><Icon name="back" /></button>}
+			<div class="ti"><h1>{rooms ? <button aria-expanded={others} title={t('Other rooms')} onClick={() => setOthers(!others)}>{r.name}<Icon name="up" /></button> : r.name}</h1><p>{r.state === 'cancelled' ? t('Called off. The time is yours.') : r.startsAt ? <>{when(r.startsAt)} · <b>{t('{n} min', { n: min })}</b>{r.savedMin > 0 && <span class="gain">{n('%n minute given back', '%n minutes given back', r.savedMin)}</span>}</> : n('%n person', '%n people', s.members.length)}</p>
+				{others && rooms!(() => setOthers(false))}</div>
+			<div class="rtv-tabs" role="tablist" onKeyDown={step}>{views.map(([k, ic, l, b]) => <button role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} key={k} onClick={() => setTab(k)}><Icon name={ic} /><span>{l}</span>{b > 0 && <i class="dot">{b}</i>}</button>)}</div>
 			<div class="acts">
 				<button class="rtv-ib" aria-label={t('Copy link')} title={t('Copy link')} onClick={copy}><Icon name="link" /></button>
 				{conn.member && <button class="rtv-ib" aria-label={t('Room settings')} title={t('Room settings')} onClick={() => setSettings(true)}><Icon name="gear" /></button>}
-				<button class="rtv-ib only-s" aria-label={t('Topics, meeting notes and people')} aria-expanded={side} onClick={() => setSide(!side)}><Icon name="list" /></button>
 				{!inCall && r.state === 'open' && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name={s.cast ? 'cast' : 'cam'} />{s.cast?.seat ? s.cast.live ? t('Watch now') : t('Take a seat') : s.cast && !s.call ? t('Go backstage') : s.call ? t('Join') : t('Start call')}{s.call && !s.cast?.seat && <small>{n('%n inside', '%n inside', Math.max(1, conn.sessions.filter((x) => x.inCall).length))}</small>}</button>}
 			</div>
 		</header>
-		<div class={'body' + (side ? ' side-open' : '')}>
-			<Chat conn={conn} s={s} />
-			<aside>
-				<div class="rtv-tabs" role="tablist">{(['points', 'minutes', 'people'] as Tab[]).map((k) => <button role="tab" aria-selected={tab === k} key={k} onClick={() => setTab(k)}>{k === 'points' ? t('Topics') : k === 'minutes' ? t('Meeting notes') : t('People')}{k === 'points' && openMinutes(s.points) > 0 && <small>{t('{n} min', { n: openMinutes(s.points) })}</small>}{k === 'people' && waiting > 0 && <i class="dot">{waiting}</i>}</button>)}</div>
-				<div class="pane" role="tabpanel">{tab === 'points' ? <Points conn={conn} s={s} /> : tab === 'minutes' ? <Minutes conn={conn} s={s} /> : <People conn={conn} s={s} />}</div>
-			</aside>
-		</div>
+		<div class={'body ' + tab} role="tabpanel">{tab === 'points' ? <Points conn={conn} s={s} talk={() => setTab('chat')} people={() => setTab('people')} /> : tab === 'chat' ? <Chat conn={conn} s={s} /> : tab === 'minutes' ? <div class="pane"><Minutes conn={conn} s={s} /></div> : <div class="pane"><People conn={conn} s={s} /></div>}</div>
 		{settings && <RoomSettings conn={conn} s={s} onClose={() => setSettings(false)} gone={gone} />}
 	</main>
 }

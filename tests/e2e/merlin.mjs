@@ -1,12 +1,12 @@
 // Merlin: decisions of earlier meetings come back when the talk comes to them. Needs tests/speech/speech.py. node tests/e2e/merlin.mjs <dir>
 import { execFileSync } from 'node:child_process'
-import { person, api, problems } from './lib.mjs'
+import { person, api, problems, tool } from './lib.mjs'
 const dir = process.argv[2]; let bad = 0
 const ok = (n, c, x = '') => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', n, x) }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 15000) => { const e = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > e) return v; await wait(150) } }
 const has = (p, s, ms) => until(async () => (await p.page.locator(s).count()) > 0, ms)
-execFileSync('docker', ['cp', '-q', new URL('merlin.php', import.meta.url).pathname, 'nc-ritrovo:/tmp/merlin.php'])
-const php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-ritrovo', 'php', '/tmp/merlin.php', ...a], { encoding: 'utf8' })
+execFileSync('docker', ['cp', '-q', new URL('merlin.php', import.meta.url).pathname, 'nc-roundtable:/tmp/merlin.php'])
+const php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'php', '/tmp/merlin.php', ...a], { encoding: 'utf8' })
 const [A, M, V, O] = await Promise.all([person('anna'), person('marco'), person('vera', { guest: true }), person('sofia')]), tokens = []
 const text = (p, s = '.rtv-merlin') => p.page.locator(s).innerText().catch(() => '')
 try {
@@ -16,7 +16,7 @@ try {
 	php('old', tk, '20', 'The lanterns along the harbour wall will be gold.', 'I would say gold lanterns along the harbour wall, that looks warm on the water.')
 	php('old', tk, '9', 'Entry is free for children.', 'Children should not pay any entry.')
 	php('old', secret, '5', 'Catering goes to Luigi for 4200 euros.', 'Then Luigi gets the catering, 4200 euros is fair.')
-	const http = (p, m, path, b) => p.page.evaluate(async ([m, u, b]) => (await fetch(OC.generateUrl('/apps/ritrovo/api' + u), { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: b })).status, [m, path, b])
+	const http = (p, m, path, b) => p.page.evaluate(async ([m, u, b]) => (await fetch(OC.generateUrl('/apps/roundtable/api' + u), { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: b })).status, [m, path, b])
 	ok('strangers learn nothing', (await http(O, 'GET', `/r/${tk}/memory?q=lantern`)) >= 400)
 	ok('no reminders without a call', (await http(A, 'POST', `/r/${tk}/memory`, '{}')) === 409)
 	const mine = await api(A, 'GET', `/r/${tk}/memory?q=`), his = await api(M, 'GET', `/r/${tk}/memory?q=`)
@@ -25,7 +25,7 @@ try {
 	for (const p of [A, M]) { await p.app('/r/' + tk); await p.page.locator('.rtv-room .acts .go').click(); await p.page.locator('.rtv-pre .go').waitFor(); await p.page.getByRole('button', { name: 'Microphone' }).click(); await p.page.locator('.rtv-pre .go').click(); await p.page.waitForSelector('.rtv-stage') }
 	await V.app('/r/' + tk); await V.page.fill('.rtv-gate input', 'Vera'); await V.page.click('.rtv-gate .rtv-btn.go'); await has(V, '.rtv-btn.go'); if (!(await has(V, '.rtv-stage', 2500))) { const m = V.page.getByRole('button', { name: 'Join' }).first(); await m.click().catch(() => {}); await V.page.locator('.rtv-pre .go').click().catch(() => {}) }
 	ok('the visitor is in', await has(V, '.rtv-stage'))
-	await A.page.getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('button', { name: /Write down what is said/ }).click()
+	await tool(A.page, /Write down what is said/)
 	ok('it is written down', await until(async () => (await state()).call?.transcript))
 	php('say', tk, 'Marco', 'So, the weather looks fine for the weekend and the boats arrive on Friday.'); await wait(4500)
 	ok('small talk wakes nobody', !(await A.page.locator('.rtv-merlin').count()))
@@ -55,10 +55,10 @@ try {
 	await A.page.keyboard.press('o'); ok('the letter O asks the ball', await has(A, '.rtv-askm li')); await wait(1200); await A.page.screenshot({ path: `${dir}/m4-ask.png` })
 	await A.page.locator('.rtv-askm input[type=search]').fill('children'); ok('typing filters', await until(async () => (await A.page.locator('.rtv-askm li').count()) === 1 && (await text(A, '.rtv-askm li')).includes('free for children')))
 	await A.page.locator('.rtv-askm input[type=search]').fill('submarine'); ok('nothing is said so', await until(async () => (await text(A, '.rtv-askm .none')).includes('Nothing about this')))
-	await A.page.locator('.rtv-askm label', { hasText: 'Remind me' }).click(); ok('can be switched off', await A.page.evaluate(() => localStorage.getItem('ritrovo-merlin') === 'off')); await A.page.keyboard.press('Escape'); ok('escape closes it', await until(async () => !(await A.page.locator('.rtv-askm').count())))
+	await A.page.locator('.rtv-askm label', { hasText: 'Remind me' }).click(); ok('can be switched off', await A.page.evaluate(() => localStorage.getItem('roundtable-merlin') === 'off')); await A.page.keyboard.press('Escape'); ok('escape closes it', await until(async () => !(await A.page.locator('.rtv-askm').count())))
 	await api(A, 'POST', `/r/${tk}/transcript`, { on: false }).catch(() => {})
 } catch (e) { bad++; console.log('FAIL', e.message.slice(0, 600)); await Promise.all([A, M, V].map((p, i) => p.page.screenshot({ path: `${dir}/m-fail-${i}.png` }).catch(() => {}))) }
-await A.page.evaluate(() => localStorage.removeItem('ritrovo-merlin')).catch(() => {})
+await A.page.evaluate(() => localStorage.removeItem('roundtable-merlin')).catch(() => {})
 for (const t of tokens) await api(A, 'DELETE', '/r/' + t).catch(() => {})
-execFileSync('docker', ['exec', '-u', 'www-data', 'nc-ritrovo', 'sh', '-c', 'php occ config:app:delete ritrovo ais; php occ config:app:delete ritrovo ai_text; php occ config:app:delete ritrovo ai_speech'])
+execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'sh', '-c', 'php occ config:app:delete roundtable ais; php occ config:app:delete roundtable ai_text; php occ config:app:delete roundtable ai_speech'])
 console.log('problems', [...new Set(problems)], 'FAILED', bad); await Promise.all([A, M, V, O].map((p) => p.close()))

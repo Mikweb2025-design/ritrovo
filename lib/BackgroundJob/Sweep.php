@@ -5,14 +5,14 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\BackgroundJob;
+namespace OCA\RoundTable\BackgroundJob;
 
-use OCA\Ritrovo\Service\ProtocolService;
-use OCA\Ritrovo\Service\CalendarService;
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\MeetingService;
-use OCA\Ritrovo\Service\RoomService;
-use OCA\Ritrovo\Service\SpeechService;
+use OCA\RoundTable\Service\ProtocolService;
+use OCA\RoundTable\Service\CalendarService;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\RoomService;
+use OCA\RoundTable\Service\SpeechService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 

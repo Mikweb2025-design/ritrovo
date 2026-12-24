@@ -23,20 +23,20 @@ let current: Look | null = null
 export const loadLook = (): Look => {
 	if (current) return current
 	try {
-		const l = { ...PLAIN, ...JSON.parse(localStorage.getItem('ritrovo.look') ?? '{}') }
+		const l = { ...PLAIN, ...JSON.parse(localStorage.getItem('roundtable.look') ?? '{}') }
 		return { back: !BACKS.includes(l.back) || (l.back === 'own' && !ownPicture()) ? 'blur' : l.back, filter: FILTERS.includes(l.filter) ? l.filter : 'none', light: !!l.light, aura: !!l.aura, air: AIRS.includes(l.air) ? l.air : 'none', power: l.power >= 0 && l.power <= 1 ? +l.power : 1 }
 	} catch { return PLAIN }
 }
-export const saveLook = (l: Look) => { current = l; try { localStorage.setItem('ritrovo.look', JSON.stringify(l)) } catch { /* private window */ } }
+export const saveLook = (l: Look) => { current = l; try { localStorage.setItem('roundtable.look', JSON.stringify(l)) } catch { /* private window */ } }
 let kept = ''
-export const ownPicture = () => { try { return localStorage.getItem('ritrovo.picture') || kept } catch { return kept } }
+export const ownPicture = () => { try { return localStorage.getItem('roundtable.picture') || kept } catch { return kept } }
 /** The picture stays on this computer, made small enough to be kept. */
 export async function keepPicture(f: Blob) {
 	const b = await createImageBitmap(f), c = document.createElement('canvas'), k = Math.max(1280 / b.width, 720 / b.height)
 	c.width = 1280; c.height = 720
 	c.getContext('2d')!.drawImage(b, (1280 - b.width * k) / 2, (720 - b.height * k) / 2, b.width * k, b.height * k)
 	kept = c.toDataURL('image/jpeg', 0.82)
-	try { localStorage.setItem('ritrovo.picture', kept) } catch { /* only for now, then */ }
+	try { localStorage.setItem('roundtable.picture', kept) } catch { /* only for now, then */ }
 }
 
 const HEAD = `#version 300 es
@@ -331,7 +331,7 @@ export class Dresser {
 		this.gl = gl
 		const make = (frag: string) => {
 			const p = gl.createProgram()!
-			for (const [k, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]] as [number, string][]) { const s = gl.createShader(k)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error('ritrovo: look', gl.getShaderInfoLog(s)); gl.attachShader(p, s) }
+			for (const [k, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]] as [number, string][]) { const s = gl.createShader(k)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error('roundtable: look', gl.getShaderInfoLog(s)); gl.attachShader(p, s) }
 			gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p)
 			const known = new Map<string, WebGLUniformLocation | null>()
 			return { p, u: (n: string) => { if (!known.has(n)) known.set(n, gl.getUniformLocation(p, n)); return known.get(n)! } }
@@ -364,7 +364,7 @@ export class Dresser {
 			const i = new Image(); i.onload = () => { if (this.over) return; const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.tex.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i) }
 			i.src = ownPicture()
 		}
-		if (l.back === 'none') { this.setAway(false); this.mask.getContext('2d')!.clearRect(0, 0, 256, 144); this.fresh = true } else if (was.back === 'none' || !this.stats.masks) { this.told = false; this.maskAt = performance.now(); segmenter().catch((e) => { console.error('ritrovo: background', e); this.told = true; this.onFail() }) }
+		if (l.back === 'none') { this.setAway(false); this.mask.getContext('2d')!.clearRect(0, 0, 256, 144); this.fresh = true } else if (was.back === 'none' || !this.stats.masks) { this.told = false; this.maskAt = performance.now(); segmenter().catch((e) => { console.error('roundtable: background', e); this.told = true; this.onFail() }) }
 	}
 
 	private setAway(on: boolean) { this.gone = 0; if (on !== this.away) { this.away = on; this.onAway(on) } }
@@ -478,7 +478,7 @@ export class Dresser {
 			const g = new VideoFrame(data, { format: 'RGBA', codedWidth: w, codedHeight: h, timestamp, layout })
 			if (this.bytes.length < 2) this.bytes.push(data) // the frame has a copy of its own
 			if (this.over) g.close(); else this.writer!.write(g).catch(() => g.close())
-		} catch (e) { if (!this.over) console.warn('ritrovo: picture', e) } finally { f.close(); this.lent = false }
+		} catch (e) { if (!this.over) console.warn('roundtable: picture', e) } finally { f.close(); this.lent = false }
 	}
 
 	close() {

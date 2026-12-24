@@ -10,7 +10,7 @@ export interface Memory { id: number, body: string, at: number, room: string, to
 /** `from` is set when somebody else put it on the table for everybody. */
 interface Hit extends Memory { from?: string }
 
-const KEY = 'ritrovo-merlin'
+const KEY = 'roundtable-merlin'
 const listens = () => { try { return localStorage.getItem(KEY) !== 'off' } catch { return true } }
 const clip = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max * 4).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '')
 /** Memory reaches back over the years, so the year is told unless it is this one. */

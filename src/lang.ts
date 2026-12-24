@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 /** Languages that both speech recognition and the translator of the browser know well. */
 const CODES = ['de', 'en', 'it', 'fr', 'es', 'pt', 'nl', 'pl', 'cs', 'sk', 'hu', 'ro', 'bg', 'hr', 'sl', 'da', 'sv', 'no', 'fi', 'tr', 'el', 'uk', 'ru', 'ar', 'he', 'hi', 'vi', 'id', 'th', 'ja', 'ko', 'zh']
 export const languages = () => CODES.map((c) => { let n = c; try { n = new Intl.DisplayNames([c], { type: 'language' }).of(c) ?? c } catch { /* the code will do */ } return { code: c, name: n[0].toLocaleUpperCase() + n.slice(1) } })
-const read = (k: string) => { try { return localStorage.getItem('ritrovo.' + k) } catch { return null } }
-const write = (k: string, v: string) => { try { localStorage.setItem('ritrovo.' + k, v) } catch { /* private window */ } }
+const read = (k: string) => { try { return localStorage.getItem('roundtable.' + k) } catch { return null } }
+const write = (k: string, v: string) => { try { localStorage.setItem('roundtable.' + k, v) } catch { /* private window */ } }
 
 export const home = () => { const l = (navigator.language || 'en').slice(0, 2).toLowerCase(); return CODES.includes(l) ? l : 'en' }
 /** Nothing chosen means: whatever is spoken is recognised. */

@@ -5,10 +5,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\BackgroundJob;
+namespace OCA\RoundTable\BackgroundJob;
 
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\InviteService;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\InviteService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
 

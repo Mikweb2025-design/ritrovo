@@ -1,9 +1,9 @@
 // The sword, given words, the interpreter, standing in front of the screen, the small window. Needs the test speech and AI service. node tests/e2e/sword.mjs <dir>
-import { api, person, problems } from './lib.mjs'
+import { api, person, problems, tool } from './lib.mjs'
 const out = process.argv[2], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0
 const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x))), P = A.page
 const step = async (n, f) => { const t = Date.now(); try { const r = await f(); if (r === false) throw new Error('false'); console.log('ok  ', n, Date.now() - t + 'ms', r ?? '') } catch (e) { bad++; console.log('FAIL', n, String(e.message).split('\n').slice(0, 3).join(' | ')); await P.screenshot({ path: `${out}/swfail-${bad}.png` }) } }
-const more = async (p, t) => { await p.page.locator('.rtv-stage footer').getByRole('button', { name: 'More', exact: true }).click(); await p.page.locator('.rtv-more button', { hasText: t }).click() }
+const more = tool
 await A.app()
 const { token } = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'meeting', members: ['marco', 'sofia'] })
 // What the computer would say aloud is written down here instead.
@@ -35,7 +35,7 @@ await step('a given word becomes a task', async () => {
 await step('what others say is not my promise', async () => { const sid = await M.page.evaluate(() => window.__rtvCall.conn.sid); await heard(A, sid, "I'll call the printer today.", 'en', 9002); await sleep(500); return !await P.locator('.rtv-vow').count() })
 await step('the interpreter reads another language aloud', async () => {
 	await P.evaluate(() => { window.Translator = { availability: async () => 'available', create: async () => ({ translate: async (s) => 'IT ' + s }) } })
-	await P.evaluate(() => localStorage.setItem('ritrovo.read', 'it')); await more(A, 'Captions and translation'); const pick = (n) => P.locator('.rtv-caps').getByRole('radio', { name: n }).click()
+	await P.evaluate(() => localStorage.setItem('roundtable.read', 'it')); await more(A, 'Captions and translation'); const pick = (n) => P.locator('.rtv-caps').getByRole('radio', { name: n }).click()
 	const m = await M.page.evaluate(() => window.__rtvCall.conn.sid); await pick('Translated'); await heard(A, m, 'Wir brauchen zwei Boote.', 'de', 9010); await P.locator('.rtv-caps p', { hasText: 'IT Wir brauchen' }).waitFor(); await sleep(900); if (await P.evaluate(() => window.__said.length)) throw new Error('translated captions alone must be silent'); await P.screenshot({ path: out + '/w5-read.png' })
 	await pick('Original'); await sleep(400); if (await P.locator('.rtv-caps p', { hasText: 'IT Wir' }).count()) throw new Error('still translated'); await pick('Read aloud')
 	const sid = await M.page.evaluate(() => window.__rtvCall.conn.sid); await heard(A, sid, 'Der Hafen sagt am Montag zu.', 'de', 9003); await heard(A, sid, 'Questo è già italiano.', 'it', 9004)

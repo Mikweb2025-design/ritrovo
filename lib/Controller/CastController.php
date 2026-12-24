@@ -5,16 +5,16 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Exception\Refused;
-use OCA\Ritrovo\Service\Access;
-use OCA\Ritrovo\Service\Actor;
-use OCA\Ritrovo\Service\CastService;
-use OCA\Ritrovo\Service\MediaService;
-use OCA\Ritrovo\Service\MeetingService;
-use OCA\Ritrovo\Service\RoomService;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Exception\Refused;
+use OCA\RoundTable\Service\Access;
+use OCA\RoundTable\Service\Actor;
+use OCA\RoundTable\Service\CastService;
+use OCA\RoundTable\Service\MediaService;
+use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\RoomService;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
@@ -82,7 +82,7 @@ class CastController extends Base {
 				}
 			} catch (\Exception $e) {
 				// The browser asks for its rights again when it changes places; this only takes them away sooner.
-				$this->logger->warning('Round Table: the media server did not change the rights of a participant', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->warning('Round Table: the media server did not change the rights of a participant', ['app' => 'roundtable', 'exception' => $e]);
 			}
 		});
 	}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { asker, mine as tongue } from './lang'
-import { capture, loudness, type Call } from './media/call'
-import { dress, loadLook } from './media/look'
+import type { Call } from './media/call'
+import { capture, loudness } from './media/devices'
 import { pieces } from './logic'
 import { clock, n, t, when } from './nc'
 import type { RoomConn } from './room'
@@ -37,7 +37,7 @@ function Studio({ title, name, hint, call, send, close }: { title: string, name:
 				if (!mic) mic = await capture('mic', call?.prefs.micId); mic.enabled = true; own.push(mic)
 				let cam = call ? (call.cam?.readyState === 'live' && call.cam.enabled ? call.cam.clone() : null) : null
 				if (cam) own.push(cam)
-				if (!call) try { const raw = await capture('cam'); try { cam = dress(raw, loadLook()) } catch { raw.stop() } if (cam) own.push(cam) } catch { /* a voice is enough */ }
+				if (!call) try { const raw = await capture('cam'); try { const { dress, loadLook } = await import('./media/look'); cam = dress(raw, loadLook()) } catch { raw.stop() } if (cam) own.push(cam) } catch { /* a voice is enough */ }
 				if (gone.current) { own.forEach((x) => x.stop()); return }
 				tracks.current = { mic, cam, own }; setBlind(!cam); mirror()
 			} catch { own.forEach((x) => x.stop()); setBad(t('No access to the microphone.')) }

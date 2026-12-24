@@ -46,7 +46,7 @@ const PATTERNS: { icon: string, name: () => string, points: () => [string, numbe
 	{ icon: '🏡', name: () => t('Family council'), points: () => [[t('What was nice?'), 5], [t('What is coming up?'), 10], [t('Wishes'), 10], [t('Who helps with what?'), 5]] },
 ]
 type Own = { name: string, points: { title: string, minutes: number }[] }
-const mineOf = (): Own[] => { try { const x = JSON.parse(localStorage.getItem('ritrovo.patterns') ?? '[]'); return Array.isArray(x) ? x : [] } catch { return [] } }
+const mineOf = (): Own[] => { try { const x = JSON.parse(localStorage.getItem('roundtable.patterns') ?? '[]'); return Array.isArray(x) ? x : [] } catch { return [] } }
 
 const local = (s: number) => { const d = new Date(s * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
 
@@ -56,7 +56,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const [who, setWho] = useState<Person[]>(people)
 	const [points, setPoints] = useState<{ title: string, minutes: number }[]>([])
 	const last = useRef<{ title: string, minutes: number } | null>(null), [own, setOwn] = useState(mineOf()), [chosen, choose] = useState('')
-	const keep = (x: Own[]) => { setOwn(x); try { localStorage.setItem('ritrovo.patterns', JSON.stringify(x)) } catch { /* private window */ } }
+	const keep = (x: Own[]) => { setOwn(x); try { localStorage.setItem('roundtable.patterns', JSON.stringify(x)) } catch { /* private window */ } }
 	const pick = (label: string, p: { title: string, minutes: number }[]) => { choose(label); setPoints(p); if (!name.trim() || name === chosen) setName(label) }
 	const [at, setAt] = useState(start ?? (Math.ceil(Date.now() / 36e5) + 1) * 3600)
 	const [slots, setSlots] = useState<{ start: number }[] | null>(null)

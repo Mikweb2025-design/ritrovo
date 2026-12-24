@@ -1,8 +1,8 @@
 <?php
 // Helper of merlin.mjs, run inside the test container: php merlin.php ai|noai | old <token> <days> <decision> <said> | say <token> <who> <text>
 require '/var/www/html/lib/base.php';
-use OCA\Ritrovo\Service\Ai;
-use OCA\Ritrovo\Service\Db;
+use OCA\RoundTable\Service\Ai;
+use OCA\RoundTable\Service\Db;
 $db = \OCP\Server::get(Db::class);
 [, $do] = $argv;
 if ($do === 'ai' || $do === 'noai') {

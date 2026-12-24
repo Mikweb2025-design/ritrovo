@@ -6,7 +6,7 @@ const ok = (n, v, x = '') => { console.log(v ? 'ok  ' : 'FAIL', n, x); if (!v) b
 // A model that was not used for a while takes its time once; that is not what is measured here.
 const warm = new FormData(); warm.append('model', 'ears'); warm.append('file', new Blob([(await import('node:fs')).readFileSync(new URL('../speech/de.webm', import.meta.url))]), 'a.webm'); await fetch('http://localhost:8496/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer test-key' }, body: warm })
 const [D, A, M] = await Promise.all([person('admin', { w: 1200, h: 1000 }), person('anna'), person('marco')]), HOST = 'http://host.docker.internal:8496'
-const settings = async () => { await D.page.goto(URL_ + '/index.php/settings/admin/ritrovo'); await D.page.locator('#rtv-aisave').waitFor() }
+const settings = async () => { await D.page.goto(URL_ + '/index.php/settings/admin/roundtable'); await D.page.locator('#rtv-aisave').waitFor() }
 const confirm = async () => { const f = D.page.locator('[role=dialog] input[type=password]'); await f.waitFor({ timeout: 2500 }).catch(() => {}); if (await f.count()) { await f.fill(PASS); await f.press('Enter') } }
 const box = (name) => D.page.locator('.rtv-ai', { has: D.page.locator('legend', { hasText: name }) })
 try {
@@ -18,19 +18,19 @@ try {
 	await b.getByLabel('API key').fill('test-key'); await b.getByRole('button', { name: 'Test' }).click(); await b.getByText('2 models').waitFor(); ok('models are loaded', true)
 	await b.getByLabel('Model that listens').fill('ears'); await b.getByLabel('Model that writes').fill('pen')
 	await D.page.getByRole('button', { name: 'Claude', exact: true }).click(); b = box('Claude'); ok('Claude has no ears', await b.getByLabel('Model that listens').count() === 0)
-	await b.getByLabel('Address').fill(HOST); await b.getByLabel('API key').fill('test-key'); await D.page.locator('#ritrovo-ai').screenshot({ path: out + '/ai-settings.png' })
+	await b.getByLabel('Address').fill(HOST); await b.getByLabel('API key').fill('test-key'); await D.page.locator('#roundtable-ai').screenshot({ path: out + '/ai-settings.png' })
 	await D.page.locator('#rtv-aisave').click(); await confirm(); await D.page.locator('#rtv-aisaved', { hasText: 'Saved' }).waitFor()
 	await settings(); ok('two services saved', await D.page.locator('.rtv-ai').count() === 2); ok('the key never comes back', !(await D.page.content()).includes('test-key'))
-	ok('nobody but an administrator', (await A.page.evaluate(async () => (await fetch(OC.generateUrl('/apps/ritrovo/api/admin/ais'), { method: 'POST', headers: { requesttoken: OC.requestToken } })).status)) === 403)
-	const moved = await D.page.evaluate(async () => { const a = JSON.parse(document.getElementById('ritrovo-ai').dataset.ai).ais[0]; return (await fetch(OC.generateUrl('/apps/ritrovo/api/admin/models'), { method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: JSON.stringify({ ai: { ...a, url: a.url.replace('host.docker.internal', 'localhost') } }) })).json() }); ok('a stored key does not follow a changed address', !moved.models?.length)
+	ok('nobody but an administrator', (await A.page.evaluate(async () => (await fetch(OC.generateUrl('/apps/roundtable/api/admin/ais'), { method: 'POST', headers: { requesttoken: OC.requestToken } })).status)) === 403)
+	const moved = await D.page.evaluate(async () => { const a = JSON.parse(document.getElementById('roundtable-ai').dataset.ai).ais[0]; return (await fetch(OC.generateUrl('/apps/roundtable/api/admin/models'), { method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: JSON.stringify({ ai: { ...a, url: a.url.replace('host.docker.internal', 'localhost') } }) })).json() }); ok('a stored key does not follow a changed address', !moved.models?.length)
 
-	for (const p of [A, M]) await p.page.addInitScript(() => { delete window.Translator; localStorage.removeItem('ritrovo.speak') })
-	await A.app(); await M.app(); await M.page.evaluate(() => localStorage.setItem('ritrovo.read', 'it'))
+	for (const p of [A, M]) await p.page.addInitScript(() => { delete window.Translator; localStorage.removeItem('roundtable.speak') })
+	await A.app(); await M.app(); await M.page.evaluate(() => localStorage.setItem('roundtable.read', 'it'))
 	const { token: tk } = await api(A, 'POST', '/rooms', { name: 'With an AI', kind: 'space', members: ['marco'] }), state = () => api(A, 'GET', `/r/${tk}/state`)
 	for (const p of [A, M]) { await p.app('/r/' + tk); await p.page.locator('.rtv-room .acts .go').click(); if (p === M) await p.page.getByRole('button', { name: 'Microphone' }).click(); await p.page.locator('.rtv-pre .go').click(); await p.page.waitForSelector('.rtv-stage') }
 	await A.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 2 && !document.querySelector('.rtv-stage .link'))
 	for (const p of [A, M]) await p.page.evaluate(() => { window.seen = []; setInterval(() => { const c = [...document.querySelectorAll('.rtv-caps p:not(.ear)')].map((p) => (p.className.includes('now') ? '~' : '=') + p.querySelector('span[dir]').innerText.trim()).join(' / '); if (c && window.seen.at(-1)?.[1] !== c) window.seen.push([performance.now(), c]) }, 50) })
-	await A.page.locator('.rtv-stage footer').getByRole('button', { name: 'Captions', exact: true }).click(); const t0 = await A.page.evaluate(() => performance.now())
+	await tool(A.page, 'Captions and translation'); await A.page.getByRole('radio', { name: /original/i }).first().click(); const t0 = await A.page.evaluate(() => performance.now())
 	await sleep(16000); await M.page.screenshot({ path: out + '/ai-live.png' })
 	const a = await A.page.evaluate(() => window.seen), m = await M.page.evaluate(() => window.seen), gaps = a.slice(1).map(([t], i) => Math.round(t - a[i][0]))
 	console.log('first words after', Math.round(a[0]?.[0] - t0), 'ms, updates', a.length, 'median gap', gaps.sort((x, y) => x - y)[gaps.length >> 1])

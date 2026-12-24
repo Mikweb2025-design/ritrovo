@@ -5,7 +5,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -64,7 +64,7 @@ class MinutesService {
 	/** @return array{title:string,intro:list<string>,sections:list<array{title:string,items:list<string>}>} */
 	public function build(array $room, ?array $call, string $forUid): array {
 		$user = $this->users->get($forUid);
-		$l = $this->l10n->get('ritrovo', $user ? $this->l10n->getUserLanguage($user) : null);
+		$l = $this->l10n->get('roundtable', $user ? $this->l10n->getUserLanguage($user) : null);
 		$zone = $this->zone($forUid);
 		$moments = $this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0]);
 		$points = $this->db->all('rtv_points', ['room_id' => $room['id']], 'ord');
@@ -198,7 +198,7 @@ class MinutesService {
 					return null;
 				}
 			}
-			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($this->users->get($uid)));
+			$l = $this->l10n->get('roundtable', $this->l10n->getUserLanguage($this->users->get($uid)));
 			$folder = $this->folder($uid, $room['name']);
 			$when = (new \DateTimeImmutable('@' . $call['started_at']))->setTimezone($this->zone($uid))->format('Y-m-d H.i');
 			$name = $folder->getNonExistingName($when . ' ' . $l->t('Meeting notes') . '.md');
@@ -206,7 +206,7 @@ class MinutesService {
 			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
-			$this->logger->warning('Round Table could not save the minutes', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not save the minutes', ['app' => 'roundtable', 'exception' => $e]);
 			return null;
 		}
 	}
@@ -224,7 +224,7 @@ class MinutesService {
 		$members = $this->rooms->memberIds($room);
 		$uid = in_array($call['starter'], $members, true) ? $call['starter'] : $room['owner'];
 		try {
-			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($this->users->get($uid)));
+			$l = $this->l10n->get('roundtable', $this->l10n->getUserLanguage($this->users->get($uid)));
 			$zone = $this->zone($uid);
 			$clock = fn (int $t, string $f): string => (new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format($f);
 			$titles = array_column($this->db->all('rtv_points', ['room_id' => $room['id']]), 'title', 'id');
@@ -262,7 +262,7 @@ class MinutesService {
 			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
-			$this->logger->warning('Round Table could not save the transcript', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not save the transcript', ['app' => 'roundtable', 'exception' => $e]);
 			return null;
 		}
 	}
@@ -270,8 +270,7 @@ class MinutesService {
 	public function folder(string $uid, string $roomName): Folder {
 		$node = $this->root->getUserFolder($uid);
 		$safe = trim(preg_replace('#[\\\\/:*?"<>|\x00-\x1F]+#u', ' ', $roomName) ?? '', " .");
-		// The app was called Ritrovo until 0.3; whoever has that folder keeps it.
-		foreach ([$node->nodeExists('Ritrovo') ? 'Ritrovo' : 'Round Table', mb_substr($safe !== '' ? $safe : 'Room', 0, 80)] as $part) {
+		foreach (['Round Table', mb_substr($safe !== '' ? $safe : 'Room', 0, 80)] as $part) {
 			$next = $node->nodeExists($part) ? $node->get($part) : $node->newFolder($part);
 			if (!$next instanceof Folder) {
 				$next = $node->newFolder($node->getNonExistingName($part));
@@ -290,9 +289,9 @@ class MinutesService {
 			if (!$mail || !$this->mailer->validateMailAddress($mail)) {
 				continue;
 			}
-			$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($user));
+			$l = $this->l10n->get('roundtable', $this->l10n->getUserLanguage($user));
 			$m = $this->build($room, $call, $uid);
-			$t = $this->mailer->createEMailTemplate('ritrovo.minutes');
+			$t = $this->mailer->createEMailTemplate('roundtable.minutes');
 			$t->setSubject($l->t('Meeting notes: %s', [$m['title']]));
 			$t->addHeader();
 			$t->addHeading($m['title']);
@@ -315,7 +314,7 @@ class MinutesService {
 				$this->mailer->send($msg);
 				$sent++;
 			} catch (\Throwable $e) {
-				$this->logger->warning('Round Table could not send minutes', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->warning('Round Table could not send minutes', ['app' => 'roundtable', 'exception' => $e]);
 			}
 		}
 		return $sent;

@@ -8,78 +8,8 @@ import { Rewind } from './rewind'
 import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
 import type { Transport } from './transport'
-
-export interface Prefs { mic: boolean, cam: boolean, micId?: string, camId?: string }
-export const loadPrefs = (): Prefs => { try { return { mic: true, cam: true, ...JSON.parse(localStorage.getItem('ritrovo.devices') ?? '{}') } } catch { return { mic: true, cam: true } } }
-export const savePrefs = (p: Prefs) => { try { localStorage.setItem('ritrovo.devices', JSON.stringify(p)) } catch { /* private window */ } }
-
-export async function capture(kind: 'mic' | 'cam', id?: string): Promise<MediaStreamTrack> {
-	const s = await navigator.mediaDevices.getUserMedia(kind === 'mic'
-		? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(id ? { deviceId: { ideal: id } } : {}) } }
-		: { video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, ...(id ? { deviceId: { ideal: id } } : {}) } })
-	return s.getTracks()[0]
-}
-
-let ctx: AudioContext | null = null
-/** Plays voices placed around the table. */
-export const audio = () => {
-	if (!ctx) { const c = ctx = new AudioContext(); (c as any).onerror = () => { deaf = true } }
-	return ctx
-}
-/** True after the loudspeaker failed inside the audio graph: then the plain video elements play the sound. */
-let deaf = false
-export const placed = () => !deaf
-
-let volume: GainNode | null = null
-let quieter: number[] = []
-/** Voices placed around the table go through here, so all of them can be turned down together. */
-export const speaker = () => { const c = audio(); if (volume?.context !== c) { volume = c.createGain(); volume.gain.value = Math.min(1, ...quieter); volume.connect(c.destination) } return volume }
-export const loudness = () => Math.min(1, ...quieter)
-/** Turns the call down while something else has to be heard. Gives back how to undo it. */
-export function hush(to: number) {
-	const set = () => { const v = loudness(); if (volume) volume.gain.setTargetAtTime(v, volume.context.currentTime, 0.08); document.querySelectorAll<HTMLVideoElement>('.rtv-stage video').forEach((x) => { x.volume = v }) }
-	quieter.push(to); set(); let done = false
-	return () => { if (done) return; done = true; quieter.splice(quieter.indexOf(to), 1); set() }
-}
-
-let own: (() => void) | null = null
-/** How loud the viewer of a livestream wants it. */
-export const setLoudness = (v: number) => { own?.(); own = v < 1 ? hush(v) : null }
-
-let inner: AudioContext | null = null
-/** Measures and mixes without touching a loudspeaker, so unplugging the headset can not stop it. */
-export const ears = () => {
-	if (!inner || inner.state === 'closed') {
-		try { inner = new AudioContext({ sinkId: { type: 'none' } } as any) } catch { inner = new AudioContext() }
-		const c: any = inner
-		c.onerror = () => { if (inner === c) inner = null }
-	}
-	if (inner.state === 'suspended') inner.resume().catch(() => {})
-	return inner
-}
-
-/** Loudness 0..1 of a track, cheap enough to read ten times a second. */
-export function meter(track: MediaStreamTrack): { level: () => number, stop: () => void, dead: () => boolean } {
-	const a = ears(), src = a.createMediaStreamSource(new MediaStream([track])), an = a.createAnalyser()
-	an.fftSize = 512; src.connect(an)
-	const buf = new Float32Array(an.fftSize)
-	return { level: () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.min(1, Math.sqrt(s / buf.length) * 6) }, stop: () => { src.disconnect() }, dead: () => inner !== a }
-}
-
-/** Puts something made in the browser into the own files and shows it in the room. */
-export async function store(conn: RoomConn, blob: Blob, name: string, ext: string, more: object = {}) {
-	const base = `${root()}/remote.php/dav/files/${encodeURIComponent(conn.me)}/`
-	const h = { requesttoken: csrf() }
-	// The app was called Ritrovo until 0.3; whoever has that folder keeps it.
-	const dir = (await fetch(base + 'Ritrovo', { method: 'PROPFIND', headers: { ...h, Depth: '0' } })).ok ? 'Ritrovo/' : 'Round Table/'
-	await fetch(base + dir, { method: 'MKCOL', headers: h }) // 405 when it already exists
-	const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')
-	const file = `${name.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} ${stamp}.${ext}`
-	const r = await fetch(base + dir + encodeURIComponent(file), { method: 'PUT', headers: h, body: blob })
-	if (!r.ok) throw new Error('upload ' + r.status)
-	const id = parseInt(r.headers.get('OC-FileId') ?? '', 10)
-	if (id) await conn.act('POST', '/files', { fileId: id, ...more })
-}
+import { loadPrefs, savePrefs, capture, audio, placed, speaker, loudness, hush, setLoudness, ears, meter, store, type Prefs } from './devices'
+export * from './devices'
 
 export interface Flyer { id: number, emoji: string, sid: string }
 
@@ -183,7 +113,7 @@ export class Call {
 			} catch (e) {
 				if (turn !== this.turn) return
 				if (this.seat) { window.setTimeout(() => { if (turn === this.turn && !this.ending) this.link().catch(() => this.lost()) }, 3000); return } // an audience must not pull the stage off the server
-				console.warn('ritrovo: media server not usable, connecting directly', e)
+				console.warn('roundtable: media server not usable, connecting directly', e)
 				this.conn.live.direct = true
 				this.use(new Mesh(this.conn.sid, cfg.ice, (to, d) => this.conn.signal(to, d)))
 			}
@@ -299,7 +229,7 @@ export class Call {
 		if (!this.cam) { this.conn.emit(); return }
 		const was = this.cam
 		this.problem = ''
-		try { this.cam = dress(was, l) } catch (e) { console.error('ritrovo: look', e); this.problem = 'look'; if (l.back !== 'none') { this.setCam(false); this.problem = 'look' } this.conn.emit(); return } // rather no picture than the real room
+		try { this.cam = dress(was, l) } catch (e) { console.error('roundtable: look', e); this.problem = 'look'; if (l.back !== 'none') { this.setCam(false); this.problem = 'look' } this.conn.emit(); return } // rather no picture than the real room
 		if (this.cam !== was) { this.dressed(); this.push() }
 		this.conn.emit()
 	}
@@ -460,7 +390,8 @@ export class Call {
 			const muted = sid === this.conn.sid ? !this.mic?.enabled : this.conn.sessions.find((s) => s.sid === sid)?.mic === false
 			const v = muted ? 0 : m.level()
 			this.levels.set(sid, v)
-			document.querySelectorAll<HTMLElement>(`[data-voice="${sid}"]`).forEach((el) => el.style.setProperty('--v', v.toFixed(2)))
+			// Silence is written once and then left alone.
+			document.querySelectorAll<HTMLElement>(`[data-voice="${sid}"]`).forEach((el) => { const to = v < 0.03 ? '0' : v.toFixed(2); if (el.style.getPropertyValue('--v') !== to) el.style.setProperty('--v', to) })
 			if (v > max) { max = v; top = sid }
 		}
 		this.scribe?.tick(this.mic, this.levels.get(this.conn.sid) ?? 0)
@@ -518,7 +449,7 @@ export class Call {
 				await new Promise<void>((ok) => { rec.onstop = () => ok(); rec.stop() })
 				clearInterval(timer); clearInterval(wire); srcs.forEach((s) => s.disconnect())
 				this.recorder = null; this.saving = true; if (!this.ending) this.flags()
-				try { await store(this.conn, new Blob(chunks, { type: type?.split(';')[0] }), name, type?.includes('mp4') ? 'mp4' : 'webm', { callId, from: Math.floor(from) }) } catch (e) { console.error('ritrovo: recording', e); this.problem = 'rec' }
+				try { await store(this.conn, new Blob(chunks, { type: type?.split(';')[0] }), name, type?.includes('mp4') ? 'mp4' : 'webm', { callId, from: Math.floor(from) }) } catch (e) { console.error('roundtable: recording', e); this.problem = 'rec' }
 				this.saving = false; this.conn.emit()
 			},
 		}
@@ -549,7 +480,7 @@ export class Call {
 		if (this.ending) return this.ending
 		this.hangWhisper(); this.rewind.stop()
 		clearInterval(this.tick); this.turns.mic++; this.turns.cam++
-		const rec = this.recorder?.stop().catch((e) => console.error('ritrovo: recording', e)), last = this.scribe?.stop()
+		const rec = this.recorder?.stop().catch((e) => console.error('roundtable: recording', e)), last = this.scribe?.stop()
 		this.scribe = null
 		this.meters.forEach((m) => m.stop()); this.meters.clear()
 		;[this.mic, this.cam, this.screen, this.front?.raw].forEach((x) => x?.stop()); this.unfront()

@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
-use OCA\Ritrovo\Exception\Refused;
+use OCA\RoundTable\Exception\Refused;
 use OCA\UserStatus\Service\StatusService;
 use OCP\Server;
 use OCP\UserStatus\IManager as IStatusManager;
@@ -71,7 +71,7 @@ class MeetingService {
 			try {
 				$this->status->setUserStatus($actor->uid, IUserStatus::MESSAGE_CALL, IUserStatus::BUSY, true);
 			} catch (\Throwable $e) {
-				$this->logger->debug('No user status', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->debug('No user status', ['app' => 'roundtable', 'exception' => $e]);
 			}
 		}
 		$this->db->bump($room['id']);
@@ -108,7 +108,7 @@ class MeetingService {
 				}
 			}
 		} catch (\Throwable $e) {
-			$this->logger->debug('No user status', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->debug('No user status', ['app' => 'roundtable', 'exception' => $e]);
 		}
 	}
 
@@ -145,7 +145,7 @@ class MeetingService {
 				// Nobody stays in the hall unseen until the next stream.
 				$this->media->parted($this->media->place($room['token'], 0));
 			} catch (\Exception $e) {
-				$this->logger->warning('Round Table: the media server did not empty a room', ['app' => 'ritrovo', 'exception' => $e]);
+				$this->logger->warning('Round Table: the media server did not empty a room', ['app' => 'roundtable', 'exception' => $e]);
 			}
 		}
 		$now = time();

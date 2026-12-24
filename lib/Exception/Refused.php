@@ -5,7 +5,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Exception;
+namespace OCA\RoundTable\Exception;
 
 /** A request that is refused on purpose. The code is the HTTP status, the message a stable machine key. */
 class Refused extends \RuntimeException {

@@ -10,7 +10,7 @@ let box: HTMLElement | null = null
 let audioCtx: AudioContext | null = null
 let timer = 0
 let later = 0
-const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('ritrovo-ring') : null
+const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('roundtable-ring') : null
 if (tabs) tabs.onmessage = () => { clearTimeout(later); stop() } // answered in another tab
 
 function chime() {
@@ -34,7 +34,7 @@ function ring(title: string, text: string, link: string, topic: boolean, horn = 
 	stop()
 	if (horn) clearTimeout(later)
 	const el = document.createElement('div')
-	el.className = 'ritrovo-ring' + (topic ? ' topic' : '') + (horn ? ' horn' : '')
+	el.className = 'roundtable-ring' + (topic ? ' topic' : '') + (horn ? ' horn' : '')
 	el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', title)
 	const p = document.createElement('p'), b = document.createElement('b'), s = document.createElement('span')
 	b.textContent = title; s.textContent = text; p.append(b, s)
@@ -65,12 +65,12 @@ async function remind(title: string, link: string) {
 	ring(title, t('They are waiting for you.'), link, false)
 }
 const reply = (link: string, minutes: number) => (tabs?.postMessage(''), clearTimeout(later), fetch(url(`/api/r/${link.match(/\/r\/(\w+)/)![1]}/horn/${minutes}`), { method: 'POST', headers: { requesttoken: token() } }).catch(() => {}))
-const calls = /\/apps\/ritrovo\/r\/\w+#call$/
+const calls = /\/apps\/roundtable\/r\/\w+#call$/
 let since = Date.now() - 45000
-bus?.subscribe('notifications:action:execute', (e: any) => { if (e?.notification?.app === 'ritrovo' && e.notification.objectType === 'horn') { tabs?.postMessage(''); clearTimeout(later); stop() } })
+bus?.subscribe('notifications:action:execute', (e: any) => { if (e?.notification?.app === 'roundtable' && e.notification.objectType === 'horn') { tabs?.postMessage(''); clearTimeout(later); stop() } })
 bus?.subscribe('notifications:notification:received', (e: any) => {
 	const x = e?.notification
-	if (x?.app !== 'ritrovo' || !calls.test(x.link ?? '') || document.querySelector('.rtv-stage')) return
+	if (x?.app !== 'roundtable' || !calls.test(x.link ?? '') || document.querySelector('.rtv-stage')) return
 	const at = Date.parse(x.datetime)
 	if (at && at < since) return
 	ring(x.subject, x.message, x.link, x.objectType === 'point', x.objectType === 'horn')

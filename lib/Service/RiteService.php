@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
-use OCA\Ritrovo\Exception\Refused;
+use OCA\RoundTable\Exception\Refused;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -102,7 +102,7 @@ class RiteService {
 				"Goal:\n" . $call['grail'] . "\n\nNoted:\n" . mb_substr($noted, 0, 4000) . "\n\nSaid:\n" . $said, 20);
 			$x = json_decode(substr($raw, (int)strpos($raw, '{'), max(0, (int)strrpos($raw, '}') - (int)strpos($raw, '{') + 1)), true);
 		} catch (\Throwable $e) {
-			$this->logger->info('Round Table could not look into the grail', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->info('Round Table could not look into the grail', ['app' => 'roundtable', 'exception' => $e]);
 			return;
 		}
 		if (!is_array($x) || !is_numeric($x['fill'] ?? null)) {

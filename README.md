@@ -2,12 +2,11 @@
 
 Rooms, chat and video calls for Nextcloud, built around one idea: **the best meeting is the shorter one.**
 
-[![Round Table: meetings that shrink](docs/store/cover.jpg)](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.3.0/ritrovo.mp4)
-
-**[Watch the film](https://github.com/Mikweb2025-design/ritrovo/releases/download/v0.3.0/ritrovo.mp4)**, recorded in the running app.
+![Round Table: meetings that shrink](docs/store/cover.jpg)
 
 | | |
 |---|---|
+| ![A round table for every room](docs/store/hall.jpg) | ![Your rooms at a glance](docs/store/home.jpg) |
 | ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
 | ![A meeting that ends with lanterns](docs/store/sky.jpg) | ![Call in who is missing](docs/store/horn.jpg) |
 | ![Merlin remembers what you decided](docs/store/merlin.jpg) | ![Your chair speaks for you](docs/store/chair.jpg) |
@@ -19,6 +18,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![A poster of every meeting](docs/store/poster.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
 | ![Whisper to one person](docs/store/whisper.jpg) | ![Groups come back with results](docs/store/groups.jpg) |
 
+- **A real round table.** Every room is a hall in three dimensions, with coloured windows and candle light: the topics lie on the table, as wide as their minutes, and everybody has a throne around it.
 - **The grail.** Say what a meeting is for. A golden cup fills while you get there and names the one thing that is still missing. When most of you say that you are there, it lights up and gives you the rest of the time back.
 - **The seal.** Everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
 - **Lanterns.** End together: everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
@@ -52,10 +52,9 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 Nextcloud 32 to 35, PHP 8.2 or newer. Unpack the release into `custom_apps` (or `apps`) and run:
 
 ```bash
-occ app:enable ritrovo
+occ app:enable roundtable
 ```
 
-The app was called Ritrovo until 0.3; its technical name is still `ritrovo`.
 
 Camera and microphone need https.
 

@@ -7,7 +7,7 @@ D, OUT = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 ROOT = os.path.abspath(os.path.dirname(__file__) + '/../..')
 cuts = json.load(open(D + '/cuts.json')); os.makedirs(D + '/c', exist_ok=True)
 FPS, XF = 30, 0.4
-END = 'Ritrovo', 'For Nextcloud 32 to 35. Free, AGPL.'
+END = 'Round Table', 'For Nextcloud 32 to 35. Free, AGPL.'
 
 # Pictures: background with the text for every scene, a rounded mask, two cards.
 html = '''<style>@font-face{font-family:B;src:url(file://%s/css/fonts/bricolage-grotesque-latin-wght-normal.woff2);font-weight:200 800}
@@ -16,7 +16,7 @@ html = '''<style>@font-face{font-family:B;src:url(file://%s/css/fonts/bricolage-
 .k{height:100%%;display:grid;place-content:center;justify-items:center;text-align:center;gap:26px}.k img{width:150px}.k h1{font-size:132px;font-weight:750;letter-spacing:-.03em;line-height:1}.k p{font-size:42px;color:#ffd98a}</style>''' % ROOT
 pages = {c['id']: f'<div class="t"><b>{c["title"]}</b><span>{c["text"]}</span></div>' for c in cuts}
 logo = f'<img src="file://{ROOT}/img/app.svg">'
-pages['intro'] = f'<div class="k">{logo}<h1>Ritrovo</h1><p>The best meeting is the shorter one</p></div>'
+pages['intro'] = f'<div class="k">{logo}<h1>Round Table</h1><p>The best meeting is the shorter one</p></div>'
 pages['outro'] = f'<div class="k">{logo}<h1>{END[0]}</h1><p>{END[1]}</p></div>'
 json.dump({k: html + v for k, v in pages.items()}, open(D + '/pages.json', 'w'))
 open(D + '/pages.mjs', 'w').write('''import{chromium}from'%s/node_modules/playwright-core/index.mjs';import fs from'node:fs';const D='%s';const b=await chromium.launch({channel:'chrome'});const p=await b.newPage({viewport:{width:1920,height:1080}});

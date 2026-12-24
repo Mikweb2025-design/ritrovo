@@ -5,7 +5,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
 use OCP\AppFramework\Services\IAppConfig;
 use Psr\Log\LoggerInterface;
@@ -81,7 +81,7 @@ class ProtocolService {
 			$x = $this->make($ai, $room, $call, $lines);
 			$this->keep($room, $call, $x);
 		} catch (\Throwable $e) {
-			$this->logger->warning('Round Table could not write the minutes', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not write the minutes', ['app' => 'roundtable', 'exception' => $e]);
 			$this->db->update('rtv_calls', ['summary_state' => $call['summary'] ? 2 : 3], ['id' => $call['id']]);
 			$this->db->bump($room['id']);
 			return;

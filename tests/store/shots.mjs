@@ -1,7 +1,7 @@
 // Takes the pictures behind the presentation from the running app. node tests/store/shots.mjs <dir> [looks|call|plan ...]
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { api, person, problems, URL_ } from '../e2e/lib.mjs'
+import { api, person, problems, URL_, view as pickView } from '../e2e/lib.mjs'
 const out = process.argv[2], want = process.argv.slice(3), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), size = { w: 1600, h: 900 }
 const shot = (p, n) => p.page.screenshot({ path: `${out}/${n}.png` }).then(() => console.log('ok  ', n))
 const tile = (n) => `.rtv-tile[data-name^="${n}" i]`
@@ -23,7 +23,7 @@ const parts = {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S, J] = all; await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }); for (const p of all) await enter(p, r.token)
 		for (const p of all) await p.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 4 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 })
-		const view = (n) => A.page.getByRole('radio', { name: n }).click()
+		const view = (n) => pickView(A, n)
 		await view('Round table'); await sleep(9000); await shot(A, 'table')
 		await view('Constellation'); await sleep(9000); await shot(A, 'stars')
 		await view('Everyone'); await A.page.keyboard.press('r'); await A.page.locator('.rtv-again .wave').waitFor(); await sleep(3500); await shot(A, 'again'); await A.page.keyboard.press('r')
@@ -36,7 +36,7 @@ const parts = {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S, J] = all, P = A.page; await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }); for (const p of all) await enter(p, r.token)
 		for (const p of all) await p.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 4 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 })
-		const more = async (p, x) => { await p.page.locator('.rtv-stage footer').getByRole('button', { name: 'More', exact: true }).click(); await p.page.locator('.rtv-more button', { hasText: x }).click() }
+		const more = tool
 		await more(A, 'The sword goes round'); await J.page.keyboard.press('h'); await S.page.keyboard.press('h'); await P.locator('.rtv-swordbar').getByRole('button', { name: 'Pass it on' }).click(); await P.mouse.move(800, 896); await sleep(6500); await shot(A, 'sword'); await P.getByRole('button', { name: 'Put the sword away' }).click(); for (const p of [J, S]) await p.page.keyboard.press('h')
 		await more(A, 'Board'); await P.locator('.rtv-board').waitFor(); await sleep(1500); const tool = (n) => P.locator('.rtv-board').getByRole('button', { name: n, exact: true }).click(), b = await P.locator('.rtv-board .page').boundingBox(), at = (x, y) => [b.x + b.width * x, b.y + b.height * y]
 		const line = async (f, n = 40) => { await P.mouse.move(...at(...f(0))); await P.mouse.down(); for (let i = 1; i <= n; i++) await P.mouse.move(...at(...f(i / n))); await P.mouse.up() }
@@ -58,7 +58,7 @@ const parts = {
 	async sky() {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M] = all; await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), R = '/r/' + r.token; for (const p of all.filter((x) => x !== M)) await enter(p, r.token)
-		await A.page.getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('button', { name: /Blow the horn/ }).click(); await A.page.getByLabel('Why?').fill('Five minutes for the budget, please'); await A.page.locator('.rtv-hornc .go').click(); await A.page.locator('.rtv-hornc.blown').waitFor(); await sleep(1100); await shot(A, 'horn')
+		await tool(A.page, /Blow the horn/); await A.page.getByLabel('Why?').fill('Five minutes for the budget, please'); await A.page.locator('.rtv-hornc .go').click(); await A.page.locator('.rtv-hornc.blown').waitFor(); await sleep(1100); await shot(A, 'horn')
 		await enter(M, r.token); await sleep(2500); await api(A, 'POST', R + '/rounds', { question: 'What do you take with you?', sky: true }); const id = (await api(A, 'GET', R + '/state')).rounds.at(-1).id; for (const p of all) await p.page.locator('.rtv-sky').waitFor()
 		for (const [i, w] of ['We are really doing this!', 'I order the lanterns tomorrow', 'Thank you, Jonas, for the boats', 'See you on the big stage'].entries()) await api(all[i], 'POST', `${R}/rounds/${id}/answer`, { body: w })
 		await A.page.locator('.rtv-sky.up').waitFor(); await A.page.mouse.move(800, 896); await sleep(8500); await shot(A, 'sky'); await api(A, 'DELETE', R); await Promise.all(all.map((p) => p.close()))
@@ -75,8 +75,8 @@ const parts = {
 	},
 	async merlin() {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A] = all; await A.app()
-		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-ritrovo', 'php', '/tmp/merlin.php', ...a])
-		execFileSync('docker', ['cp', '-q', new URL('../e2e/merlin.php', import.meta.url).pathname, 'nc-ritrovo:/tmp/merlin.php']); php('ai')
+		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'php', '/tmp/merlin.php', ...a])
+		execFileSync('docker', ['cp', '-q', new URL('../e2e/merlin.php', import.meta.url).pathname, 'nc-roundtable:/tmp/merlin.php']); php('ai')
 		php('old', r.token, '20', 'The lanterns along the harbour wall will be gold.', 'I would say gold lanterns along the harbour wall, that looks warm on the water.')
 		for (const p of all) await enter(p, r.token)
 		for (const p of all) { await p.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 4 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 }); await p.page.evaluate(() => { window.__rtvCall.writeMe = false }) }
@@ -88,10 +88,10 @@ const parts = {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S, J] = all; await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'], points: [{ title: 'Stage', minutes: 15 }, { title: 'Boats', minutes: 10 }] })
 		const state = () => api(A, 'GET', `/r/${r.token}/state`); if (!(await state()).points.length) await api(A, 'POST', `/r/${r.token}/points`, { title: 'Stage', minutes: 15 })
-		await M.app('/r/' + r.token); await M.page.locator('.rtv-leave').first().click(); await sleep(1500); await M.page.click('.rtv-studio .go'); await M.page.locator('.rtv-studio .on').waitFor(); await sleep(9000); await M.page.click('.rtv-studio .stop'); await M.page.click('.rtv-studio .go'); await M.page.locator('.rtv-chairs li').waitFor({ timeout: 40000 }); await M.app()
+		await M.app('/r/' + r.token); await M.page.locator('.rtv-extra > summary').first().click(); await M.page.locator('.rtv-leave').first().click(); await sleep(1500); await M.page.click('.rtv-studio .go'); await M.page.locator('.rtv-studio .on').waitFor(); await sleep(9000); await M.page.click('.rtv-studio .stop'); await M.page.click('.rtv-studio .go'); await M.page.locator('.rtv-chairs li').waitFor({ timeout: 40000 }); await M.app()
 		const c = (await state()).chairs[0]
 		// The words are written by hand here, so the picture is about something.
-		execFileSync('docker', ['exec', 'nc-ritrovo-db', 'psql', '-U', 'nc', '-d', 'nc', '-qc', `update oc_rtv_chairs set body='I am on the train, so here is my part: take the big stage, I pay for it.', lang='en' where id=${+c.id}`])
+		execFileSync('docker', ['exec', 'nc-roundtable-db', 'psql', '-U', 'nc', '-d', 'nc', '-qc', `update oc_rtv_chairs set body='I am on the train, so here is my part: take the big stage, I pay for it.', lang='en' where id=${+c.id}`])
 		for (const p of [A, S, J]) await enter(p, r.token)
 		await A.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 3 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 })
 		await api(A, 'POST', `/r/${r.token}/points/${c.pointId}/go`); await A.page.locator('.rtv-offer .go').click(); await A.page.locator('.rtv-speaks .words').waitFor(); await A.page.mouse.move(800, 896); await sleep(3200); await shot(A, 'chair')
@@ -99,7 +99,7 @@ const parts = {
 	},
 	async minutes() {
 		const A = await person('anna', size); await A.app(); const { token: tk } = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia'] })
-		execFileSync('docker', ['exec', '-i', '-u', 'www-data', 'nc-ritrovo', 'php', '--', tk], { input: readFileSync(new URL('minutes.php', import.meta.url)) })
+		execFileSync('docker', ['exec', '-i', '-u', 'www-data', 'nc-roundtable', 'php', '--', tk], { input: readFileSync(new URL('minutes.php', import.meta.url)) })
 		await A.page.setViewportSize({ width: 1600, height: 1300 }); await A.app('/r/' + tk); await A.page.getByRole('tab', { name: 'Meeting notes' }).click(); await A.page.locator('.rtv-proto .sum3').waitFor(); await sleep(1200); await A.page.locator('.rtv-proto').screenshot({ path: `${out}/minutes.png` }); console.log('ok   minutes')
 		await A.page.getByRole('button', { name: 'Make a poster of it' }).click(); await A.page.locator('.rtv-poster .rtv-btn.go:enabled').waitFor(); await sleep(500); writeFileSync(`${out}/poster.png`, Buffer.from((await A.page.evaluate(() => document.querySelector('.rtv-poster canvas').toDataURL('image/png'))).split(',')[1], 'base64')); console.log('ok   poster')
 		await api(A, 'DELETE', '/r/' + tk); await A.close()
@@ -109,7 +109,7 @@ const parts = {
 		const { token: tk } = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'meeting', start: Math.floor(Date.now() / 1000) + 5400, members: ['marco', 'sofia'], points: [['Budget for the stage', 20], ['Date', 10], ['Name', 8], ['Posters', 8], ['Music', 14]].map(([title, minutes]) => ({ title, minutes })) })
 		const st = await api(A, 'GET', `/r/${tk}/state`), id = (n) => st.points.find((p) => p.title === n).id, say = (p, n, stance) => api(p, 'POST', `/r/${tk}/points/${id(n)}/stance`, { stance })
 		await api(M, 'POST', `/r/${tk}/messages`, { body: 'I have read everything. The date works for me.' }).catch(() => {}); await say(M, 'Date', 'ok'); await say(S, 'Date', 'ok'); await say(S, 'Music', 'talk')
-		await A.app('/r/' + tk); await sleep(1500); await A.page.locator('.rtv-howto .x').click({ timeout: 2500 }).catch(() => {}); await sleep(2500); await shot(A, 'plan'); await say(A, 'Date', 'ok'); await A.page.waitForSelector('.rtv-b.gone', { timeout: 15000 }).catch(() => {}); await sleep(600); await shot(A, 'melt')
+		await A.app('/r/' + tk); await sleep(1500); await A.page.locator('.rtv-howto .x').click({ timeout: 2500 }).catch(() => {}); await sleep(2500); await shot(A, 'plan'); await A.app(); await A.page.locator('.rtv-tables').waitFor(); await sleep(1800); await shot(A, 'home'); await A.app('/r/' + tk); await sleep(2500); await say(A, 'Date', 'ok'); await A.page.waitForSelector('.rtv-b.gone', { timeout: 15000 }).catch(() => {}); await sleep(600); await shot(A, 'melt')
 		await api(A, 'DELETE', '/r/' + tk)
 		const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0)
 		await A.page.goto(`${URL_}/index.php/apps/calendar/timeGridWeek/${d.toISOString().slice(0, 10)}/new/popover/0/${d / 1000}/${d / 1000 + 3600}`); const pop = A.page.locator('.event-popover, .popover').first()

@@ -156,8 +156,8 @@ export interface Mood { phase: number, late: number, ring: number }
 
 export const WORLDS = ['dusk', 'aurora', 'sea', 'cosmos', 'rain'] as const
 export type World = typeof WORLDS[number]
-export const loadWorld = (): World => { try { const w = localStorage.getItem('ritrovo.world') as World; return WORLDS.includes(w) ? w : 'dusk' } catch { return 'dusk' } }
-export const saveWorld = (w: World) => { try { localStorage.setItem('ritrovo.world', w) } catch { /* private window */ } }
+export const loadWorld = (): World => { try { const w = localStorage.getItem('roundtable.world') as World; return WORLDS.includes(w) ? w : 'dusk' } catch { return 'dusk' } }
+export const saveWorld = (w: World) => { try { localStorage.setItem('roundtable.world', w) } catch { /* private window */ } }
 
 export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, mood: Mood, lamps?: () => HTMLElement[], table?: () => HTMLElement | null }) {
 	const c = useRef<HTMLCanvasElement>(null), now = useRef(mood), get = useRef({ lamps, table, world }), [ok, setOk] = useState(true)
@@ -167,7 +167,8 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 		const pen = small.getContext('2d', { willReadFrequently: false })!
 		const box = new Float32Array(LAMPS * 4), lamp = new Float32Array(LAMPS * 2), soft = new Float32Array(LAMPS)
 		const m = { ...now.current }
-		let loud = 0, talk = 0
+		let loud = 0, talk = 0, moving = 0
+		const rects: DOMRect[] = []; let whole = cv.getBoundingClientRect(), hung: HTMLElement[] = []
 		let tex: WebGLTexture | null = null, drawn = 0
 		const s = surface(cv, AIR, ({ gl, u, dt, time }) => {
 			if (!tex) {
@@ -177,9 +178,15 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 			}
 			const k = 1 - Math.exp(-1.6 * dt), to = now.current
 			m.phase += (to.phase - m.phase) * k; m.late += (to.late - m.late) * k; m.ring = to.ring < 0 ? -1 : m.ring < 0 ? to.ring : m.ring + (to.ring - m.ring) * k
-			const els = (get.current.lamps?.() ?? []).slice(0, LAMPS), o = cv.getBoundingClientRect(), fresh = time - drawn > 0.1
+			const fresh = time - drawn > 0.1
+			// Where the pictures hang is asked for ten times a second, and with every step only while they move.
+			const ask = fresh || time < moving
+			if (ask) { hung = (get.current.lamps?.() ?? []).slice(0, LAMPS); whole = cv.getBoundingClientRect() }
+			const els = hung, o = whole
 			els.forEach((el, i) => {
-				const r = el.getBoundingClientRect(), v = parseFloat(el.style.getPropertyValue('--v')) || 0
+				const was = rects[i], r = ask || !was ? el.getBoundingClientRect() : was, v = parseFloat(el.style.getPropertyValue('--v')) || 0
+				if (was && Math.abs(was.left - r.left) + Math.abs(was.top - r.top) + Math.abs(was.width - r.width) > 1) moving = time + 0.4
+				rects[i] = r
 				soft[i] += (v - soft[i]) * (v > soft[i] ? 0.5 : 0.1)
 				box.set([r.left - o.left + r.width / 2, r.top - o.top + r.height / 2, r.width / 2, r.height / 2], i * 4)
 				lamp.set([soft[i], Math.abs(r.width - r.height) < 2 && r.width < 400 ? 1 : 0], i * 2)
@@ -194,7 +201,7 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 			gl.uniform1f(u('phase'), m.phase); gl.uniform1f(u('late'), m.late); gl.uniform1f(u('ring'), m.ring)
 			const b = get.current.table?.()?.getBoundingClientRect()
 			gl.uniform4f(u('table'), b ? b.left - o.left + b.width / 2 : 0, b ? b.top - o.top + b.height / 2 : 0, b ? b.width / 2 : 0, b ? b.height / 2 : 0)
-		}, { scale: () => ({ dusk: table || lamps ? 0.75 : 0.5, aurora: 0.5, sea: 0.55, cosmos: 0.45, rain: 0.7 })[get.current.world], fps: () => (performance.now() - talk < 1500 || get.current.world === 'rain' ? 30 : 20) }) // while nobody speaks, the walls move slowly anyway
+		}, { scale: () => ({ dusk: table || lamps ? 0.6 : 0.5, aurora: 0.5, sea: 0.55, cosmos: 0.45, rain: 0.7 })[get.current.world], fps: () => (performance.now() - talk < 1500 || get.current.world === 'rain' ? 30 : 15) }) // while nobody speaks, the walls move slowly anyway
 		setOk(!!s)
 		return () => s?.stop()
 	}, [])

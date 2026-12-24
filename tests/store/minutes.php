@@ -1,8 +1,8 @@
 <?php
 // Puts a finished call with its minutes into a room of the throwaway test server: php minutes.php <token>
 require '/var/www/html/lib/base.php';
-$db = \OCP\Server::get(\OCA\Ritrovo\Service\Db::class);
-\OCP\Server::get(\OCA\Ritrovo\Service\Ai::class)->save([['id' => 'sample', 'name' => 'Sample', 'kind' => 'openai', 'url' => 'http://host.docker.internal:8496/v1', 'key' => 'test-key', 'speech' => '', 'text' => 'sample']], '', 'sample');
+$db = \OCP\Server::get(\OCA\RoundTable\Service\Db::class);
+\OCP\Server::get(\OCA\RoundTable\Service\Ai::class)->save([['id' => 'sample', 'name' => 'Sample', 'kind' => 'openai', 'url' => 'http://host.docker.internal:8496/v1', 'key' => 'test-key', 'speech' => '', 'text' => 'sample']], '', 'sample');
 $room = $db->one('rtv_rooms', ['token' => $argv[1]]);
 $t = time() - 60;
 $topics = [

@@ -5,12 +5,12 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Settings;
+namespace OCA\RoundTable\Settings;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Service\Ai;
-use OCA\Ritrovo\Service\MediaService;
-use OCA\Ritrovo\Service\SpeechService;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Service\Ai;
+use OCA\RoundTable\Service\MediaService;
+use OCA\RoundTable\Service\SpeechService;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;

@@ -5,15 +5,15 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Controller;
+namespace OCA\RoundTable\Controller;
 
-use OCA\Ritrovo\AppInfo\Application;
-use OCA\Ritrovo\Exception\Refused;
-use OCA\Ritrovo\Service\CalendarService;
-use OCA\Ritrovo\Service\Db;
-use OCA\Ritrovo\Service\FileService;
-use OCA\Ritrovo\Service\MeetingService;
-use OCA\Ritrovo\Service\RoomService;
+use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Exception\Refused;
+use OCA\RoundTable\Service\CalendarService;
+use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\FileService;
+use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\RoomService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\JSONResponse;
@@ -53,7 +53,7 @@ class HomeController extends Base {
 			}
 			$calls = array_column($this->db->all('rtv_calls', ['room_id' => array_keys($calls), 'ended_at' => 0]), null, 'room_id');
 			$points = [];
-			$soon = array_column(array_filter($rows, fn ($r) => $r['kind'] === 'meeting' && $r['ends_at'] > $now - 3600), 'id');
+			$soon = array_column(array_filter($rows, fn ($r) => $r['kind'] !== 'meeting' || $r['ends_at'] > $now - 3600), 'id');
 			$stances = [];
 			foreach ($this->db->all('rtv_stances', ['room_id' => $soon, 'uid' => $this->userId]) as $s) {
 				$stances[$s['point_id']] = $s;

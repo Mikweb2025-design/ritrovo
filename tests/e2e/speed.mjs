@@ -1,5 +1,5 @@
 // How fast a call closes, the light pointer and the barometer. node tests/e2e/speed.mjs <dir>
-import { api, person, problems } from './lib.mjs'
+import { api, person, problems, tool } from './lib.mjs'
 const out = process.argv[2]; let bad = 0
 const ok = (n, v, x = '') => { console.log(v ? 'ok  ' : 'FAIL', n, x); if (!v) bad++ }
 const [A, M] = await Promise.all(['anna', 'marco'].map((x) => person(x)))
@@ -24,7 +24,7 @@ try {
 	ok('pointer is seen by both', la > 200 && lm > 200, `${la} ${lm}`)
 	await A.page.waitForTimeout(1500); ok('pointer fades', await lit(M) === 0)
 
-	await A.page.locator('footer').getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('button', { name: 'Barometer' }).click()
+	await tool(A.page, 'Barometer')
 	await A.page.getByPlaceholder('Your question').fill('Do we open in June?'); await A.page.keyboard.press('Enter')
 	await M.page.waitForSelector('.rtv-gauge')
 	const put = async (p, k) => { const f = await p.page.locator('.rtv-gauge .field').boundingBox(); await p.page.mouse.click(f.x + f.width * k, f.y + f.height * 0.6) }
@@ -39,7 +39,7 @@ try {
 	await A.page.waitForTimeout(3500); ok('who left does not come back', await A.page.locator('.rtv-tile').count() === 1)
 	await join(M); t0 = Date.now(); await both(); ok('joining again works', true, `picture after ${Date.now() - t0} ms`)
 
-	await A.page.locator('footer').getByRole('button', { name: 'More', exact: true }).click()
+	await A.page.locator('footer').getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('tab', { name: 'This meeting' }).click()
 	const end = A.page.getByRole('button', { name: 'End for everyone' })
 	t0 = Date.now(); const m2 = goneFor(M, t0, () => !document.querySelector('.rtv-stage')), a2 = goneFor(A, t0, () => !document.querySelector('.rtv-stage')); await end.click()
 	const [x, y] = await Promise.all([a2, m2]); ok('ending for everyone closes both', x < 400 && y < 900, `${x} ms, ${y} ms`)

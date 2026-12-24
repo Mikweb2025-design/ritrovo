@@ -1,5 +1,5 @@
 // Pictures of the look, for judging by eye. node tests/e2e/looks.mjs <outdir>
-import { api, person, problems } from './lib.mjs'
+import { api, person, problems, view } from './lib.mjs'
 const out = process.argv[2], sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x)))
 await A.app()
@@ -13,8 +13,8 @@ await api(A, 'POST', `/r/${tk}/points/${id('Date')}/stance`, { stance: 'ok' }); 
 for (const p of [A, M, S]) { await p.app('/r/' + tk); await p.page.locator('.rtv-room .acts .go, .rtv-room .acts .live').first().click(); if (p === A) { await sleep(1500); await A.page.screenshot({ path: out + '/73-pre.png' }) } await p.page.locator('.rtv-pre .go').click(); await p.page.waitForSelector('.rtv-stage') }
 await A.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 3 && !document.querySelector('.rtv-stage .link'))
 await A.page.locator('.rtv-rail li').first().locator('button').click(); await sleep(2500); await A.page.screenshot({ path: out + '/74-grid.png' })
-await A.page.getByRole('radio', { name: 'Round table' }).click(); await sleep(2000); await A.page.screenshot({ path: out + '/75-table.png' })
-await A.page.getByRole('radio', { name: 'Speaker' }).click(); await sleep(1500); await A.page.screenshot({ path: out + '/76-focus.png' })
-await A.page.setViewportSize({ width: 390, height: 800 }); await A.page.getByRole('radio', { name: 'Round table' }).click(); await sleep(1500); await A.page.screenshot({ path: out + '/77-phone.png' }); await A.page.setViewportSize({ width: 1440, height: 900 })
+await view(A.page, 'Round table'); await sleep(2000); await A.page.screenshot({ path: out + '/75-table.png' })
+await view(A.page, 'Speaker'); await sleep(1500); await A.page.screenshot({ path: out + '/76-focus.png' })
+await A.page.setViewportSize({ width: 390, height: 800 }); await view(A.page, 'Round table'); await sleep(1500); await A.page.screenshot({ path: out + '/77-phone.png' }); await A.page.setViewportSize({ width: 1440, height: 900 })
 console.log('fps', await A.page.evaluate(() => new Promise((ok) => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t < 2000 ? requestAnimationFrame(f) : ok(n / 2) }; requestAnimationFrame(f) })))
 console.log('problems', [...new Set(problems)]); await Promise.all([A, M, S].map((x) => x.close()))

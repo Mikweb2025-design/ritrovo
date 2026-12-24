@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
-use OCA\Ritrovo\BackgroundJob\InviteJob;
+use OCA\RoundTable\BackgroundJob\InviteJob;
 use OCP\BackgroundJob\IJobList;
 use OCP\IConfig;
 use OCP\IDateTimeFormatter;
@@ -49,9 +49,9 @@ class InviteService {
 		}
 		$host = $this->users->get($by);
 		$user = $to['uid'] !== '' ? $this->users->get($to['uid']) : null;
-		$l = $this->l10n->get('ritrovo', $this->l10n->getUserLanguage($user ?? $host));
+		$l = $this->l10n->get('roundtable', $this->l10n->getUserLanguage($user ?? $host));
 		$name = $host?->getDisplayName() ?? $by;
-		$t = $this->mailer->createEMailTemplate('ritrovo.invite');
+		$t = $this->mailer->createEMailTemplate('roundtable.invite');
 		$t->setSubject($l->t('%1$s invites you to a video call: %2$s', [$name, $room['name']]));
 		$t->addHeader();
 		$t->addHeading($room['name']);
@@ -86,7 +86,7 @@ class InviteService {
 			$msg->useTemplate($t);
 			return $this->mailer->send($msg) === [];
 		} catch (\Throwable $e) {
-			$this->logger->warning('Round Table could not send an invitation', ['app' => 'ritrovo', 'exception' => $e]);
+			$this->logger->warning('Round Table could not send an invitation', ['app' => 'roundtable', 'exception' => $e]);
 			return false;
 		}
 	}

@@ -5,9 +5,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\Ritrovo\Service;
+namespace OCA\RoundTable\Service;
 
-use OCA\Ritrovo\Exception\Refused;
+use OCA\RoundTable\Exception\Refused;
 use OCP\IRequest;
 use OCP\IUserSession;
 
@@ -32,8 +32,8 @@ class Access {
 
 	/** The live session proven by the secret key only its owner knows. */
 	public function session(array $room): ?array {
-		$sid = $this->request->getHeader('X-Ritrovo-Sid');
-		$key = $this->request->getHeader('X-Ritrovo-Key');
+		$sid = $this->request->getHeader('X-RoundTable-Sid');
+		$key = $this->request->getHeader('X-RoundTable-Key');
 		if ($sid === '' || $key === '') {
 			return null;
 		}

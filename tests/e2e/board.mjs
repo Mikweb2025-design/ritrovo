@@ -3,7 +3,7 @@ import { api, person, problems } from './lib.mjs'
 const out = process.argv[2], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0
 const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x))), P = A.page, Q = M.page
 const step = async (n, f) => { const t = Date.now(); try { const r = await f(); if (r === false) throw new Error('false'); console.log('ok  ', n, Date.now() - t + 'ms', r ?? '') } catch (e) { bad++; console.log('FAIL', n, String(e.message).split("\n").slice(0, 14).join(' | ')); await P.screenshot({ path: `${out}/bfail-${bad}.png` }); await Q.screenshot({ path: `${out}/bfail-${bad}m.png` }) } }
-const more = async (p, t) => { await p.page.locator('.rtv-stage footer').getByRole('button', { name: 'More', exact: true }).click(); await p.page.locator('.rtv-more button', { hasText: t }).click() }
+const more = tool
 const join = async (p) => { await p.app('/r/' + token); await p.page.locator('.rtv-room .acts .go, .rtv-room .acts .live').first().click(); await p.page.locator('.rtv-pre .xl').click(); await p.page.waitForSelector('.rtv-stage') }
 await A.app()
 const { token } = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'meeting', members: ['marco', 'sofia'] })
