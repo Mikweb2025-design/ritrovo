@@ -31,7 +31,7 @@ function track(n: number, w: number, h: number, size: number, ar: number, bend: 
 		const mine = py > 0.999 && !from, k = n === 1 ? 1 : mine ? (n === 2 ? 0.62 : n < 5 ? 0.84 : n < 7 ? 0.94 : 1.09) : n === 2 ? 1.3 : 0.9 + (n < 6 ? 0.5 : n < 9 ? 0.26 : 0.19) * (py + 1) / 2, sw = size * k, sh = sw / ar
 		return { x: w / 2 + px * (w / 2 - sw * rx), y: h / 2 + py * (h - sw * tall) / 2 + sw * (FRAME.top - FRAME.foot) / 2, w: sw, h: sh }
 	}
-	const N = 480, way = [0], ps = Array.from({ length: N + 1 }, (_, i) => { const { px, py } = spot(-i / N * 2 * Math.PI); return { ...at(px, py), px, py } })
+	const N = 240, way = [0], ps = Array.from({ length: N + 1 }, (_, i) => { const { px, py } = spot(-i / N * 2 * Math.PI); return { ...at(px, py), px, py } })
 	for (let i = 1; i <= N; i++) way.push(way[i - 1] + Math.hypot(ps[i].x - ps[i - 1].x, ps[i].y - ps[i - 1].y))
 	const out: Box[] = []
 	for (let i = 0, j = 0; i < n; i++) { const to = way[N] * (i + from) / n; while (way[j] < to - 0.001) j++; out.push(at(ps[j].px, ps[j].py)) }
@@ -71,7 +71,7 @@ export function round(n: number, w: number, h: number): Round {
 	for (const from of w < h * 0.8 && n % 2 === 0 && n > 2 ? [0, 0.5] : [0]) for (const ar of [1.3, 1.12, 0.96, 0.84]) for (const bend of [2, 2.4, 3, 4, 6]) {
 		// a wide window shall not give up the round shape for a few pixels
 		const like = (1 - (bend - 2) * 0.035 - from * 0.2) * (ar < 0.9 ? 0.94 : 1)
-		for (let size = Math.min(w, h) * 0.72; size > 34; size *= 0.965) {
+		for (let size = Math.min(Math.min(w, h) * 0.72, 1.35 * Math.sqrt(w * h / n / (1 / ar + 0.25) / 1.17)); size > 34; size *= 0.965) {
 			if (best && (size * size / ar) * like <= best.v) break
 			const boxes = track(n, w, h, size, ar, bend, ink, from)
 			if (boxes) { best = { v: (size * size / ar) * like, ar, boxes }; break }
