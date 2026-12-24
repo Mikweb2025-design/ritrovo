@@ -53,11 +53,11 @@ export const seatStyle = (at: Round, i: number) => ({ width: `${at.places[i].w}p
 /** The picture of the hall behind the call. When the company changes, the next one fades in over the last. */
 export function Banquet({ at, room }: { at: Round, room: { current: HTMLElement | null } }) {
 	const [off, setOff] = useState({ x: 0, y: 0 }), [shown, setShown] = useState(''), last = useRef(at), old = useRef<Round | null>(null)
-	if (last.current.name !== at.name) old.current = last.current
+	if (last.current.name !== at.name && shown === last.current.name) old.current = last.current
 	last.current = at
 	useEffect(() => { const e = room.current; if (e && (e.offsetLeft !== off.x || e.offsetTop !== off.y)) setOff({ x: e.offsetLeft, y: e.offsetTop }) })
 	const pic = (r: Round, on: boolean) => <img key={r.name} class={on ? 'on' : ''} src={asset(`img/hall/${r.name}.jpg`)} alt="" onLoad={() => setShown(r.name)} style={{ left: `${r.x + off.x}px`, top: `${r.y + off.y}px`, width: `${r.w}px`, height: `${r.h}px` }} />
-	return <div class="rtv-hall3" aria-hidden="true">{old.current && old.current.name !== at.name && pic(old.current, true)}{pic(at, shown === at.name)}</div>
+	return <div class="rtv-hall3" aria-hidden="true">{shown && <img class="far" src={asset(`img/hall/${shown}.jpg`)} alt="" />}{old.current && old.current.name !== at.name && pic(old.current, true)}{pic(at, shown === at.name)}</div>
 }
 
 let pen: CanvasRenderingContext2D | null = null
@@ -69,10 +69,10 @@ function letters(title: string, w: number, h: number, up: number) {
 }
 /** What lies on the wood: the topic with its time, or the sword. */
 export function TableTop({ at, title, left, ruled, children }: { at: Round, title: string, left?: number, ruled: boolean, children?: ComponentChildren }) {
-	const [face, setFace] = useState(false), up = 1.55, r = at.r, far = r * 0.60, near = Math.max(far + r * 0.22, Math.min(at.near, r * 1.36)), clockH = left === undefined ? 0 : 0.30
+	const [face, setFace] = useState(false), up = 1.8, r = at.r, far = r * 0.60, near = Math.max(far + r * 0.22, Math.min(at.near, r * 1.36)), clockH = left === undefined ? 0 : 0.30
 	const w = useMemo(() => letters(title, r * 0.98, (near - far) * (1 - clockH), up), [title, near, clockH, face])
 	useEffect(() => { document.fonts?.load('720 100px Bricolage', title).then(() => setFace(true), () => {}) }, [])
-	return <div class={'tbl' + (ruled ? ' ruled' : '')} aria-hidden="true" style={{ width: `${2 * r}px`, height: `${2 * r}px`, '--r': `${r}px`, transform: css(at.top) } as any}>
+	return <div class={'tbl' + (ruled ? ' ruled' : '')} aria-hidden="true" style={{ width: `${2 * r}px`, height: `${2 * r}px`, '--r': `${r}px`, '--mid': `${(far + near) / 2}px`, transform: css(at.top) } as any}>
 		{children}
 		<div class="top" style={{ top: `${(far + near) / 2}px`, '--px': `${w.px}px`, '--clock': `${Math.min(w.px * 0.72, (near - far) * clockH / up)}px`, '--up': up } as any}>
 			<b>{w.lines.map((x) => <span key={x}>{x}</span>)}</b>{left !== undefined && <em class={left < 0 ? 'late' : ''}>{clock(left)}</em>}</div>

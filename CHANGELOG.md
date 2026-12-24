@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 – 2026-12-25
+
+- New: **a round table you sit at**. The table view of a call is now a real hall: carved chairs in buttoned leather around a table of inlaid wood, candles, and evening in the windows. The others sit in the backs of their chairs, your own picture stands before you in a small frame, empty chairs stay empty. The topic with its time lies on the wood, and the sword points at whoever has the word. There are chairs for up to eleven others, and upright phones have a hall of their own
+- New: **the whole meeting on film**. "Record every meeting" in the settings of a room, or for a single meeting while you plan it (off by default). The film has a layout of its own: faces, shared screen with its sound, board, polls, topics, decisions and captions. It is uploaded while the meeting runs, so a closed laptop does not lose it, and somebody else goes on when the one who records leaves. Everybody is told before they come in and sees it during the call. Phones do not record automatically
+- New: **sounds that say what happens**. Raise your hand and everybody hears two knocks on the table and a small bell, and reads your name. Softer bells tell you that somebody comes or goes, writes a message, or that the time of a topic is over. Everybody can switch them off for themselves: More → Just for you
+- Better: **you stand out clearly from your background**. Cleaner edges at hair and shoulders, fewer holes, less flicker, and the picture no longer lags behind you when you move quickly
+
 ## 0.19.0 – 2026-12-24
 
 - Better: **translations are read by a real voice**. An administrator can connect a natural voice (any service that speaks the language of OpenAI, also one of your own such as LocalAI), with one model for each language. Without one, or when it is too slow, the best voice of the device reads. Until now it could be one of the joke voices that Apple mixes in with the real ones

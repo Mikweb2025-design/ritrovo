@@ -13,6 +13,7 @@ import { Lamp, Told, useTape } from './tape'
 import { PollAsk, PollView, Questions, usePoll, useQuestions } from './votes'
 import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
+import { cuesOn, setCues, useCues } from './cues'
 import { Banquet, pointing, round, seatStyle, TableTop } from './banquet'
 import { Babel, loadPair, type Pair } from './babel'
 import { Rune, wordAt, type Asked } from './rune'
@@ -345,6 +346,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	const spent = active ? now - active.startedAt - active.minutes * 60 : 0
 	const past = s.points.filter((p) => p.state === 'done').reduce((a, p) => a + p.minutes, 0) + (active ? Math.min(active.minutes, (now - active.startedAt) / 60) : 0)
 	const mood: Mood = { phase: total ? past / total : s.call ? Math.min(0.6, (now - s.call.startedAt) / 3600) : 0, late: spent > 0 ? Math.min(1, 0.4 + spent / 240) : 0, ring: active ? Math.max(0, -spent / (active.minutes * 60)) : -1 }
+	useCues(conn, all, group, spent > 0, panel === 'chat')
 	const lamps = () => [...(stage.current?.querySelectorAll<HTMLElement>('.rtv-tile[data-voice]') ?? [])]
 	// Whoever changes place glides there, whoever arrives condenses out of the air.
 	const spots = useRef(new Map<string, DOMRect>())
@@ -353,7 +355,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		for (const el of lamps()) {
 			const sid = el.dataset.voice!, b = el.getBoundingClientRect(), a = spots.current.get(sid)
 			next.set(sid, b)
-			if (calm || mini || !b.width) continue
+			if (calm || mini || !b.width || mode === 'table') continue
 			if (!a || !a.width) el.animate([{ transform: 'scale(.7)', opacity: 0, filter: 'blur(18px)' }, { transform: 'none', opacity: 1, filter: 'none' }], { duration: 700, easing: 'cubic-bezier(.2,.9,.2,1)' })
 			else if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) > 6) el.animate([{ transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.3,.9,.2,1)' })
 		}
@@ -492,7 +494,8 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 					{ icon: 'again', label: t('What was that?'), hint: t('Hear the last seconds again. Key R.'), run: () => setAgain(true) },
 					!!s.speech.ai && conn.member && { icon: 'spark', label: t('Ask the AI'), hint: t('What did I miss, what was agreed, who said what.'), run: () => setPanel('said') },
 					conn.member && { icon: 'orb', label: t('Ask Merlin'), hint: t('What was decided in earlier meetings.'), run: () => merlin.open() },
-					writing && { icon: 'mic', crossed: !call.writeMe, label: call.writeMe ? t('Leave my voice out') : t('Write my voice down'), hint: t('Only what you say, for the rest of this call.'), run: () => { call.writeMe = !call.writeMe; conn.emit() } }],
+					writing && { icon: 'mic', crossed: !call.writeMe, label: call.writeMe ? t('Leave my voice out') : t('Write my voice down'), hint: t('Only what you say, for the rest of this call.'), run: () => { call.writeMe = !call.writeMe; conn.emit() } },
+					{ icon: 'bell', crossed: !cuesOn(), label: cuesOn() ? t('Switch the sounds off') : t('Switch the sounds on'), hint: t('A knock when somebody raises a hand, a bell when somebody comes or goes.'), run: () => { setCues(!cuesOn()); conn.emit() } }],
 				meet: [
 					{ icon: 'decide', label: t('Write it down'), hint: t('A decision (D), a task (T), a question (Q) or a note (N).'), run: () => setKind('decision') },
 					!split && { icon: 'realm', label: t('Map of the realm'), hint: t('What you talk about rises as a landscape.'), run: () => { setMapFrom(''); setMap(true) } },

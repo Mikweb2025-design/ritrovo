@@ -1529,5 +1529,10 @@
  "Voice that reads translations aloud": "Stimme, die Übersetzungen vorliest",
  "Model, and its voices after @. Or one model for each language: it=model-one, de=model-two": "Modell, dahinter nach @ seine Stimmen. Oder ein Modell je Sprache: it=modell-eins, de=modell-zwei",
  "Reading translations aloud": "Übersetzungen vorlesen",
- "The voices of each computer": "Die Stimmen des jeweiligen Computers"
+ "The voices of each computer": "Die Stimmen des jeweiligen Computers",
+ "{name} raises a hand": "{name} hebt die Hand",
+ "Several people raise a hand": "Mehrere heben die Hand",
+ "Switch the sounds off": "Töne ausschalten",
+ "Switch the sounds on": "Töne einschalten",
+ "A knock when somebody raises a hand, a bell when somebody comes or goes.": "Ein Klopfen, wenn jemand die Hand hebt, eine Glocke, wenn jemand kommt oder geht."
 }

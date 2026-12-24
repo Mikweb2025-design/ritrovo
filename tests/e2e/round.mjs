@@ -28,12 +28,12 @@ try {
 		for (const [w, h] of SIZES) { await P.setViewportSize({ width: w, height: h }); await sleep(2300); const g = await geometry(); ok(`${n} people in ${w}x${h}`, !g.w.length && g.n === n, g.w.join(', ') || `smallest picture ${g.size}px`); await P.screenshot({ path: `${out}/r${n}-${w}.png` }) }
 		await P.setViewportSize({ width: 1280, height: 800 }); await sleep(1500); console.log('     cost with', n, JSON.stringify(await cost()))
 	}
-	ok('drawn by the graphics card', await P.evaluate(() => !document.querySelector('.rtv-hall3.flat') && !!document.querySelector('.rtv-stage.carved')))
+	ok('the picture of the hall is there', await P.evaluate(() => { const i = document.querySelector('.rtv-hall3 img.on'); return !!i && i.naturalWidth > 900 }))
 	await tool(A, 'The sword goes round'); await P.locator('.rtv-swordbar.me').waitFor(); await P.locator('.rtv-swordbar').getByRole('button', { name: 'Pass it on' }).click(); await sleep(2200)
 	for (const [w, h] of SIZES) { await P.setViewportSize({ width: w, height: h }); await sleep(2000); const g = await geometry(); ok(`with the sword in ${w}x${h}`, !g.w.length, g.w.join(', ')); await P.screenshot({ path: `${out}/rs-${w}.png` }) }
 	await P.setViewportSize({ width: 1280, height: 800 }); await P.locator('.rtv-swordbar').getByRole('button', { name: 'Put the sword away' }).click(); await sleep(900)
 	await P.locator('.rtv-stage .slot').nth(1).dblclick({ position: { x: 60, y: 90 } }); ok('a double click pins', await P.locator('.rtv-stage.focus .slot.main').waitFor({ timeout: 4000 }).then(() => 1, () => 0)); ok('the hall is put away', !await P.locator('.rtv-hall3').count())
-	await view(A, 'Round table'); await sleep(900); await P.emulateMedia({ reducedMotion: 'reduce' }); await sleep(1500); ok('calm when asked to be', await P.evaluate(async () => { let n = 0; const f = WebGL2RenderingContext.prototype.drawArrays; WebGL2RenderingContext.prototype.drawArrays = function (...a) { n++; return f.apply(this, a) }; await new Promise((r) => setTimeout(r, 2000)); WebGL2RenderingContext.prototype.drawArrays = f; return n }) < 14)
+	await view(A, 'Round table'); await sleep(900); ok('the hall comes back', await P.locator('.rtv-hall3 img.on').waitFor({ timeout: 4000 }).then(() => 1, () => 0))
 } catch (e) { bad++; console.log('FAIL', String(e.message).split('\n').slice(0, 4).join(' | ')); await P.screenshot({ path: `${out}/round-fail.png` }) }
 await api(A, 'POST', `/r/${token}/call/end`).catch(() => {}); await api(A, 'DELETE', '/r/' + token).catch(() => {})
 console.log('problems', [...new Set(problems)], 'FAILED', bad); await Promise.all([A, ...others].map((p) => p.close()))
