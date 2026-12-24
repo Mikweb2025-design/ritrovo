@@ -1,6 +1,6 @@
 // AI services: set up by the administrator, used for captions, translation, summary and questions. Needs tests/speech/speech.py.
 // node tests/e2e/ai.mjs <outdir>     KEEP=1 leaves the services in place
-import { api, person, problems, PASS, URL_ } from './lib.mjs'
+import { api, person, problems, tool, PASS, URL_ } from './lib.mjs'
 const out = process.argv[2], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0
 const ok = (n, v, x = '') => { console.log(v ? 'ok  ' : 'FAIL', n, x); if (!v) bad++ }
 // A model that was not used for a while takes its time once; that is not what is measured here.
@@ -36,7 +36,7 @@ try {
 	console.log('first words after', Math.round(a[0]?.[0] - t0), 'ms, updates', a.length, 'median gap', gaps.sort((x, y) => x - y)[gaps.length >> 1])
 	for (const [t, c] of a.slice(0, 8)) console.log('   A', Math.round(t - t0), c.slice(0, 130)); for (const [, c] of m.slice(0, 8)) console.log('   M', c.slice(0, 130))
 	ok('words grow while speaking', a.filter(([, c]) => c.includes('~')).length >= 2, a.length); ok('translated while still speaking', m.some(([, c]) => /~<Italian>/.test(c)))
-	await A.page.locator('.rtv-stage footer').getByRole('button', { name: 'Ask the AI' }).click(); const ask = A.page.locator('.rtv-ask')
+	await tool(A.page, 'Ask the AI'); const ask = A.page.locator('.rtv-ask')
 	await ask.waitFor(); await ask.getByRole('button', { name: 'What did I miss?' }).click(); await ask.getByText('Answer to: What did I miss? | heard: True').waitFor(); ok('questions during the call', true); await A.page.screenshot({ path: out + '/ai-ask.png' })
 	await api(A, 'POST', `/r/${tk}/call/end`); await sleep(2500)
 	const s = await state(); ok('no second listening needed', s.speech.lines.length > 0 && s.speech.waiting === 0, s.speech.lines.length)

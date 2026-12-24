@@ -4,6 +4,8 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 ![Round Table: meetings that shrink](docs/store/cover.jpg)
 
+**How it compares** with Nextcloud Talk, Google Meet and Microsoft Teams: [one picture and all sources](docs/COMPARISON.md).
+
 | | |
 |---|---|
 | ![A round table for every room](docs/store/hall.jpg) | ![Your rooms at a glance](docs/store/home.jpg) |

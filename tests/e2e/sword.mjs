@@ -1,5 +1,5 @@
 // The sword, given words, the interpreter, standing in front of the screen, the small window. Needs the test speech and AI service. node tests/e2e/sword.mjs <dir>
-import { api, person, problems, tool } from './lib.mjs'
+import { api, person, problems, tool, view } from './lib.mjs'
 const out = process.argv[2], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0
 const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x))), P = A.page
 const step = async (n, f) => { const t = Date.now(); try { const r = await f(); if (r === false) throw new Error('false'); console.log('ok  ', n, Date.now() - t + 'ms', r ?? '') } catch (e) { bad++; console.log('FAIL', n, String(e.message).split('\n').slice(0, 3).join(' | ')); await P.screenshot({ path: `${out}/swfail-${bad}.png` }) } }
@@ -25,7 +25,7 @@ await step('standing in front of the own screen', async () => {
 	await P.locator('footer').getByRole('button', { name: 'Stop sharing' }).click(); await M.page.locator('.rtv-tile.screen').waitFor({ state: 'detached', timeout: 8000 }) })
 await step('the small window above everything', async () => {
 	if (!await P.evaluate(() => 'documentPictureInPicture' in window)) return 'not in this browser'
-	await more(A, 'Small window above everything'); await sleep(1500)
+	await view(A, 'Small window above everything'); await sleep(1500)
 	const r = await P.evaluate(() => { const w = documentPictureInPicture.window; return w && { tiles: w.document.querySelectorAll('.ft').length, playing: [...w.document.querySelectorAll('video')].filter((v) => v.readyState > 1).length, mic: !!w.document.querySelector('button svg') } })
 	if (!r?.tiles) throw new Error(JSON.stringify(r)); await P.evaluate(() => documentPictureInPicture.window.close()); return JSON.stringify(r) })
 const heard = (p, sid, body, lang, n) => p.page.evaluate(([sid, body, lang, n]) => { const c = window.__rtvCall; c.captions = [...c.captions, { sid: sid || c.conn.sid, n, id: 0, body, lang, end: true, at: c.conn.now() }]; c.conn.emit() }, [sid, body, lang, n])

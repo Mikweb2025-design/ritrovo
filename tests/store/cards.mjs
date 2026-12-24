@@ -61,7 +61,7 @@ const cards = {
 		<p class="abs" style="left:0;right:0;bottom:120px;text-align:center;font-size:27px">Kept for 30 seconds in the memory of your window. Never stored, never sent.</p>`, noLogo: true },
 	drops: { html: `<div class="glow" style="width:800px;height:800px;left:900px;top:60px;background:#4a3fd0aa"></div>
 		${text(80, 150, 640, 'Agree now.<br><em>Meet less.</em>', 'Every topic has its place, as wide as its minutes. When all say “Fine with me”, it closes in gold and the meeting gets shorter.', 100)}
-		${crop('plan', [800, 90, 900, 830], [1090, 122, 500])}${logo()}` },
+		${crop('plan', [800, 90, 900, 830], [1138, 122, 460])}${logo()}` },
 	// The hall with the wooden table: the first thing you see of every room.
 	hall: { html: `<img class="abs" src="${pic('plan')}" style="width:2350px;left:-34px;top:36px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 33%, #0c0d2200 90%, #0c0d22)"></div>
 		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:92px">Take a seat at<br><em>the round table.</em></h1><p style="font-size:28px;max-width:560px">Your topics lie on it, as wide as their minutes. Everybody has a throne, and gold shows who is ready.</p></div>`, noLogo: true },

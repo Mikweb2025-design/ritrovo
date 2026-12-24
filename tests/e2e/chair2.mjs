@@ -14,7 +14,7 @@ try {
 	const point = (await state()).points[0].id
 	// Marco has no camera today.
 	await M.page.addInitScript(() => { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = (c) => (c.video ? Promise.reject(new DOMException('none', 'NotFoundError')) : g(c)) })
-	await M.app('/r/' + token); await has(M, '.rtv-ib.only-s'); await M.page.click('.rtv-ib.only-s')
+	await M.app('/r/' + token); await M.page.getByRole('tab', { name: 'Topics' }).click()
 	await M.page.locator('.rtv-extra > summary').first().click(); await has(M, '.rtv-leave'); await M.page.locator('.rtv-leave').first().scrollIntoViewIfNeeded(); await M.page.screenshot({ path: `${dir}/cp-1-topic.png` }); await M.page.locator('.rtv-leave').first().click()
 	ok('without a camera the voice is enough', await has(M, '.rtv-studio .blind')); await M.page.click('.rtv-studio .go'); await has(M, '.rtv-studio .on'); await wait(20000); await M.page.screenshot({ path: `${dir}/cp-2-voice.png` }); await M.page.click('.rtv-studio .stop'); await has(M, '.rtv-studio.look'); await M.page.click('.rtv-studio .go')
 	const c = await until(async () => (await state()).chairs?.[0], 30000); ok('sent from the phone', !!c)
