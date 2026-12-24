@@ -8,6 +8,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 | | |
 |---|---|
+| ![A chat on every device](docs/store/chat.jpg) | ![Rooms behind you](docs/store/rooms.jpg) |
 | ![A round table for every room](docs/store/hall.jpg) | ![Your rooms at a glance](docs/store/home.jpg) |
 | ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
 | ![A meeting that ends with lanterns](docs/store/sky.jpg) | ![Call in who is missing](docs/store/horn.jpg) |
@@ -20,6 +21,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![A poster of every meeting](docs/store/poster.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
 | ![Whisper to one person](docs/store/whisper.jpg) | ![Groups come back with results](docs/store/groups.jpg) |
 
+- **A chat that is an app on your phone.** Private conversations, groups and threads, files, voice messages, send later, messages that disappear, search across everything, and a call or a meeting link with one click. Install it on iPhone, Android or a computer straight from the page; new messages arrive even when it is closed.
 - **A real round table.** Every room is a hall in three dimensions, with coloured windows and candle light: the topics lie on the table, as wide as their minutes, and everybody has a throne around it.
 - **The grail.** Say what a meeting is for. A golden cup fills while you get there and names the one thing that is still missing. When most of you say that you are there, it lights up and gives you the rest of the time back.
 - **The seal.** Everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
@@ -37,7 +39,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 - **Quiet signs** without your name, and a **constellation** that shows who answers whom.
 - **In your calendar, and by mail.** Add a video call to any event in the Calendar app; everybody invited gets the link by mail, and the room follows the event.
 - **Everybody can point.** Hold the mouse button on a shared screen and your light runs across it for all.
-- **Another place behind you.** Blur, 13 living places, your own picture, 15 filters, snow or gold dust in the air, and better light, worked out on your own computer. Invite everybody to the same place, and step away without a word: the others see “Back in a moment”.
+- **Another place behind you.** Blur, six rooms from a bright office to the hall of the round table, 13 living places, your own picture, 15 filters, snow or gold dust in the air, and better light, worked out on your own computer. Invite everybody to the same place, and step away without a word: the others see “Back in a moment”.
 - **Captions while you speak,** in the language of whoever reads, and an AI you can ask what you missed.
 - **Barometer.** Everybody puts their face between two poles; the room sees live how far it agrees.
 - **Groups.** Split the call, let each group work apart, and see what they all found when they come back.

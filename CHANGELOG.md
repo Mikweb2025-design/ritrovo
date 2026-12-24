@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0 – 2026-12-24
+
+- New: **the chat**. Private conversations between two people, groups, notes to yourself, and every room and meeting in one list, with who is there right now. Open it with the speech bubble on the start page or at `/apps/roundtable/chat`
+- **On your phone and computer as an app.** Open the chat and press “Install as an app”, or point the phone's camera at the code. iPhone, Android, Windows, Mac and Linux, without an app store. It shows how many messages wait and tells you about new ones even when it is closed
+- Threads, mentions, reactions, pinned and starred messages, forwarding, editing, search across everything, files, voice messages, everything ever shared at a glance, favourites, mute per conversation, mark as unread
+- **Send later**, messages that disappear after a day, a week or a month, a summary of what you missed and the translation of a single message (the last two need an AI service)
+- **From writing to talking with one click:** call from any conversation, or put a link to the video call into it
+- New: **six rooms behind you**, built and lit for this app: a bright office, a conference room, a quiet study and a conference stage, the hall of the round table and a knight's chamber with a flickering fire
+- Notifications are encrypted for your device and end when you sign out there or change your password
+- Whoever may only share inside their groups can only write to and invite people from there
+- Fixed: people behind one address shared the limits meant for a single visitor
+
 ## 0.10.0 – 2026-12-24
 
 - New: **the hall**. Every room opens in a hall in real three dimensions: tall coloured windows, candle light, a polished stone floor and in the middle the round table with your topics in enamel and gold. Everybody who belongs to the room has a throne. Its velvet turns gold for whoever has answered every topic and red for whoever is in the call, and a free throne invites somebody

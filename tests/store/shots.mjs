@@ -19,6 +19,27 @@ const parts = {
 		console.log('ok   looks', A.id); await api(A, 'DELETE', '/r/' + r.token)
 		await A.close()
 	},
+	async rooms() {
+		const A = await person(process.env.WHO ?? 'anna', size), P = A.page; await A.app(); const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space' }); gone.push([A, r.token]); await A.app('/r/' + r.token)
+		await P.locator('.rtv-room .acts .go').first().click(); await P.waitForFunction(() => document.querySelector('.rtv-pre video')?.videoWidth > 0); await P.getByRole('button', { name: 'Background and filters' }).click()
+		await P.getByRole('radio', { name: 'Bright office' }).click(); await sleep(4000); await shot(A, 'pick')
+		await P.addStyleTag({ content: '.rtv-pre .mirrorbox > :not(video) { visibility: hidden !important }' })
+		for (const b of ['Bright office', 'Conference room', 'Quiet study', 'Conference stage', 'Hall of the round table', 'Knight’s chamber']) { await P.getByRole('radio', { name: b }).click(); await sleep(1300); await P.locator('.rtv-pre .mirrorbox video').screenshot({ path: `${out}/l-${b.replace(/\W/g, '')}.png` }) }
+		console.log('ok   rooms', A.id); await api(A, 'DELETE', '/r/' + r.token); await A.close()
+	},
+	async chat() {
+		const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x, { ...size, sharp: 2 }))); await Promise.all([A, M, S].map((p) => p.app('/chat')))
+		const room = (name, more) => api(A, 'POST', '/rooms', { kind: 'space', chat: true, name, members: ['marco', 'sofia'], ...more }), say = (p, t, body, more = {}) => api(p, 'POST', `/r/${t}/messages`, { body, ...more })
+		const [w, l, g] = [await room('Winter market'), await room('Lantern makers'), await room('Harbour concert')]; await say(S, w.token, 'The stalls are booked until Sunday'); await say(M, l.token, 'Forty lanterns are ready 🏮')
+		const d = await api(A, 'POST', '/chats/direct', { uid: 'marco' }), e = await api(A, 'POST', '/chats/direct', { uid: 'sofia' }); await say(M, d.token, 'Coffee before the rehearsal?'); await say(S, e.token, 'Thank you! ❤️')
+		const q = await say(M, g.token, 'Where do we put the big stage?'); await say(S, g.token, 'On quay 4, close to the power', { thread: q.id }); await say(A, g.token, 'Then nobody has to cross the road', { thread: q.id })
+		const x = await say(S, g.token, 'The *posters* are printed, they look wonderful'); await api(A, 'POST', `/r/${g.token}/messages/${x.id}/react`, { emoji: '🎉' }); await api(M, 'POST', `/r/${g.token}/messages/${x.id}/react`, { emoji: '🎉' })
+		await say(A, g.token, 'Great! Shall we go through the evening once?'); await api(M, 'POST', `/r/${g.token}/meet`); await say(A, g.token, 'See you there')
+		await A.app('/chat/' + g.token); await A.page.locator('.rtv-chat .main article', { hasText: 'See you there' }).waitFor(); await A.page.locator('.main .thr').first().click(); await sleep(1800); await A.page.locator('.rtv-install .x, .rtv-inst .x').first().click({ timeout: 800 }).catch(() => {}); await sleep(500); await shot(A, 'chat')
+		await S.page.setViewportSize({ width: 390, height: 820 }); await S.app('/chat/' + g.token); await S.page.locator('.rtv-chat .main article', { hasText: 'See you there' }).waitFor(); await sleep(1500); await shot(S, 'chatphone')
+		await S.app('/chat'); await S.page.locator('.rtv-list li button').first().waitFor(); await sleep(1200); await shot(S, 'chatlist')
+		for (const r of [w, l, g]) await api(A, 'DELETE', '/r/' + r.token); await Promise.all([A, M, S].map((p) => p.close()))
+	},
 	async call() {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S, J] = all; await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }); for (const p of all) await enter(p, r.token)

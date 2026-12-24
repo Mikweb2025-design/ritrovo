@@ -17,6 +17,13 @@
 * **Templates** for ten kinds of meetings, and your own.
 * Shows whether everyone is free, writes the event into the calendar and sends the invitations.
 
+**Between the meetings: the chat**
+
+* **Private conversations, groups and threads**, with mentions, reactions, pinned and starred messages, files, voice messages and search across everything.
+* **An app on your phone and computer:** install it on iPhone, Android, Windows, Mac or Linux straight from the page. New messages arrive even when it is closed, encrypted for your device.
+* **Send later, disappearing messages**, a summary of what you missed and translation, if the administrator has connected an AI service.
+* Call from any conversation, or put a link to the video call into it.
+
 **In the meeting**
 
 * **Groups:** split the call for a while, at random or by choice. Groups can not hear each other, may ask for help, and what they found is shown to everyone when they come back.
@@ -41,7 +48,7 @@
 * **Quiet signs:** “Slower, please”, “I lost the thread”. The speaker sees how many, not who.
 * **Constellation:** whoever talks more moves to the middle, and lines of light show who answers whom.
 * **Point at a shared screen:** hold the mouse button and a light in your colour runs across it for all.
-* **Backgrounds and filters:** blur, 13 places that move by themselves, your own picture, 15 filters, snow or gold dust in the air, better light. Worked out on your own computer. **Invite everybody to the same place**, and whoever leaves the chair is shown as “Back in a moment”.
+* **Backgrounds and filters:** blur, an office, a conference room, a study, a stage, the hall of the round table or a knight's chamber, 13 places that move by themselves, your own picture, 15 filters, snow or gold dust in the air, better light. Worked out on your own computer. **Invite everybody to the same place**, and whoever leaves the chair is shown as “Back in a moment”.
 * **Barometer:** everybody puts their face between two poles, and the room sees live how far it agrees.
 * Screen sharing, reactions, guests by link with a lobby, push to talk, keyboard control.
 * **Recording** into your own files.
@@ -74,6 +81,8 @@
 	<repository type="git">https://github.com/Mikweb2025-design/roundtable.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/cover.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/hall.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chat.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/rooms.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/grail.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/seal.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/sky.jpg</screenshot>

@@ -41,8 +41,10 @@ try {
 
 	await A.page.locator('footer').getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('tab', { name: 'This meeting' }).click()
 	const end = A.page.getByRole('button', { name: 'End for everyone' })
+	// Counted from the real click: the test tool itself may first wait until nothing moves under the pointer.
+	await A.page.evaluate(() => { window.hit = 0; addEventListener('click', (e) => { window.hit ||= Date.now(); window.over = e.target.closest('button')?.innerText }, true) })
 	t0 = Date.now(); const m2 = goneFor(M, t0, () => !document.querySelector('.rtv-stage')), a2 = goneFor(A, t0, () => !document.querySelector('.rtv-stage')); await end.click()
-	const [x, y] = await Promise.all([a2, m2]); ok('ending for everyone closes both', x < 400 && y < 900, `${x} ms, ${y} ms`)
+	let [x, y] = await Promise.all([a2, m2]); const late = await A.page.evaluate(() => window.hit) - t0; x -= late; y -= late; console.log('     the click came after', late, 'ms'); ok('ending for everyone closes both', x < 400 && y < 900, `${x} ms, ${y} ms`)
 	await A.page.waitForTimeout(2500); ok('nobody is pulled back in', !await A.page.locator('.rtv-stage').count() && !await M.page.locator('.rtv-stage').count())
 } catch (e) { bad++; console.log('FAIL', String(e.message).split('\n').slice(0, 4).join(' | ')); await A.page.screenshot({ path: out + '/speed-a.png' }); await M.page.screenshot({ path: out + '/speed-m.png' }) }
 console.log('problems', problems.filter((p) => !/405/.test(p)), 'FAILED', bad); await Promise.all([A.close(), M.close()]); process.exit(bad ? 1 : 0)
