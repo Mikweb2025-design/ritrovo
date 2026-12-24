@@ -882,3 +882,6 @@
 @keyframes rtv-bob { 0%, 100% { transform: translateY(-5px) rotate(-1.4deg); } 50% { transform: translateY(6px) rotate(1.4deg); } }
 @keyframes rtv-blow { to { transform: scale(1.12); } }
 @keyframes rtv-carve { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* Who reads aloud, beside the language */
+.rtv-caps .how:has(label + label) { grid-template-columns: auto auto; justify-content: end; column-gap: 10px; } .rtv-caps .how:has(label + label) .pick { grid-column: 1 / -1; } .rtv-caps .how label + label select { width: 150px; } .rtv-caps .how:has(label + label) label select { width: 138px; }

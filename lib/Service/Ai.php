@@ -49,9 +49,40 @@ class Ai {
 		return $a !== null && $a['text'] !== '' ? $a : null;
 	}
 
+	public function forVoice(): ?array {
+		$a = $this->get($this->config->getAppValueString('ai_voice'));
+		return $a !== null && ($a['voice'] ?? '') !== '' ? $a : null;
+	}
+
+	/**
+	 * What the administrator wrote about voices: "tts-1@alloy/nova" for every language, or one model for each,
+	 * "it=voice-it-paola-medium, de=voice-de-thorsten-medium".
+	 * @return array<string,array{0:string,1:list<string>}> by language, "*" for all others
+	 */
+	public static function voices(string $spec): array {
+		$out = [];
+		foreach (explode(',', $spec) as $part) {
+			if (preg_match('/^\s*(?:([a-z]{2,3}|\*)\s*=\s*)?([^\s=@]+)(?:@(\S+))?\s*$/', $part, $m)) {
+				$out[($m[1] ?? '') ?: '*'] = [$m[2], array_values(array_filter(explode('/', $m[3] ?? '')))];
+			}
+		}
+		return $out;
+	}
+
+	/** Reads words aloud. `who` keeps the same voice for the same person. */
+	public function say(#[\SensitiveParameter] array $a, string $text, string $lang, int $who): string {
+		$all = self::voices($a['voice']);
+		[$model, $voices] = $all[$lang] ?? $all['*'] ?? throw new Refused('no_ai', 409);
+		$sound = $this->fetch($a, 'POST', '/audio/speech', ['json' => ['model' => $model, 'input' => $text, 'response_format' => 'wav'] + ($voices ? ['voice' => $voices[$who % count($voices)]] : [])], 20);
+		if (strlen($sound) < 100 || strlen($sound) > 8_000_000 || !(str_starts_with($sound, 'RIFF') || str_starts_with($sound, 'ID3') || str_starts_with($sound, 'OggS') || $sound[0] === "\xFF")) {
+			throw new \RuntimeException('AI service sent no sound');
+		}
+		return $sound;
+	}
+
 	/** For the settings page. A key never leaves the server again. */
 	public function view(): array {
-		return ['ais' => array_map(fn ($a) => ['key' => '', 'hasKey' => $a['key'] !== ''] + $a, $this->all()), 'speech' => $this->config->getAppValueString('ai_speech'), 'text' => $this->config->getAppValueString('ai_text')];
+		return ['ais' => array_map(fn ($a) => ['key' => '', 'hasKey' => $a['key'] !== ''] + $a, $this->all()), 'speech' => $this->config->getAppValueString('ai_speech'), 'text' => $this->config->getAppValueString('ai_text'), 'voice' => $this->config->getAppValueString('ai_voice')];
 	}
 
 	private function clean(#[\SensitiveParameter] array $a): array {
@@ -65,15 +96,17 @@ class Ai {
 		// A stored key only ever goes to the address it was entered for.
 		return ['id' => $id, 'name' => mb_substr(trim((string)($a['name'] ?? '')), 0, 60) ?: (string)parse_url($url, PHP_URL_HOST), 'kind' => ($a['kind'] ?? '') === 'claude' ? 'claude' : 'openai', 'url' => $url,
 			'key' => $key !== '' ? $key : ($old !== null && $old['url'] === $url ? $old['key'] : ''),
-			'speech' => ($a['kind'] ?? '') === 'claude' ? '' : mb_substr(trim((string)($a['speech'] ?? '')), 0, 120), 'text' => mb_substr(trim((string)($a['text'] ?? '')), 0, 120)];
+			'speech' => ($a['kind'] ?? '') === 'claude' ? '' : mb_substr(trim((string)($a['speech'] ?? '')), 0, 120), 'text' => mb_substr(trim((string)($a['text'] ?? '')), 0, 120),
+			'voice' => ($a['kind'] ?? '') === 'claude' ? '' : mb_substr(trim((string)($a['voice'] ?? '')), 0, 600)];
 	}
 
-	public function save(#[\SensitiveParameter] array $ais, string $speech, string $text): void {
+	public function save(#[\SensitiveParameter] array $ais, string $speech, string $text, string $voice = ''): void {
 		$all = array_map(fn ($a) => $this->clean((array)$a), array_slice(array_values($ais), 0, 20));
 		$this->config->setAppValueString('ais', json_encode($all, JSON_THROW_ON_ERROR), sensitive: true);
 		$ids = array_column($all, 'id');
 		$this->config->setAppValueString('ai_speech', in_array($speech, $ids, true) ? $speech : '');
 		$this->config->setAppValueString('ai_text', in_array($text, $ids, true) ? $text : '');
+		$this->config->setAppValueString('ai_voice', in_array($voice, $ids, true) ? $voice : '');
 		$this->all = $all;
 	}
 
@@ -87,6 +120,11 @@ class Ai {
 	}
 
 	private function ask(#[\SensitiveParameter] array $a, string $method, string $path, #[\SensitiveParameter] array $o, int $timeout): array {
+		$data = json_decode($this->fetch($a, $method, $path, $o, $timeout), true);
+		return is_array($data) ? $data : throw new \RuntimeException('AI service answered something else than expected');
+	}
+
+	private function fetch(#[\SensitiveParameter] array $a, string $method, string $path, #[\SensitiveParameter] array $o, int $timeout): string {
 		$base = $a['url'];
 		if ($a['kind'] === 'claude' && !str_ends_with($base, '/v1')) {
 			$base .= '/v1';
@@ -100,12 +138,13 @@ class Ai {
 			throw new \RuntimeException('AI service not reachable (' . (new \ReflectionClass($e))->getShortName() . ')');
 		}
 		$body = $r->getBody();
-		$data = json_decode(is_resource($body) ? (string)stream_get_contents($body) : (string)$body, true);
-		if ($r->getStatusCode() !== 200 || !is_array($data)) {
+		$body = is_resource($body) ? (string)stream_get_contents($body) : (string)$body;
+		if ($r->getStatusCode() !== 200) {
+			$data = json_decode($body, true);
 			$why = $data['error']['message'] ?? $data['messages'][0]['message'] ?? $data['message'] ?? '';
 			throw new \RuntimeException('AI service answered ' . $r->getStatusCode() . (is_string($why) && $why !== '' ? ': ' . mb_substr($why, 0, 200) : ''));
 		}
-		return $data;
+		return $body;
 	}
 
 	public function hear(#[\SensitiveParameter] array $a, #[\SensitiveParameter] string $sound, string $ext, string $lang, string $hint = ''): string {

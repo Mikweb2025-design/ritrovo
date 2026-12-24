@@ -139,6 +139,12 @@ export class RoomConn {
 
 	subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn) } }
 	emit() { this.subs.forEach((f) => f()) }
+	/** Words as sound, read by the voice of the server. */
+	async sound(body: string, to: string, who: number, signal: AbortSignal): Promise<ArrayBuffer> {
+		const r = await fetch(url(`/api/r/${this.token}/say`), { method: 'POST', signal, headers: { ...this.headers, 'Content-Type': 'application/json', requesttoken: csrf() }, body: JSON.stringify({ body, to, who }) })
+		if (!r.ok) throw new Error('say ' + r.status)
+		return r.arrayBuffer()
+	}
 	get headers(): Record<string, string> { return this.sid ? { 'X-RoundTable-Sid': this.sid, 'X-RoundTable-Key': this.key } : {} }
 	api<T = any>(method: string, path: string, body?: unknown) { return call<T>(method, `/r/${this.token}${path}`, body, this.headers) }
 	/** For answers that are not JSON. */

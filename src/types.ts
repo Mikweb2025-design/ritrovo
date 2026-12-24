@@ -16,7 +16,7 @@ export interface Message { id: number, actor: string, name: string, kind: 'text'
 export interface Member { id: string, name: string, role: 'owner' | 'moderator' | 'member' }
 export interface Room { token: string, name: string, about: string, expire: number, kind: 'space' | 'meeting' | 'direct', hue: number, picture?: string, guests: boolean, lobby: boolean, hasPassword: boolean, startsAt: number, endsAt: number, plannedEnd: number, autoShrink: boolean, state: 'open' | 'cancelled', savedMin: number, hasCalendar: boolean, rev: number, link: string, owner: string }
 export interface Line { id: number, actor: string, name: string, at: number, body: string, lang?: string, seconds?: number }
-export interface Speech { can: boolean, live: boolean, tr: boolean, ai: boolean, sum: boolean, callId: number, ended: boolean, waiting: number, summary: string, summaryState: 0 | 1 | 2 | 3 | 4, minutes: boolean, due: boolean, lines: Line[] }
+export interface Speech { can: boolean, live: boolean, tr: boolean, say?: string[], ai: boolean, sum: boolean, callId: number, ended: boolean, waiting: number, summary: string, summaryState: 0 | 1 | 2 | 3 | 4, minutes: boolean, due: boolean, lines: Line[] }
 export interface GroupState { count: number, endsAt: number, task: string, free: boolean, help: number[], results: { group: number, body: string, name: string }[] }
 export interface Ask { id: number, body: string, state: 'wait' | 'open' | 'live' | 'done' | 'no', at: number, anon: boolean, name: string, actor: string, mine: boolean, up: number, voted: boolean }
 export interface Seat { sid: string, actor: string, name: string, hand: number, asked: boolean }

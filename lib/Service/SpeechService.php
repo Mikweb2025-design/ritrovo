@@ -261,6 +261,42 @@ class SpeechService {
 		return $this->turnInto(mb_substr(trim($body), 0, 900), $from, $actor, $to, $room['owner']);
 	}
 
+	/** The languages a natural voice is there for; "*" means any. */
+	public function speaks(): array {
+		$a = $this->ai->forVoice();
+		return $a === null ? [] : array_keys(Ai::voices($a['voice']));
+	}
+
+	/** Words read aloud by the voice of the AI service. Everybody who listens in the same language shares one recording. */
+	public function say(array $room, string $text, string $lang, int $who): string {
+		$a = $this->ai->forVoice();
+		if ($a === null || $this->db->count('rtv_calls', ['room_id' => $room['id'], 'ended_at' => 0, 'transcript' => 1]) === 0) {
+			throw new Refused('no_ai', 409);
+		}
+		$text = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $text)), 0, 700);
+		if ($text === '' || !preg_match('/^[a-z]{2,3}$/', $lang)) {
+			throw new Refused('not_found', 404);
+		}
+		$cache = $this->caches->createDistributed('roundtable-voice');
+		$key = md5($a['id'] . '>' . $a['voice'] . '>' . $lang . '>' . ($who % 60) . '>' . $text);
+		$had = $cache->get($key);
+		if (is_string($had) && $had !== '') {
+			return (string)base64_decode($had);
+		}
+		try {
+			$sound = $this->ai->say($a, $text, $lang, $who % 60);
+		} catch (Refused $e) {
+			throw $e;
+		} catch (\Throwable $e) {
+			$this->logger->info('Round Table could not read words aloud', ['app' => 'roundtable', 'exception' => $e]);
+			throw new Refused('no_ai', 409);
+		}
+		if (strlen($sound) < 700_000) {
+			$cache->set($key, base64_encode($sound), 180);
+		}
+		return $sound;
+	}
+
 	/** What a word means here, for the one who does not know it. Everybody who asks for the same shares one answer. */
 	public function explain(array $room, string $word, string $body, string $to): string {
 		$a = $this->ai->forText();

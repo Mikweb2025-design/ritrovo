@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0 – 2026-12-24
+
+- Better: **translations are read by a real voice**. An administrator can connect a natural voice (any service that speaks the language of OpenAI, also one of your own such as LocalAI), with one model for each language. Without one, or when it is too slow, the best voice of the device reads. Until now it could be one of the joke voices that Apple mixes in with the real ones
+- New: choose who reads aloud, next to the language. The voice says a sentence at once, so you hear what it is like
+
 ## 0.18.0 – 2026-12-24
 
 - New: **photos from your phone**. Take a picture or pick up to 30 photos and videos from your library, right in the chat. You see them before they leave, can take one out, add more, write a few words with them, or draw on a photo to show what you mean

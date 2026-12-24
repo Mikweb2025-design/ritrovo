@@ -1499,5 +1499,14 @@
  "Change the picture": "Cambia foto",
  "Add a picture": "Aggiungi una foto",
  "Remove it": "Togli",
- "{who} changed the picture": "{who} ha cambiato la foto"
+ "{who} changed the picture": "{who} ha cambiato la foto",
+ "Voice": "Voce",
+ "Who reads aloud": "Chi legge ad alta voce",
+ "The best one": "La migliore",
+ "Natural voice": "Voce naturale",
+ "over the internet": "via internet",
+ "Voice that reads translations aloud": "Voce che legge le traduzioni",
+ "Model, and its voices after @. Or one model for each language: it=model-one, de=model-two": "Modello, con le sue voci dopo @. Oppure un modello per lingua: it=modello-uno, de=modello-due",
+ "Reading translations aloud": "Lettura delle traduzioni",
+ "The voices of each computer": "Le voci di ogni computer"
 }

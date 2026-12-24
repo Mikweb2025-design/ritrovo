@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats, clause, joined, resume, wordsOf } from '../src/logic'
+import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats, clause, joined, resume, wordsOf, pickVoice } from '../src/logic'
 import type { Point } from '../src/types'
 
 const P = (o: Partial<Point>): Point => ({ id: 1, title: 'x', minutes: 10, owner: '', ownerName: '', state: 'open', startedAt: 0, spent: 0, stances: [], ...o })
@@ -86,4 +86,14 @@ describe('clause', () => {
 		expect(wordsOf('Wir fahren nach 東京 im Mai')).toHaveLength(6)
 	})
 	it('knows languages without spaces', () => { expect(joined(wordsOf('今日は、いい天気です').slice(0, 4))).toBe('今日は、') })
+})
+
+describe('voices', () => {
+	const v = (name: string, lang = 'it-IT', localService = true, voiceURI = 'com.apple.voice.compact.' + name) => ({ name, lang, localService, voiceURI })
+	const mac = [v('Eddy (Italiano (Italia))'), v('Flo (Italiano (Italia))'), v('Grandma (Italiano (Italia))'), v('Rocko (Italiano (Italia))'), v('Alice'), v('Google italiano', 'it-IT', false), v('Anna', 'de-DE')]
+	it('never lets a joke voice read when there is a real one', () => { for (let who = 0; who < 40; who++) expect(pickVoice(mac, 'it', who)?.name).toBe('Alice') })
+	it('prefers a better one that was installed', () => { expect(pickVoice([...mac, v('Federica (Premium)'), v('Emma (Enhanced)')], 'it', 3)?.name).toBe('Federica (Premium)') })
+	it('sends words away only when nothing else is there, or when it was chosen', () => { expect(pickVoice([mac[5]], 'it', 0)?.name).toBe('Google italiano'); expect(pickVoice(mac, 'it', 0, mac[5].voiceURI)?.name).toBe('Google italiano') })
+	it('knows Android and lists without a good voice', () => { expect(pickVoice([v('Italian Italy', 'it_IT')], 'it', 1)?.name).toBe('Italian Italy'); expect(pickVoice(mac, 'fr', 0)).toBeUndefined(); expect(pickVoice([mac[0]], 'it', 0)?.name).toContain('Eddy') })
+	it('gives several people voices that are equally good', () => { const l = [v('Diego (Natural)'), v('Elsa (Natural)'), v('Alice')]; expect(new Set([0, 1, 2, 3].map((w) => pickVoice(l, 'it', w)?.name)).size).toBe(2) })
 })

@@ -19,7 +19,9 @@ use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\Response;
 use OCP\IRequest;
 
 class SpeechController extends Base {
@@ -106,6 +108,21 @@ class SpeechController extends Base {
 			}
 			return ['body' => $this->speech->words($room, $me, $body, $from, $to)];
 		});
+	}
+
+	#[PublicPage]
+	#[UserRateLimit(limit: 120, period: 60)]
+	#[AnonRateLimit(limit: 60, period: 60)]
+	public function say(string $token, string $body = '', string $to = '', int $who = 0): Response {
+		$sound = '';
+		$r = $this->answer(function () use ($token, $body, $to, $who, &$sound): void {
+			[$room, $me] = $this->access->enter($token, false, true);
+			if ($me->session === null) {
+				throw new Refused('join_first', 401);
+			}
+			$sound = $this->speech->say($room, $body, $to, abs($who));
+		});
+		return $sound === '' ? $r : new DataDisplayResponse($sound, 200, ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'no-store']);
 	}
 
 	#[PublicPage]

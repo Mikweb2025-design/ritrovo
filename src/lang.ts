@@ -12,6 +12,10 @@ export const mine = { get speak() { return read('speak') || '' }, set speak(v: s
 	/** The language last read in, kept while one reads the original. */
 	get last() { return read('read') || read('readlast') || home() } }
 
+/** Which voice reads a language aloud: empty for the best there is, or the address of one of this device. */
+export const chosenVoice = (to: string) => read('voice.' + to) || ''
+export const chooseVoice = (to: string, v: string) => write('voice.' + to, v)
+
 /** First choice is the browser itself: then not a word leaves the computer. Where it can not, the Nextcloud translates. */
 const engine = () => (window as any).Translator
 export const canTranslate = (s?: { tr?: boolean }) => !!engine() || !!s?.tr

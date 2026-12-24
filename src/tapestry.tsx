@@ -1,3 +1,4 @@
+import { bestVoice } from './voice'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { store } from './media/devices'
 import { hueOf } from './logic'
@@ -168,7 +169,7 @@ export function Tapestry({ conn, s, call, onClose }: { conn: RoomConn, s: State,
 				if (l.fade < 1) { g.globalAlpha = 1 - Math.max(0, l.fade); g.fillStyle = '#0b0812'; g.fillRect(0, 0, W, V); g.globalAlpha = 1 }
 				return l
 			}
-			const say = (i: number) => { spoken = i; const x = scenes[i]; setNow([x.text, x.kind === 'open' ? x.by : x.by && `— ${x.by}`].filter(Boolean).join(' ')); const v = window.speechSynthesis; if (loud.current && v) { read = true; const u = new SpeechSynthesisUtterance(x.text); u.lang = locale(); u.rate = 1.12; v.speak(u) } }
+			const say = (i: number) => { spoken = i; const x = scenes[i]; setNow([x.text, x.kind === 'open' ? x.by : x.by && `— ${x.by}`].filter(Boolean).join(' ')); const v = window.speechSynthesis; if (loud.current && v) { read = true; const u = new SpeechSynthesisUtterance(x.text); u.lang = locale(); const best = bestVoice(u.lang.slice(0, 2).toLowerCase()); if (best) u.voice = best; u.rate = 1.04; v.speak(u) } }
 			const frame = (ts: number) => {
 				raf = 0; if (!on) return
 				// The music leads and the picture follows, however slow the machine is.

@@ -1,5 +1,5 @@
 """Local speech recognition for the tests: the app in ./app asks here. Needs mlx_whisper and ollama."""
-import email, http.server, json, tempfile, threading, urllib.request
+import email, http.server, json, subprocess, tempfile, threading, urllib.request
 import mlx_whisper
 LOCK = threading.Lock(); MODEL = "mlx-community/whisper-large-v3-turbo-q4"
 class H(http.server.BaseHTTPRequestHandler):
@@ -16,6 +16,12 @@ class H(http.server.BaseHTTPRequestHandler):
                 w.write(f["file"]); w.flush()
                 with LOCK: r = mlx_whisper.transcribe(w.name, path_or_hf_repo=MODEL, language=f.get("language", b"").decode() or None, temperature=0, sample_len=90, condition_on_previous_text=False)
             print("ears", r["text"][:90], flush=True); return s.out({"text": r["text"]})
+        if s.path == "/v1/audio/speech":
+            q = json.loads(b)
+            if q["model"] == "mute": return s.out({"error": {"message": "no such voice"}}, 500)
+            with tempfile.NamedTemporaryFile(suffix=".wav") as w:
+                subprocess.run(["say", "-v", {"it": "Alice", "de": "Anna"}.get(q["model"][-2:], "Samantha"), "-o", w.name, "--file-format=WAVE", "--data-format=LEI16@22050", q["input"].replace("<", "").replace(">", ",")], check=True); o = open(w.name, "rb").read()
+            print("tongue", q["model"], q["input"][:60], flush=True); s.send_response(200); s.send_header("Content-Type", "audio/wav"); s.send_header("Content-Length", str(len(o))); s.end_headers(); s.wfile.write(o); return
         q = json.loads(b); claude = s.path == "/v1/messages"
         task = q["system"] if claude else q["messages"][0]["content"]; text = q["messages"][-1]["content"]
         t = "<" + task.split(" to ")[1].split(".")[0] + "> " + text if task.startswith("Translate") else "- Summary by " + q["model"] if task.startswith("Summarise") else "Answer to: " + text.split("Question: ")[-1] + " | heard: " + str("Transcript:" in text and len(text.split("Transcript:")[1]) > 60)

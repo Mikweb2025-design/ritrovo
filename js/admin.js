@@ -52,13 +52,14 @@ document.addEventListener('DOMContentLoaded', () => {
 	const KINDS = [
 		{ name: 'IONOS AI Model Hub', url: 'https://openai.inference.de-txl.ionos.com/v1', speech: 'openai/whisper-large-v3', text: 'meta-llama/Llama-3.3-70B-Instruct' },
 		{ name: 'Claude', kind: 'claude', url: 'https://api.anthropic.com', text: 'claude-opus-5-6', hint: t('roundtable', 'Needs an API key from the Claude Console. The sign-in of Claude Code or a Claude subscription does not work here. Claude does not listen to sound, so choose another service for the captions.') },
-		{ name: 'OpenAI', url: 'https://api.openai.com/v1', speech: 'whisper-1' },
+		{ name: 'OpenAI', url: 'https://api.openai.com/v1', speech: 'whisper-1', voice: 'tts-1@alloy/nova/onyx/shimmer' },
 		{ name: 'Mistral', url: 'https://api.mistral.ai/v1' },
 		{ name: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
 		{ name: 'Ollama', url: 'http://localhost:11434/v1', hint: t('roundtable', 'Runs on your own computer. No key needed.') },
+		{ name: 'LocalAI', url: 'http://localhost:8080/v1', hint: t('roundtable', 'Runs on your own computer. No key needed.') },
 		{ name: '', label: t('roundtable', 'Another one'), url: '', hint: t('roundtable', 'Any service that speaks the language of OpenAI.') },
 	]
-	let ais = [], use = { speech: '', text: '' }, serial = 0
+	let ais = [], use = { speech: '', text: '', voice: '' }, serial = 0
 	const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
 	const send = async (path, body) => {
 		const r = await fetch(OC.generateUrl('/apps/roundtable/api/admin/' + path), { method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: JSON.stringify(body) })
@@ -86,34 +87,35 @@ document.addEventListener('DOMContentLoaded', () => {
 			test.disabled = false
 		}))
 		const gone = el('button', { type: 'button', textContent: t('roundtable', 'Remove') })
-		gone.addEventListener('click', () => { ais = ais.filter((x) => x !== a); for (const k of ['speech', 'text']) if (use[k] === a.id) use[k] = ''; draw() })
+		gone.addEventListener('click', () => { ais = ais.filter((x) => x !== a); for (const k of ['speech', 'text', 'voice']) if (use[k] === a.id) use[k] = ''; draw() })
 		const box = el('fieldset', { className: 'rtv-ai' }, el('legend', { textContent: a.name || t('roundtable', 'Another one') }))
 		if (a.hint) box.append(el('p', { className: 'settings-hint', textContent: a.hint }))
 		box.append(field(a, 'name', t('roundtable', 'Name')), field(a, 'url', t('roundtable', 'Address'), { placeholder: 'https://ai.example.org/v1' }),
 			field(a, 'key', t('roundtable', 'API key'), { type: 'password', autocomplete: 'new-password', placeholder: a.hasKey ? t('roundtable', 'Saved. Leave empty to keep it.') : '' }))
 		if (a.kind !== 'claude') { const f = field(a, 'speech', t('roundtable', 'Model that listens')); f.lastChild.setAttribute('list', list.id); f.lastChild.addEventListener('input', roles); box.append(f) }
 		const f = field(a, 'text', t('roundtable', 'Model that writes')); f.lastChild.setAttribute('list', list.id); f.lastChild.addEventListener('input', roles)
+		if (a.kind !== 'claude') { const v = field(a, 'voice', t('roundtable', 'Voice that reads translations aloud'), { placeholder: 'tts-1@alloy/nova' }); v.lastChild.addEventListener('input', roles); v.append(el('br'), el('small', { textContent: t('roundtable', 'Model, and its voices after @. Or one model for each language: it=model-one, de=model-two') })); box.append(v) }
 		box.append(f, list, el('p', {}, test, ' ', gone, ' ', said))
 		return box
 	}
 	const roles = () => {
-		const pick = (key, label) => {
-			const s = el('select', { id: 'rtv-aiuse-' + key }, el('option', { value: '', textContent: t('roundtable', 'What this Nextcloud has') }), ...ais.filter((a) => a[key]).map((a) => el('option', { value: a.id, textContent: a.name || a.url })))
+		const pick = (key, label, none) => {
+			const s = el('select', { id: 'rtv-aiuse-' + key }, el('option', { value: '', textContent: none || t('roundtable', 'What this Nextcloud has') }), ...ais.filter((a) => a[key]).map((a) => el('option', { value: a.id, textContent: a.name || a.url })))
 			s.value = use[key]
 			if (s.selectedIndex < 0) s.value = ''
 			s.addEventListener('change', () => { use[key] = s.value })
 			return el('p', {}, el('label', { htmlFor: s.id, textContent: label }), el('br'), s)
 		}
-		$('rtv-aiuse').replaceChildren(pick('speech', t('roundtable', 'Captions and transcript')), pick('text', t('roundtable', 'Translation, summary and questions')))
+		$('rtv-aiuse').replaceChildren(pick('speech', t('roundtable', 'Captions and transcript')), pick('text', t('roundtable', 'Translation, summary and questions')), pick('voice', t('roundtable', 'Reading translations aloud'), t('roundtable', 'The voices of each computer')))
 	}
 	const draw = () => { $('rtv-ais').replaceChildren(...ais.map(card)); roles() }
-	const take = (v) => { ais = v.ais; use = { speech: v.speech, text: v.text }; draw() }
+	const take = (v) => { ais = v.ais; use = { speech: v.speech, text: v.text, voice: v.voice || '' }; draw() }
 	$('rtv-aiadd').append(t('roundtable', 'Add:'), ...KINDS.flatMap((k) => {
 		const b = el('button', { type: 'button', textContent: k.label || k.name })
 		b.addEventListener('click', () => {
-			const a = { kind: 'openai', key: '', speech: '', text: '', ...k, id: 'n' + Date.now().toString(36) + (serial++) }
+			const a = { kind: 'openai', key: '', speech: '', text: '', voice: '', ...k, id: 'n' + Date.now().toString(36) + (serial++) }
 			ais.push(a)
-			for (const key of ['speech', 'text']) if (!use[key] && a[key]) use[key] = a.id
+			for (const key of ['speech', 'text', 'voice']) if (!use[key] && a[key]) use[key] = a.id
 			draw(); $('rtv-ai-' + a.id + '-' + (a.url ? 'key' : 'name')).focus()
 		})
 		return [' ', b]

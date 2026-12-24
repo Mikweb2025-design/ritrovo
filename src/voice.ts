@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { atHand, mine, prepared } from './lang'
-import { clause, joined, resume, wordsOf } from './logic'
-import { hush, type Call, type Caption } from './media/call'
+import { atHand, chosenVoice, mine, prepared } from './lang'
+import { clause, joined, pickVoice, resume, voicesFor, wordsOf } from './logic'
+import { audio, hush, type Call, type Caption } from './media/call'
 
 const synth = () => window.speechSynthesis as SpeechSynthesis | undefined
 export const canSpeak = () => !!synth() && 'SpeechSynthesisUtterance' in window
-const voices = (to: string) => (synth()?.getVoices() ?? []).filter((v) => v.lang.toLowerCase().replace('_', '-').split('-')[0] === to)
+const region = () => navigator.language || ''
+export const voices = (to: string) => voicesFor(synth()?.getVoices() ?? [], to, region())
+export const bestVoice = (to: string, who = 0) => pickVoice(synth()?.getVoices() ?? [], to, who, chosenVoice(to), region())
+/** Everybody keeps a voice of their own. */
+const whose = (sid: string) => [...sid].reduce((a, x) => (a * 31 + x.charCodeAt(0)) % 9973, 0)
+/** The choice that stands for the voice of the server. */
+export const NATURAL = 'natural'
 /** Browsers forget sentences nobody holds on to, and then never say that they are done. */
 const held = new Set<SpeechSynthesisUtterance>()
 const nameOf = (l: string) => { try { return new Intl.DisplayNames([l], { type: 'language' }).of(l) ?? l } catch { return l } }
@@ -14,7 +20,7 @@ type Part = { text: string, to: string, sid: string, own: boolean }
 export type Voice = ReturnType<typeof useInterpreter>
 /**
  * The interpreter: what is said in another language is read aloud, clause by clause while it is still being spoken.
- * The voice belongs to this device, nothing is sent anywhere for it.
+ * Where the administrator connected a natural voice, that one reads; otherwise, or when it is too slow, the best voice of this device.
  * `into` says in which language something is to be read, or nothing when it is not.
  */
 export function useInterpreter(call: Call, into: (c: Caption) => string, quick: boolean, ask?: (l: { key: string, id: number, body: string, lang: string }, to: string) => Promise<{ body: string }>) {
@@ -22,15 +28,47 @@ export function useInterpreter(call: Call, into: (c: Caption) => string, quick: 
 	const seen = useRef(new Map<string, { body: string, gone: string[], end: boolean }>()), undo = useRef<(() => void) | null>(null)
 	const line = useRef<Promise<unknown>>(Promise.resolve()), waiting = useRef(0), era = useRef(0)
 	const free = () => { undo.current?.(); undo.current = null; call.hold = false; tell('') }
-	const quiet = () => { era.current++; waiting.current = 0; line.current = Promise.resolve(); if (held.size) synth()?.cancel(); held.clear(); free() }
+	const quiet = () => { era.current++; waiting.current = 0; line.current = Promise.resolve(); if (held.size) synth()?.cancel(); held.clear(); const p = playing.current; playing.current = null; try { p?.stop() } catch { /* it is over already */ } free() }
 	useEffect(() => () => quiet(), [])
 
-	const say = (p: Part, mine: number) => new Promise<void>((ok) => {
-		if (mine !== era.current || !p.text) return ok()
-		const u = new SpeechSynthesisUtterance(p.text), v = voices(p.to), s = synth()!
-		u.lang = v[0]?.lang ?? p.to; u.rate = waiting.current > 2 ? 1.35 : waiting.current > 1 ? 1.2 : 1.06
-		// Everybody keeps a voice of their own.
-		if (v.length) u.voice = v[[...p.sid].reduce((a, x) => a + x.charCodeAt(0), 0) % Math.min(v.length, 4)]
+	const natural = (to: string) => { const has = call.conn.state?.speech.say ?? [], c = chosenVoice(to); return (has.includes(to) || has.includes('*')) && (!c || c === NATURAL) }
+	const tired = useRef({ n: 0, until: 0 }), playing = useRef<AudioBufferSourceNode | null>(null)
+	/** The sound of these words from the server, or nothing if it takes longer than anybody wants to wait. */
+	const sound = async (p: Part): Promise<AudioBuffer | null> => {
+		if (!p.text || !natural(p.to) || Date.now() < tired.current.until) return null
+		const stop = new AbortController(), late = setTimeout(() => stop.abort(), 4500)
+		try {
+			const b = await audio().decodeAudioData(await call.conn.sound(p.text, p.to, whose(p.sid), stop.signal))
+			if (b.duration < 0.15) throw new Error('nothing to hear')
+			tired.current.n = 0
+			return b
+		} catch { if (++tired.current.n > 2) tired.current = { n: 0, until: Date.now() + 45000 }; return null } finally { clearTimeout(late) }
+	}
+	const play = (p: Part, b: AudioBuffer, mine: number) => new Promise<boolean>((ok) => {
+		const c = audio()
+		if (c.state !== 'running') { c.resume().catch(() => {}); return ok(false) }
+		const n = c.createBufferSource(), g = c.createGain(), t = c.currentTime
+		n.buffer = b; n.playbackRate.value = waiting.current > 2 ? 1.12 : waiting.current > 1 ? 1.06 : 1
+		g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.02)
+		n.connect(g).connect(c.destination); playing.current = n
+		setMute(false); undo.current ??= hush(0.18); call.hold = p.own; tell(p.sid)
+		let done = false
+		const over = () => { if (done) return; done = true; clearTimeout(limit); if (playing.current === n) playing.current = null; if (p.own && mine === era.current) call.hold = false; ok(true) }
+		const limit = window.setTimeout(over, b.duration * 1000 + 1500)
+		n.onended = over; n.start()
+	})
+	const say = async (p: Part, mine: number, coming = sound(p)) => {
+		if (mine !== era.current || !p.text) return
+		const b = await coming
+		if (mine !== era.current || (b && await play(p, b, mine))) return
+		return speak(p, mine)
+	}
+
+	const speak = (p: Part, mine: number) => new Promise<void>((ok) => {
+		if (mine !== era.current || !p.text || !canSpeak()) return ok()
+		const u = new SpeechSynthesisUtterance(p.text), v = bestVoice(p.to, whose(p.sid)), s = synth()!
+		u.lang = v?.lang ?? p.to; u.rate = waiting.current > 2 ? 1.2 : waiting.current > 1 ? 1.1 : 1 // hurried voices sound like machines
+		if (v) u.voice = v
 		let begun = false, ended = false
 		const over = () => { if (ended) return; ended = true; if (p.own) call.hold = false; held.delete(u); clearTimeout(slow); clearTimeout(limit); ok() }
 		u.onstart = () => { begun = true; if (ended || mine !== era.current) return; setMute(false); undo.current ??= hush(0.18); call.hold = p.own; tell(p.sid) }
@@ -61,20 +99,25 @@ export function useInterpreter(call: Call, into: (c: Caption) => string, quick: 
 			const server = () => ask!({ key, id, body: text, lang: c.lang }, to).then((x) => x.body)
 			const said = Promise.race([prepared(c.lang, to, text).catch(() => (ask ? server().catch(() => new Promise((ok) => setTimeout(ok, 700)).then(server)) : '')).catch(() => ''), new Promise<string>((ok) => setTimeout(ok, 9000, ''))])
 			// Translated at the same time, spoken one after the other.
+			const part = (x: string): Part => ({ text: x, to, sid: c.sid, own }), heard = said.then((x) => sound(part(x)))
 			line.current = line.current.then(() => said).then(async (x) => {
 				for (let i = 0; own && i < 100 && mine === era.current && call.talking(); i++) await new Promise((ok) => setTimeout(ok, 100))
-				return say({ text: x, to, sid: c.sid, own }, mine)
+				return say(part(x), mine, heard)
 			})
 				.then(() => { if (mine !== era.current) return; waiting.current = Math.max(0, waiting.current - 1); if (!waiting.current) free() })
 		}
 		if (all.size > 200) for (const k of [...all.keys()].slice(0, 100)) all.delete(k)
 	})
-	return { on, speaks, mute, waiting: () => waiting.current, possible: (to = mine.read) => voices(to).length > 0,
+	return { on, speaks, mute, waiting: () => waiting.current, possible: (to = mine.read) => natural(to) || voices(to).length > 0,
+		/** One sentence, to hear what a voice is like. */
+		sample: (text: string, to = mine.read) => { quiet(); void say({ text, to, sid: '', own: true }, era.current).then(() => { if (!waiting.current) free() }) },
 		/** Has to run inside a click: a telephone only lets a voice speak later that has spoken in one before. It says the name of the language, so one hears at once that it works. */
 		start: (to = mine.read) => {
 			quiet()
 			for (const c of call.captions) seen.current.set(c.sid + ':' + c.n, { body: c.body, gone: [], end: true })
-			void say({ text: nameOf(to), to, sid: '', own: true }, era.current).then(() => { if (!waiting.current) free() })
+			if (audio().state !== 'running') audio().resume().catch(() => {})
+			void sound({ text: nameOf(to), to, sid: '', own: true }) // wakes the voice of the server up, which may take a few seconds the first time
+			void speak({ text: nameOf(to), to, sid: '', own: true }, era.current).then(() => { if (!waiting.current) free() })
 			set(true)
 		},
 		stop: () => { quiet(); set(false); setMute(false) } }

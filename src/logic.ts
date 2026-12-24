@@ -165,6 +165,29 @@ export function resume(now: string[], gone: string[]): number {
 	}
 	return Math.min(gone.length, now.length)
 }
+export interface VoiceLike { name: string, lang: string, voiceURI: string, localService: boolean, default?: boolean }
+/**
+ * How good a voice of this device is likely to sound. Apple mixes joke voices (Bells, Grandma, Rocko …) in with the real ones, and a
+ * browser lists them in no useful order. Voices that run somewhere else are only better when nobody minds that the words go there.
+ */
+export function rankVoice(v: VoiceLike, region = ''): number {
+	const x = `${v.name} ${v.voiceURI}`
+	if (/speech\.synthesis\.voice|eloquence|e-?speak/i.test(x) || /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph|Eddy|Flo|Grandma|Grandpa|Oma|Opa|Nonna|Nonno|Reed|Rocko|Sandy|Shelley)\b/i.test(v.name)) return -50
+	let r = /premium|natural|neural/i.test(x) ? 60 : /enhanced|erweitert|verbessert|ottimizzat|migliorat|améliorée|mejorada/i.test(x) ? 45 : /siri/i.test(x) ? 40 : /google/i.test(x) ? 30 : 10
+	if (region && v.lang.toLowerCase().replace('_', '-') === region.toLowerCase()) r += 3
+	return v.default ? r + 1 : r
+}
+/** The voices for a language, best first, joke voices last. */
+export const voicesFor = <V extends VoiceLike>(all: V[], to: string, region = ''): V[] => all.filter((v, i) => v.lang.toLowerCase().replace('_', '-').split('-')[0] === to && all.findIndex((x) => x.voiceURI === v.voiceURI) === i)
+	.sort((a, b) => rankVoice(b, region) - rankVoice(a, region) || a.name.localeCompare(b.name))
+/** Without a choice: the best one that stays on this device, for several people the few that are as good. */
+export function pickVoice<V extends VoiceLike>(all: V[], to: string, who: number, chosen = '', region = ''): V | undefined {
+	const l = voicesFor(all, to, region), mine = l.find((v) => v.voiceURI === chosen)
+	if (mine) return mine
+	const here = l.filter((v) => v.localService), from = here.length ? here : l, top = from.filter((v) => rankVoice(v) > 0 && rankVoice(v) >= rankVoice(from[0]) - 4)
+	return top.length ? top[who % top.length] : from[0]
+}
+
 /**
  * How many words of a sentence that is still being spoken can be passed on already. Only what two looks in a row agree on counts,
  * and it goes out in whole clauses, or in a long breath when no comma comes. `done` words are out already.

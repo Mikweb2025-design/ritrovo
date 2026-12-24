@@ -1499,5 +1499,14 @@
  "Change the picture": "Bild ändern",
  "Add a picture": "Bild hinzufügen",
  "Remove it": "Entfernen",
- "{who} changed the picture": "{who} hat das Bild geändert"
+ "{who} changed the picture": "{who} hat das Bild geändert",
+ "Voice": "Stimme",
+ "Who reads aloud": "Wer vorliest",
+ "The best one": "Die beste",
+ "Natural voice": "Natürliche Stimme",
+ "over the internet": "übers Internet",
+ "Voice that reads translations aloud": "Stimme, die Übersetzungen vorliest",
+ "Model, and its voices after @. Or one model for each language: it=model-one, de=model-two": "Modell, dahinter nach @ seine Stimmen. Oder ein Modell je Sprache: it=modell-eins, de=modell-zwei",
+ "Reading translations aloud": "Übersetzungen vorlesen",
+ "The voices of each computer": "Die Stimmen des jeweiligen Computers"
 }
