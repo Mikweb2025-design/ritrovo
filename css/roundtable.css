@@ -641,3 +641,11 @@ dialog.rtv-modal { border: 0; padding: 0; border-radius: 22px; background: var(-
 
 .rtv .rtv-looks h4 { color: inherit; margin: 14px 0 8px; font-size: 13px; font-weight: 600; opacity: .75; } .rtv-looks .backs.two { grid-template-columns: repeat(2, 1fr); } .rtv .rtv-looks .backs.two button { aspect-ratio: 16 / 9; } .rtv-looks .backs.two span { font-size: 13px; padding: 18px 10px 7px; }
 .rtv-modal .rtv-ib:is(:focus, :focus-visible, :hover) { color: inherit !important; }
+
+:root[data-rtv-sign] :is(.rtv-pre, .rtv-tile) video.mirror { transform: none; }
+.rtv .rtv-looks .backs.two button:last-child:nth-child(odd) { grid-column: 1 / -1; aspect-ratio: 32 / 9; background-position: 50% 40%; }
+/* Chrome moved the list by itself when the pointer passed over a picture. */
+.rtv-looks { overflow-anchor: none; scroll-padding-top: 84px; }
+.rtv-looks .jump { position: sticky; top: -4px; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 8px; }
+.rtv .rtv-looks .jump button { min-height: 30px; padding: 4px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; color: #fff; background: #30335ef2; box-shadow: 0 2px 10px #05061066; transition: background .2s; }
+.rtv .rtv-looks .jump button:is(:hover, :focus-visible) { background: var(--lamp); color: var(--night); }

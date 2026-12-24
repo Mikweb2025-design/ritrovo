@@ -14,8 +14,8 @@ def mat(name, color, rough=.5, metal=0., glow=0., kind='', scale=6., second=None
 	if glow: b.inputs['Emission Color'].default_value = (*color, 1); b.inputs['Emission Strength'].default_value = glow
 	if kind:
 		co = n.new('ShaderNodeTexCoord'); mp = n.new('ShaderNodeMapping'); l.new(co.outputs['Object'], mp.inputs['Vector'])
-		if kind == 'wood':
-			mp.inputs['Scale'].default_value = (scale * 5, scale * .35, scale * 5); t = n.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = 1.; t.inputs['Detail'].default_value = 8; f = t.outputs[0]
+		if kind.startswith('wood'): # the grain runs along y, or along the letter behind it
+			mp.inputs['Scale'].default_value = tuple(scale * (.35 if a == (kind[4:] or 'y') else 5) for a in 'xyz'); t = n.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = 1.; t.inputs['Detail'].default_value = 8; f = t.outputs[0]
 		elif kind == 'stone':
 			mp.inputs['Scale'].default_value = (1, 1, 1); mp.inputs['Rotation'].default_value = (math.pi / 2, 0, 0); t = n.new('ShaderNodeTexBrick'); t.inputs['Scale'].default_value = scale; t.inputs['Mortar Size'].default_value = .012; t.inputs['Mortar Smooth'].default_value = .4
 			t.inputs['Color1'].default_value = (1, 1, 1, 1); t.inputs['Color2'].default_value = (.45, .45, .45, 1); t.inputs['Mortar'].default_value = (0, 0, 0, 1); f = t.outputs['Color']
@@ -67,12 +67,29 @@ def arch(w, h, n=24, point=1.25):
 def room(w, d, h, wall, floor, ceil, back=True):
 	box(0, d / 2, -.1, w + 1, d + 6, .1, floor, 0); box(0, d / 2, h, w + 1, d + 6, .1, ceil, 0); box(-w / 2 - .05, d / 2, 0, .1, d + 6, h, wall, 0); box(w / 2 + .05, d / 2, 0, .1, d + 6, h, wall, 0)
 	if back: box(0, d + .05, 0, w, .1, h, wall, 0)
-def plant(x, y, h, seed=1, pot=None):
-	random.seed(seed); cyl(x, y, 0, .17, .36, pot or mat('pot', (.78, .76, .72), .6), .21); cyl(x, y, .34, .19, .02, mat('soil', (.03, .02, .015), 1)); g = mat('leaf', (.035, .15, .045), .38, kind='n', scale=8, second=(.02, .08, .03), clear=.2)
-	for i in range(26):
-		a, t, k = i * 2.4 + random.random() * .5, random.uniform(.25, .95), random.uniform(.5, 1); L = h * .42 * k; p = [(0, 0)] + [(L * s, .085 * math.sin(math.pi * s) ** .8 * (1.2 - .4 * s)) for s in (.2, .4, .6, .8)] + [(L, 0)] + [(L * s, -.085 * math.sin(math.pi * s) ** .8 * (1.2 - .4 * s)) for s in (.8, .6, .4, .2)]
-		z = .36 + (h - .5) * t; flat(p, g, thick=.004, rot=(math.pi / 2, -t * 1.0 + random.uniform(-.2, .1), a), at=(x, y, z))
-		cyl(x, y, .34, .008, z - .34, g)
+def blade(L, W, bend, m, key):
+	"""A leaf: folded along the middle and hanging over. Shared by all that look alike."""
+	if key in D.meshes: return D.meshes[key]
+	n = 12; v, f, x, z, a = [], [], 0., 0., 0.
+	for i in range(n + 1):
+		s = i / n; w = W * max(.02, math.sin(math.pi * min(1, s * .97 + .02) ** .85)) ** .8; v += [(x, -w, z + w * .30), (x, -w * .5, z + w * .06), (x, 0, z), (x, w * .5, z + w * .06), (x, w, z + w * .30)]
+		a -= bend / n; x += L / n * math.cos(a); z += L / n * math.sin(a)
+	for i in range(n): f += [(i * 5 + k, i * 5 + k + 1, i * 5 + k + 6, i * 5 + k + 5) for k in range(4)]
+	me = D.meshes.new(key); me.from_pydata(v, [], f); me.materials.append(m); me.shade_smooth(); return me
+def leaf(me, at, tilt, turn, size=1., roll=0.):
+	o = D.objects.new('leaf', me); o.location = at; o.rotation_euler = (roll, -tilt, turn); o.scale = (size,) * 3; S().collection.objects.link(o); return o
+def green_(): return [mat('leaf%d' % i, c, .34, kind='n', scale=5, second=[k * .55 for k in c], clear=.25) for i, c in enumerate([(.040, .125, .035), (.060, .165, .045), (.028, .095, .038)])]
+def plant(x, y, h, seed=1, pot=None, kind='fig'):
+	random.seed(seed); cyl(x, y, 0, .15, .36, pot or mat('pot', (.78, .76, .72), .6), .20); cyl(x, y, .335, .185, .02, mat('soil', (.03, .02, .015), 1)); g = green_(); stem = mat('stem', (.10, .075, .04), .8)
+	if kind == 'bird':
+		for i in range(13):
+			a, k = i * 2.4 + random.uniform(-.3, .3), random.uniform(.55, 1); top = (x + .30 * k * math.cos(a), y + .30 * k * math.sin(a), .36 + (h - .75) * k); d = Vector(top) - Vector((x, y, .34))
+			bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=.010, depth=d.length, location=(Vector(top) + Vector((x, y, .34))) / 2, rotation=d.to_track_quat('Z', 'Y').to_euler()); bpy.context.object.data.materials.append(g[1]); leaf(blade(.62, .125, 1.1, g[i % 3], 'bird%d' % (i % 3)), top, 1.15 - .5 * (1 - k), a, .75 + .4 * k, random.uniform(-.3, .3))
+		return
+	for s in range(3):
+		a = s * 2.1; lean = .10 * (s > 0); H = h * (1 - .22 * s); cyl(x + lean * .5 * math.cos(a), y + lean * .5 * math.sin(a), .34, .012, H - .40, stem, .006, rot=(-lean * math.sin(a), lean * math.cos(a), 0))
+		for i in range(int(H * 15)):
+			t = i / (H * 15); b = i * 2.4 + s; z = .62 + (H - .66) * t; q = lean * (z - .34); leaf(blade(.27, .085, .9, g[(i + s) % 3], 'fig%d' % ((i + s) % 3)), (x + q * math.cos(a), y + q * math.sin(a), z), .15 + .75 * t + random.uniform(-.2, .2), b, random.uniform(.7, 1.05) * (1 - .25 * t), random.uniform(-.4, .4))
 def books(x, y, z, w, seed=3, h=.27):
 	random.seed(seed); at = x - w / 2
 	while at < x + w / 2 - .05:
@@ -83,19 +100,59 @@ def chair(x, y, turn, m, metal):
 	e = D.objects.new('c', None); S().collection.objects.link(e)
 	for q in o: q.parent = e
 	e.location = (x, y, 0); e.rotation_euler = (0, 0, turn)
-def city(d, dusk=False):
-	"""What one sees outside: far houses in haze."""
-	random.seed(8); box(0, d + 60, -30, 220, .1, 110, mat('sky', (.62, .78, 1) if not dusk else (.25, .22, .5), 1, glow=1.6 if not dusk else .8), 0)
-	for i in range(46):
-		y = d + random.uniform(14, 46); w = random.uniform(3, 8); f = (y - d) / 50; h = random.uniform(8, 30); c = random.uniform(.32, .5)
-		box(random.uniform(-52, 52), y, -22, w, w, h, mat('house%d' % (i % 9), (c + .2 * f, c + .06 + .22 * f, c + .12 + .28 * f), .6, glow=.35 + .5 * f), 0)
+def nodes(m):
+	m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; n.clear()
+	def add(kind, op=None, a=None, b=None):
+		x = n.new(kind)
+		if op: x.operation = op
+		for i, v in enumerate((a, b)):
+			if v is None: continue
+			if hasattr(v, 'links') or hasattr(v, 'node'): l.new(v, x.inputs[i])
+			else: x.inputs[i].default_value = v
+		return x
+	return n, l, add
+def facade(i, night, haze):
+	key = f'facade{i}{night}{haze:.1f}'
+	if key in D.materials: return D.materials[key]
+	random.seed(i); m = D.materials.new(key); n, l, add = nodes(m); M = 'ShaderNodeMath'
+	c = n.new('ShaderNodeSeparateXYZ'); l.new(n.new('ShaderNodeTexCoord').outputs['Object'], c.inputs[0]); info = n.new('ShaderNodeObjectInfo'); W, F = (random.choice([.8, 1.0, 1.3]), 2.6) if night else (random.choice([1.3, 1.7, 2.4]), 3.3)
+	side = add(M, 'ADD', c.outputs[0], c.outputs[1]).outputs[0]; u, v = add(M, 'DIVIDE', side, W).outputs[0], add(M, 'DIVIDE', c.outputs[2], F).outputs[0]
+	cell = n.new('ShaderNodeCombineXYZ')
+	for k, x in enumerate((u, v)): l.new(add(M, 'FLOOR', x).outputs[0], cell.inputs[k])
+	l.new(info.outputs['Random'], cell.inputs[2]); w = n.new('ShaderNodeTexWhiteNoise'); l.new(cell.outputs[0], w.inputs[0])
+	pane = add(M, 'MULTIPLY', add(M, 'GREATER_THAN', add(M, 'FRACT', u).outputs[0], random.uniform(.10, .35)).outputs[0], add(M, 'GREATER_THAN', add(M, 'FRACT', v).outputs[0], random.uniform(.22, .45)).outputs[0]).outputs[0]
+	b = n.new('ShaderNodeBsdfPrincipled'); wall = random.choice([(.42, .40, .38), (.30, .33, .38), (.55, .50, .44), (.24, .27, .33)]); mix = n.new('ShaderNodeMix'); mix.data_type = 'RGBA'; r = [k for k in mix.inputs if k.type == 'RGBA']; l.new(pane, mix.inputs[0]); r[0].default_value = (*(k * (.10 if night else 1) for k in wall), 1); r[1].default_value = (.02, .03, .05, 1) if night else (.10, .17, .26, 1)
+	res = [o for o in mix.outputs if o.type == 'RGBA'][0]; l.new(res, b.inputs['Base Color']); b.inputs['Roughness'].default_value = .3
+	if night:
+		lit = add(M, 'MULTIPLY', pane, add(M, 'GREATER_THAN', w.outputs[0], random.uniform(.62, .84)).outputs[0]).outputs[0]; ramp = n.new('ShaderNodeValToRGB'); sp = n.new('ShaderNodeSeparateColor'); l.new(w.outputs[1], sp.inputs[0]); l.new(sp.outputs[1], ramp.inputs[0]); e = ramp.color_ramp.elements; e[0].color = (1, .42, .12, 1); e[1].color = (.75, .85, 1, 1); e[1].position = 1; k = ramp.color_ramp.elements.new(.72); k.color = (1, .66, .34, 1)
+		l.new(ramp.outputs[0], b.inputs['Emission Color']); l.new(add(M, 'MULTIPLY', lit, add(M, 'ADD', add(M, 'MULTIPLY', sp.outputs[2], 5.).outputs[0], .5).outputs[0]).outputs[0], b.inputs['Emission Strength']); out = b.outputs[0]
+	else:
+		em = n.new('ShaderNodeEmission'); em.inputs[0].default_value = (.60, .74, .92, 1); em.inputs[1].default_value = 1.5; ms = n.new('ShaderNodeMixShader'); ms.inputs[0].default_value = haze; l.new(b.outputs[0], ms.inputs[1]); l.new(em.outputs[0], ms.inputs[2]); out = ms.outputs[0]
+	l.new(out, n.new('ShaderNodeOutputMaterial').inputs[0]); return m
+def sky(y, night):
+	m = D.materials.new('sky'); n, l, add = nodes(m); c = n.new('ShaderNodeSeparateXYZ'); l.new(n.new('ShaderNodeTexCoord').outputs['Object'], c.inputs[0]); r = n.new('ShaderNodeValToRGB'); l.new(add('ShaderNodeMath', 'DIVIDE', add('ShaderNodeMath', 'ADD', c.outputs[2], 30.).outputs[0], 90.).outputs[0], r.inputs[0]); e = r.color_ramp.elements
+	stops = [(0, (.55, .20, .10)), (.30, (.80, .30, .13)), (.40, (.42, .17, .24)), (.55, (.10, .09, .24)), (.9, (.018, .03, .10))] if night else [(0, (.80, .88, .97)), (.32, (.78, .88, 1)), (.6, (.36, .60, .95)), (.95, (.15, .36, .80))]
+	for i, (p, k) in enumerate(stops): q = e[i] if i < 2 else e.new(p); q.position = p; q.color = (*k, 1)
+	em = n.new('ShaderNodeEmission'); l.new(r.outputs[0], em.inputs[0]); em.inputs[1].default_value = .75 if night else 2.1; l.new(em.outputs[0], n.new('ShaderNodeOutputMaterial').inputs[0]); box(0, y, -30, 420, .1, 120, m, 0); D.objects[bpy.context.object.name].location.z = 30
+def city(d, night=False, level=-34.):
+	"""What one sees outside: towers one behind the other, fading into the air."""
+	sky(d + 190, night); random.seed(12)
+	for row, (y, c) in enumerate(((52, 13), (82, 17), (118, 22), (158, 26))):
+		for i in range(c):
+			x = (i - c / 2 + random.uniform(-.3, .3)) * (y * 1.9 / c + 2.2); w, q = random.uniform(9, 16), random.uniform(9, 16); t = random.uniform(16, 37) + (row * 7) * random.uniform(.5, 1.2)
+			if row == 0: t = random.uniform(12, 25)
+			o = box(x, d + y + random.uniform(-6, 6), level, w, q, t, facade(random.randrange(9), night, round(min(.72, .12 + row * .19), 1)), 0)
+	if not night: l = D.lights.new('sun', 'SUN'); l.energy = 3.2; l.angle = .02; l.color = (1, .93, .82); o = D.objects.new('sun', l); o.rotation_euler = (.9, .2, .6); S().collection.objects.link(o)
+def pane(y, w, h):
+	"""Glass that lets everything through and mirrors a little of the room."""
+	m = D.materials.new('pane'); n, l, add = nodes(m); t, g, x = n.new('ShaderNodeBsdfTransparent'), n.new('ShaderNodeBsdfGlossy'), n.new('ShaderNodeMixShader'); g.inputs['Roughness'].default_value = .02; x.inputs[0].default_value = .055; l.new(t.outputs[0], x.inputs[1]); l.new(g.outputs[0], x.inputs[2]); l.new(x.outputs[0], n.new('ShaderNodeOutputMaterial').inputs[0]); box(0, y, 0, w, .012, h, m, 0)
 def frames(x0, x1, y, h, n, m):
 	for i in range(n + 1): box(x0 + (x1 - x0) * i / n, y, 0, .05, .08, h, m, .004)
 	for z in (0, h - .05): box((x0 + x1) / 2, y, z, x1 - x0, .08, .05, m, .004)
 
 def office():
 	white, oak, dark = mat('white', (.82, .81, .79), .7), mat('oak', (.50, .32, .17), .35, kind='wood', scale=2.2, second=(.33, .20, .10), clear=.2), mat('dark', (.03, .032, .036), .4, .6)
-	room(9, 8, 3.0, white, oak, white, False); city(8); frames(-4.5, 4.5, 8, 3.0, 5, dark)
+	box(0, 3.2, -.1, 10, 9.6, .1, oak, 0); box(0, 3.2, 3.0, 10, 9.6, .1, white, 0); [box(a, 3.2, 0, .1, 9.6, 3, white, 0) for a in (-4.55, 4.55)]; city(8); pane(8.02, 9, 3); frames(-4.5, 4.5, 8, 3.0, 5, dark)
 	desk, seat, lit = mat('desk', (.86, .85, .83), .35), mat('seat', (.10, .17, .22), .8), mat('lit', (1, .93, .84), glow=9)
 	for y, x in ((4.4, 2.7), (6.2, 2.5), (6.4, -2.4)):
 		box(x, y, .72, 1.7, .8, .04, desk, .008); [box(x + a, y, 0, .05, .7, .72, dark, .005) for a in (-.78, .78)]; box(x + .1, y + .12, 1.0, .72, .025, .42, dark, .01); box(x + .1, y + .105, 1.02, .68, .005, .38, mat('screen', (.16, .34, .60), .3, glow=.9), 0); cyl(x + .1, y + .15, .76, .02, .3, dark); chair(x, y - .6, .3 + math.pi, seat, dark); cyl(x - .6, y, .76, .04, .1, white)
@@ -107,7 +164,7 @@ def office():
 	plant(-3.2, 6.6, 1.9, 4); plant(-3.35, 2.9, 1.5, 2, mat('potd', (.05, .06, .07), .5)); plant(4.0, 7.3, 1.7, 9)
 	area(0, 7.8, 1.9, 8.6, 2.4, 420, (.86, .93, 1), (0, 2, .6)); area(0, 1.2, 2.8, 5, 2, 60, (1, .92, .82), (0, 5, 1)); return .0
 def meeting():
-	white, slat, dark = mat('white2', (.80, .79, .77), .7), mat('slat', (.36, .20, .10), .42, kind='wood', scale=2.6, second=(.20, .10, .045)), mat('dark', (.03, .032, .036), .4, .6)
+	white, slat, dark = mat('white2', (.80, .79, .77), .7), mat('slat', (.36, .20, .10), .42, kind='woodz', scale=2.6, second=(.20, .10, .045)), mat('dark', (.03, .032, .036), .4, .6)
 	room(7.6, 8, 3.0, white, mat('carpet', (.13, .15, .19), .95, kind='n', scale=60, second=(.09, .105, .14)), white)
 	box(0, 7.92, 0, 7.6, .06, 3, mat('felt', (.045, .05, .06), .9), 0); [box(-3.75 + i * .085, 7.86, 0, .045, .06, 3.0, slat, .006) for i in range(89)]
 	box(0, 7.78, .95, 2.9, .06, 1.62, dark, .012); s = mat('show', (.10, .16, .42), .3, glow=.55, kind='n', scale=.35, second=(.30, .07, .16)); box(0, 7.745, .985, 2.82, .01, 1.55, s, 0)
@@ -120,12 +177,12 @@ def meeting():
 	box(3.85, 5, 0, .02, 6.5, 3, mat('day', (.80, .89, 1), glow=2.3), 0); [box(3.78, 1.8 + i * 1.3, 0, .07, .06, 3, dark, .004) for i in range(6)]; [box(3.70, 5, .5 + i * .115, .05, 6.4, .012, white, 0, (0, .5, 0)) for i in range(22)]
 	plant(-3.1, 7.0, 1.9, 5); plant(3.0, 7.1, 1.6, 7); area(3.6, 4.6, 1.6, 2.6, 5, 200, (.88, .94, 1), (-1, 5, .7)); area(-1, 1.5, 2.85, 4, 2, 70, (1, .9, .78), (0, 6, 1)); [area(x, 7.4, 2.9, .5, .3, 14, (1, .78, .5), (x, 7.8, .8)) for x in (-3, -2, 2, 3)]; return .0
 def lounge():
-	wall, slat, brass = mat('green', (.050, .085, .080), .75), mat('walnut', (.30, .16, .08), .4, kind='wood', scale=2.8, second=(.15, .07, .035)), mat('brass', (.80, .55, .24), .25, 1)
+	wall, slat, brass = mat('green', (.050, .085, .080), .75), mat('walnut', (.30, .16, .08), .4, kind='woodz', scale=2.8, second=(.15, .07, .035)), mat('brass', (.80, .55, .24), .25, 1)
 	room(7.4, 4.6, 2.9, wall, mat('floor3', (.32, .20, .11), .3, kind='wood', scale=1.8, second=(.2, .115, .06), clear=.3), mat('white2', (.80, .79, .77), .7))
 	[box(-3.6 + i * .075, 4.5, 0, .04, .05, 2.9, slat, .006) for i in range(33)]; box(-1.10, 4.52, 0, .02, .02, 2.9, mat('led', (1, .66, .34), glow=16), 0)
 	for i, z in enumerate((1.0, 1.52, 2.04)):
 		box(1.85, 4.42, z, 2.7, .28, .04, slat, .006); box(1.85, 4.53, z - .015, 2.6, .012, .012, mat('led', (1, .66, .34), glow=16), 0); books(1.2 + i * .35, 4.42, z + .04, .95, 5 + i); ball(2.75 - i * .7, 4.4, z + .15, .11, [brass, mat('clay', (.62, .33, .2), .7), mat('cream', (.82, .76, .66), .6)][i], (1, 1, 1)); cyl(.75 + i * .1, 4.4, z + .04, .06, .22, [mat('cream', (.82, .76, .66), .6), brass, mat('ink', (.04, .05, .07), .3)][i], .035)
-	box(1.85, 4.32, 0, 2.7, .42, .62, slat, .01); [box(1.85 + a, 4.105, .06, .87, .012, .5, mat('door', (.24, .125, .06), .4, kind='wood', scale=2.8, second=(.13, .06, .03)), .004) for a in (-.9, 0, .9)]
+	box(1.85, 4.32, 0, 2.7, .42, .62, slat, .01); [box(1.85 + a, 4.105, .06, .87, .012, .5, mat('door', (.24, .125, .06), .4, kind='woodz', scale=2.8, second=(.13, .06, .03)), .004) for a in (-.9, 0, .9)]
 	vel = mat('velvet', (.42, .17, .06), .85); box(-2.35, 3.7, .22, .82, .78, .22, vel, .09); box(-2.35, 4.02, .36, .82, .2, .62, vel, .09, (-.12, 0, 0)); [box(-2.35 + a, 3.7, .24, .15, .78, .38, vel, .07) for a in (-.42, .42)]; [cyl(-2.35 + a, 3.7 + b, 0, .018, .24, brass) for a in (-.32, .32) for b in (-.3, .3)]
 	cyl(-3.15, 4.1, 0, .15, .02, brass); cyl(-3.15, 4.1, 0, .012, 1.65, brass); cyl(-3.15, 4.1, 1.5, .2, .27, mat('silk', (1, .72, .42), glow=3.2), .13); lamp(-3.15, 3.8, 1.55, 28)
 	plant(3.2, 3.5, 1.9, 6, mat('potd', (.05, .06, .07), .5)); area(-2, .6, 2.6, 3, 2, 95, (1, .90, .78), (.5, 4.5, 1.1)); area(3.4, 1.4, 1.6, 1.2, 2, 60, (.75, .86, 1), (0, 4.5, 1)); area(1.8, 3.4, 2.85, 2.4, .3, 24, (1, .78, .5), (1.8, 4.5, 1)); return .0
@@ -151,7 +208,7 @@ def throne(x, y, turn, wood, gold, vel):
 	for q in o: q.parent = e
 	e.location = (x, y, 0); e.rotation_euler = (0, 0, turn)
 def old():
-	return dict(stone=mat('stone', (.34, .29, .25), .85, kind='stone', scale=1.5, second=(.15, .125, .11), bump=.55), wood=mat('oldwood', (.24, .115, .05), .42, kind='wood', scale=3, second=(.09, .04, .018), clear=.25), gold=mat('gold', (.95, .62, .22), .24, 1), steel=mat('blade', (.75, .77, .80), .16, 1), red=mat('redv', (.36, .02, .035), .8), blue=mat('bluev', (.035, .06, .26), .8), flag=mat('flag', (.30, .25, .22), .32, kind='floor', scale=1.1, second=(.10, .085, .085), clear=.4))
+	return dict(stone=mat('stone', (.34, .29, .25), .85, kind='stone', scale=1.5, second=(.15, .125, .11), bump=.55), wood=mat('oldwood', (.24, .115, .05), .42, kind='woodz', scale=3, second=(.09, .04, .018), clear=.25), gold=mat('gold', (.95, .62, .22), .24, 1), steel=mat('blade', (.75, .77, .80), .16, 1), red=mat('redv', (.36, .02, .035), .8), blue=mat('bluev', (.035, .06, .26), .8), flag=mat('flag', (.30, .25, .22), .32, kind='floor', scale=1.1, second=(.10, .085, .085), clear=.4))
 def window(x, y, z, w, h, m, power, stone):
 	flat(arch(w, h), glass_window('stain', power), thick=.02, at=(x, y, z)); outer = arch(w * 1.26, h * 1.03); inner = arch(w, h); inner.sort(key=lambda p: 0)
 	pts = [p for p in outer]; k = len(pts); ip = arch(w, h); me = D.meshes.new('fr'); v = [(a, -.16, b) for a, b in pts] + [(a, -.16, b) for a, b in ip] + [(a, .02, b) for a, b in ip]; f = [(i, (i + 1) % k, (i + 1) % k + k, i + k) for i in range(k)] + [(i + k, (i + 1) % k + k, (i + 1) % k + 2 * k, i + 2 * k) for i in range(k)]; me.from_pydata(v, [], f); o = D.objects.new('fr', me); S().collection.objects.link(o); o.location = (x, y, z); me.materials.append(m); box(x, y - .03, z, .035, .05, h + w * .8, stone, .005); [box(x, y - .03, z + h * t, w, .05, .03, stone, .005) for t in (.33, .66, 1.0)]
@@ -193,18 +250,136 @@ def stage():
 	for z in (4.75, 5.05): box(0, 5.2, z, 12, .06, .06, blue, .01)
 	for i in range(30): box(-5.8 + i * .4, 5.2, 4.75, .03, .03, .36, blue, 0, (0, .75 * (1 if i % 2 else -1), 0))
 	for i in range(9): x = -4.8 + i * 1.2; cyl(x, 5.15, 4.42, .13, .28, black, .1); cyl(x, 5.13, 4.41, .105, .015, mat('beam%d' % (i % 3), [(1, .8, .55), (.55, .65, 1), (1, .5, .6)][i % 3], glow=26))
-	box(-2.9, 5.6, .34, .62, .42, 1.12, mat('desk5', (.20, .10, .05), .3, kind='wood', scale=2.4, second=(.1, .05, .02), clear=.5), .03); ring(-2.9, 5.375, 1.0, .15, .012, gold, (math.pi / 2, 0, 0)); cyl(-2.9, 5.5, 1.46, .008, .3, blue, rot=(.35, 0, 0)); [chair(x, 6.3, a, mat('cr', (.72, .68, .62), .8), blue) for x, a in ((2.1, .25), (3.1, -.05), (4.0, -.35))]
+	box(-2.9, 5.6, .34, .62, .42, 1.12, mat('desk5', (.20, .10, .05), .3, kind='woodz', scale=2.4, second=(.1, .05, .02), clear=.5), .03); ring(-2.9, 5.375, 1.0, .15, .012, gold, (math.pi / 2, 0, 0)); cyl(-2.9, 5.5, 1.46, .008, .3, blue, rot=(.35, 0, 0)); [chair(x, 6.3, a, mat('cr', (.72, .68, .62), .8), blue) for x, a in ((2.1, .25), (3.1, -.05), (4.0, -.35))]
 	for o in D.objects:
 		if o.type == 'EMPTY' and o.name.startswith('c'): o.location.z = .34
 	area(-3, 2.5, 5, 1.5, 1.5, 190, (1, .82, .62), (-3, 6, 1)); area(3, 2.5, 5, 1.5, 1.5, 190, (.75, .82, 1), (3, 6.4, 1)); area(0, 7.6, 5.2, 7, .4, 90, (.5, .55, 1), (0, 7, 0)); return .15
 
-SCENES = dict(office=office, meeting=meeting, lounge=lounge, stage=stage, hall=hall, chamber=chamber)
+def shell(w, d, h, wall, floor, ceil):
+	"""Floor, ceiling and side walls that end at the window, so the city stays free."""
+	box(0, d / 2 - 1.5, -.1, w + .2, d + 3, .1, floor, 0); box(0, d / 2 - 1.5, h, w + .2, d + 3, .1, ceil, 0); [box(a * (w / 2 + .05), d / 2 - 1.5, 0, .1, d + 3, h, wall, 0) for a in (-1, 1)]
+def armchair(x, y, turn, m, leg):
+	o = [box(0, 0, .20, .70, .68, .20, m, .07), box(0, .30, .34, .70, .16, .50, m, .07, (-.16, 0, 0)), box(0, -.04, .36, .52, .54, .12, m, .05)] + [box(a, -.02, .22, .13, .66, .36, m, .06) for a in (-.37, .37)] + [cyl(a, b, 0, .014, .22, leg) for a in (-.29, .29) for b in (-.27, .27)]
+	e = D.objects.new('e', None); S().collection.objects.link(e)
+	for q in o: q.parent = e
+	e.location = (x, y, 0); e.rotation_euler = (0, 0, turn)
+def slats(x0, x1, y, h, m, back):
+	box((x0 + x1) / 2, y, 0, x1 - x0, .04, h, back, 0); n = int((x1 - x0) / .075); [box(x0 + (i + .5) * (x1 - x0) / n, y - .04, 0, .040, .045, h, m, .005) for i in range(n)]
+def vase(x, y, z, r, h, m, twigs=0, seed=1):
+	random.seed(seed); prof = [(0, 0), (.62, 0), (.95, .22), (1, .42), (.72, .72), (.36, .88), (.42, 1), (.34, 1), (.28, .88)]; k = 40; v = [(r * a * math.cos(2 * math.pi * i / k), r * a * math.sin(2 * math.pi * i / k), h * b) for a, b in prof for i in range(k)]
+	f = [(j * k + i, j * k + (i + 1) % k, (j + 1) * k + (i + 1) % k, (j + 1) * k + i) for j in range(len(prof) - 1) for i in range(k)]; me = D.meshes.new('vase'); me.from_pydata(v, [], f); me.materials.append(m); me.shade_smooth(); o = D.objects.new('vase', me); o.location = (x, y, z); S().collection.objects.link(o)
+	bark, bud = mat('bark', (.10, .06, .035), .8), mat('bud', (.80, .72, .60), .8)
+	for i in range(twigs):
+		p = Vector((x, y, z + h * .9)); a = random.uniform(0, 6.28); d = Vector((math.cos(a) * .32, math.sin(a) * .12, 1)).normalized()
+		for s in range(6):
+			q = p + d * .13; e = q - p; bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=.0045 - s * .0005, depth=e.length, location=(p + q) / 2, rotation=e.to_track_quat('Z', 'Y').to_euler()); bpy.context.object.data.materials.append(bark); p = q; d = (d + Vector((random.uniform(-.25, .25), random.uniform(-.1, .1), .1))).normalized()
+			if s > 1: ball(p.x + random.uniform(-.02, .02), p.y, p.z, random.uniform(.012, .022), bud)
+def art(x, y, z, w, h, frame, shapes, paper=(.80, .76, .68)):
+	box(x, y, z, w, .035, h, frame, .004); box(x, y - .012, z + .02, w - .04, .03, h - .04, mat('mount', (.86, .85, .82), .9), 0); box(x, y - .016, z + h * .1, w * .8, .03, h * .8, mat('paper%.2f' % paper[0], paper, .9), 0)
+	for i, (a, b, r, c) in enumerate(shapes): cyl(x + a * w, y - .033 - i * .001, z + b * h - .001, r * w, .002, mat('ink%.2f%.2f' % (c[0], c[2]), c, .9), rot=(math.pi / 2, 0, 0))
+def desk_lamp(x, y, z, m, power=9):
+	cyl(x, y, z, .075, .012, m); cyl(x, y, z, .008, .36, m); cyl(x, y, z + .33, .12, .15, mat('silk', (1, .70, .40), glow=2.6), .075); lamp(x, y - .02, z + .30, power, (1, .66, .36), .06)
+
+def evening():
+	"""The corner office at the blue hour."""
+	wal, black, brass = mat('walnut', (.26, .135, .065), .38, kind='woodz', scale=2.6, second=(.13, .06, .03), clear=.2), mat('black', (.018, .018, .02), .35, .6), mat('brass', (.80, .55, .24), .25, 1)
+	shell(8, 5.4, 2.95, mat('warm', (.30, .26, .23), .8), mat('dfloor', (.13, .075, .045), .22, kind='wood', scale=1.7, second=(.07, .038, .022), clear=.5), mat('ceil', (.32, .30, .29), .8)); city(5.4, True); pane(5.42, 8, 2.95); frames(-4, 4, 5.4, 2.95, 4, black)
+	slats(-4.0, -2.45, 5.1, 2.95, wal, black); box(-2.42, 5.08, 0, .015, .015, 2.95, mat('led', (1, .62, .30), glow=14), 0)
+	box(2.35, 4.45, .70, 2.3, .85, .045, wal, .01); [box(2.35 + a, 4.45, 0, .05, .75, .70, black, .006) for a in (-1.0, 1.0)]; desk_lamp(3.1, 4.55, .745, brass, 13); box(2.1, 4.60, .98, .74, .025, .42, black, .01); cyl(2.1, 4.63, .74, .016, .28, black); cyl(2.1, 4.63, .742, .11, .012, black); books(1.55, 4.5, .745, .22, 4, .22)
+	armchair(-2.75, 3.9, .5, mat('cognac', (.34, .13, .045), .42, clear=.15), brass); plant(3.55, 5.0, 1.75, 3, mat('potd', (.05, .06, .07), .5), 'bird'); plant(-1.95, 4.95, 1.45, 5, mat('potd', (.05, .06, .07), .5))
+	for x in (-.9, .55, 2.0): cyl(x, 3.6, 2.93, .05, .02, mat('spot', (1, .72, .44), glow=20)); area(x, 3.6, 2.9, .1, .1, 9, (1, .74, .48), (x, 4.3, 0))
+	area(0, .3, 2.6, 4, 1.6, 58, (1, .80, .62), (0, 5, .9)); area(0, 5.2, 1.6, 7.5, 2.4, 24, (.50, .45, 1), (0, 1, .3))
+	for o in D.objects:
+		if o.type == 'LIGHT' and o.data.type == 'AREA': o.visible_glossy = False # no lamps mirrored in the window
+	return 0.
+def plaster():
+	"""A quiet light wall with the sun coming in from the side."""
+	oak, black = mat('oak', (.46, .29, .155), .4, kind='woodx', scale=2.4, second=(.31, .185, .09), clear=.15), mat('black', (.018, .018, .02), .35, .6)
+	room(7, 3.9, 3.0, mat('plasterw', (.74, .695, .635), .92, kind='n', scale=2.2, second=(.69, .645, .585), bump=.12), mat('floorw', (.47, .34, .22), .35, kind='wood', scale=1.7, second=(.36, .25, .155), clear=.25), mat('white2', (.80, .79, .77), .8))
+	box(1.95, 3.62, .16, 2.3, .46, .58, oak, .012); [box(1.95 + a, 3.385, .19, .74, .012, .52, mat('oakd', (.50, .32, .175), .4, kind='woodx', scale=2.4, second=(.35, .21, .105), clear=.15), .004) for a in (-.76, 0, .76)]; [box(1.95 + a, 3.62, 0, .04, .36, .16, black, .004) for a in (-1, 1)]
+	vase(1.35, 3.62, .74, .115, .30, mat('clay', (.55, .27, .16), .75, kind='n', scale=14, second=(.45, .21, .12)), 8, 3); vase(1.68, 3.58, .74, .075, .15, mat('cream', (.80, .74, .64), .6)); [box(2.55, 3.60, .74 + i * .035, .30 - i * .02, .21, .033, mat('b%d' % i, c, .7), .004) for i, c in enumerate([(.10, .15, .20), (.62, .56, .46), (.45, .17, .08)])]; ball(2.55, 3.60, .905, .055, mat('brass', (.80, .55, .24), .25, 1))
+	art(2.35, 3.87, 1.30, .72, .96, oak, [(.02, .56, .24, (.62, .24, .10)), (-.12, .36, .17, (.10, .17, .19)), (.16, .33, .10, (.80, .55, .24))]); plant(-2.35, 3.35, 2.05, 7, mat('potw', (.70, .66, .60), .8)); armchair(-1.25 - .05, 3.35, -.25, mat('boucle', (.72, .67, .59), .95, kind='n', scale=60, second=(.60, .55, .48), bump=.35), oak)
+	l = D.lights.new('sun', 'SUN'); l.energy = 5.5; l.angle = .012; l.color = (1, .84, .64); o = D.objects.new('sun', l); o.rotation_euler = (Vector((.55, 3.9, 1.25)) - Vector((-4.2, -1.2, 5.2))).to_track_quat('-Z', 'Y').to_euler(); S().collection.objects.link(o)
+	for k in [k for k in D.objects if k.type == 'MESH' and (k.location.x < -3.5 or k.location.z > 2.95)]: k.visible_shadow = False
+	d = (Vector((.55, 3.9, 1.25)) - Vector((-4.2, -1.2, 5.2))).normalized(); c = Vector((.35, 3.9, 1.55)) - d * 5.2; q = d.to_track_quat('-Z', 'Y'); right, up = q @ Vector((1, 0, 0)), q @ Vector((0, 1, 0))
+	def bar(a, b, w, h): bpy.ops.mesh.primitive_cube_add(size=1, location=c + right * a + up * b, rotation=q.to_euler()); k = bpy.context.object; k.scale = (w, h, .01); k.visible_camera = False; k.visible_diffuse = False; k.visible_glossy = False
+	[bar(a, 0, 6, 8) for a in (-4.0, 4.0)]; [bar(0, b, 8, 6) for b in (-4.05, 4.05)]; [bar(a, 0, .055, 3) for a in (-.36, .36)]; [bar(0, b, 3, .055) for b in (-.35, .35)]
+	area(-3.2, 1.4, 1.9, 1.6, 2.4, 62, (.86, .92, 1), (.8, 3.9, 1.2)); area(1.5, .4, 2.8, 3, 1.6, 26, (1, .92, .82), (.5, 3.9, 1)); return 0.
+def bookwall():
+	"""Books up to the ceiling, every shelf with its own light."""
+	oak = mat('oakb', (.33, .185, .09), .42, kind='woodx', scale=2.4, second=(.19, .10, .045), clear=.15); black = mat('black', (.018, .018, .02), .35, .6); brass = mat('brass', (.80, .55, .24), .25, 1); led = mat('led', (1, .64, .32), glow=9)
+	room(8, 4.1, 3.0, mat('ink2', (.055, .07, .085), .85), mat('dfloor', (.20, .12, .07), .3, kind='wood', scale=1.7, second=(.12, .068, .038), clear=.4), mat('ceil', (.55, .53, .50), .8)); box(0, 4.08, 0, 7.8, .03, 3, mat('backw', (.12, .07, .038), .6, kind='wood', scale=2, second=(.075, .042, .022)), 0)
+	xs = [-3.72 + i * 1.24 for i in range(7)]; [box(x, 3.88, 0, .045, .38, 3, oak, .004) for x in xs]; zs = [.05, .62, 1.04, 1.46, 1.88, 2.30, 2.72]
+	things = [mat('clay', (.62, .33, .2), .7), mat('cream', (.82, .76, .66), .6), brass, mat('inkv', (.04, .07, .10), .3)]
+	for r, z in enumerate(zs):
+		box(0, 3.88, z, 7.44, .38, .035, oak, .004); 
+		if r: box(0, 3.72, z - .010, 7.36, .012, .009, led, 0)
+		if r == len(zs) - 1: continue
+		for i in range(6):
+			random.seed(r * 17 + i * 5); mid = (xs[i] + xs[i + 1]) / 2; k = random.random()
+			if r == 0: box(mid, 3.70, z + .04, 1.17, .02, .50, oak, .006); ball(mid + .5, 3.68, z + .30, .014, brass); continue
+			if k < .60: books(mid, 3.86, z + .035, 1.10, r * 31 + i, .33)
+			elif k < .82: s = random.choice((-1, 1)); books(mid + s * .22, 3.86, z + .035, .66, r * 29 + i, .32); vase(mid - s * .36, 3.84, z + .035, .085, random.uniform(.16, .27), things[(r + i) % 4])
+			else: books(mid - .25, 3.86, z + .035, .52, r * 23 + i, .31); art(mid + .28, 3.90, z + .035, .26, .33, black, [(0, .5, .26, random.choice([(.62, .24, .10), (.10, .22, .24)]))])
+	armchair(-2.55, 2.95, .45, mat('forestv', (.045, .12, .095), .9), brass); cyl(-3.35, 3.30, 0, .15, .02, brass); cyl(-3.35, 3.30, 0, .011, 1.52, brass); cyl(-3.35, 3.30, 1.40, .19, .25, mat('silk', (1, .70, .40), glow=2.8), .12); lamp(-3.35, 3.1, 1.45, 20); plant(3.35, 3.05, 1.65, 4, mat('potd', (.05, .06, .07), .5), 'bird')
+	area(-.5, .4, 2.75, 4, 1.8, 62, (1, .86, .70), (0, 4, 1.3)); area(3.6, 1.6, 1.8, 1.2, 2, 34, (.76, .86, 1), (0, 4, 1.2)); return 0.
+def brick():
+	"""A loft with old brick and steel windows."""
+	wall = mat('brickw', (.36, .135, .080), .88, kind='stone', scale=2.1, second=(.21, .075, .048), bump=.75); next(n for n in wall.node_tree.nodes if n.type == 'TEX_BRICK').inputs['Mortar'].default_value = (.6, .6, .6, 1); t = next(n for n in wall.node_tree.nodes if n.type == 'TEX_BRICK'); t.inputs['Brick Width'].default_value = .50; t.inputs['Row Height'].default_value = .155; t.inputs['Mortar Size'].default_value = .014; t.inputs['Color1'].default_value = (1, 1, 1, 1); t.inputs['Color2'].default_value = (.1, .1, .1, 1)
+	black, oak, white = mat('black', (.018, .018, .02), .4, .6), mat('oak', (.42, .25, .13), .4, kind='wood', scale=2.2, second=(.27, .15, .07), clear=.2), mat('white2', (.72, .70, .67), .8)
+	box(0, 2.4, -.1, 9, 8, .1, mat('conc', (.32, .31, .30), .32, kind='n', scale=2.5, second=(.25, .24, .235), clear=.25), 0); box(0, 2.4, 3.5, 9, 8, .1, white, 0); box(4.3, 2.4, 0, .1, 8, 3.5, white, 0); box(-4.3, 2.4, 0, .1, 8, 3.5, white, 0)
+	box(1.95, 4.75, 0, 4.6, .3, 3.5, wall, 0); box(-3.95, 4.75, 0, .6, .3, 3.5, wall, 0); box(-2.0, 4.75, 0, 3.3, .3, .55, wall, 0); box(-2.0, 4.75, 3.15, 3.3, .3, .35, wall, 0); [box(-3.65 + i * .66, 4.72, .55, .035, .06, 2.6, black, .003) for i in range(6)]; [box(-2.0, 4.72, .55 + i * .52, 3.3, .06, .03, black, .003) for i in range(6)]
+	city(5, level=-26.); [box(0, y, 3.22, 9, .12, .24, black, .01) for y in (2.6, 4.2)]; cyl(4.2, 3.9, 3.0, .11, 8.4, mat('pipe', (.55, .55, .56), .35, .9), rot=(0, -math.pi / 2, 0)); D.objects[bpy.context.object.name].location = (0, 3.9, 2.95)
+	lea = mat('cognac', (.36, .15, .055), .40, kind='n', scale=5, second=(.27, .10, .035), clear=.15); o = [box(0, 0, .20, 2.0, .85, .22, lea, .06), box(0, .33, .38, 2.0, .20, .46, lea, .07, (-.12, 0, 0))] + [box(a, -.04, .40, .84, .66, .14, lea, .05) for a in (-.43, .43)] + [box(a, 0, .22, .16, .85, .42, lea, .06) for a in (-1.0, 1.0)] + [box(a, b, 0, .04, .04, .22, black, .004) for a in (-.9, .9) for b in (-.32, .32)]; [setattr(q, 'location', q.location + Vector((2.35, 3.85, 0))) for q in o]
+	art(1.75, 4.57, 1.45, .62, .84, black, [(-.05, .52, .25, (.07, .14, .17)), (.13, .40, .15, (.68, .34, .12))]); art(2.55, 4.57, 1.45, .62, .84, black, [(.06, .45, .27, (.62, .24, .10))], (.72, .70, .64)); art(3.35, 4.57, 1.45, .62, .84, black, [(0, .60, .18, (.80, .55, .24)), (0, .34, .22, (.12, .13, .14))])
+	for x, z in ((-.35, 2.25), (.35, 2.02), (.98, 2.32)): cyl(x, 3.7, z + .1, .004, 3.4 - z, black); cyl(x, 3.7, z + .08, .022, .06, mat('brass', (.80, .55, .24), .25, 1)); ball(x, 3.7, z + .03, .055, mat('bulb', (1, .58, .24), glow=9)); lamp(x, 3.66, z + .02, 7, (1, .62, .30), .05)
+	plant(-.10, 4.25, 1.95, 6, mat('potd', (.05, .06, .07), .5)); plant(-3.55, 3.9, 1.8, 9, None, 'bird'); area(-2.0, 4.5, 1.9, 3.1, 2.4, 150, (.86, .93, 1), (.8, 1.5, .4)); area(1.5, .2, 3, 4, 2, 95, (1, .88, .74), (1.5, 4.8, 1.2)); return 0.
+def podcast():
+	"""A small recording studio."""
+	black, brass = mat('black', (.018, .018, .02), .35, .6), mat('brass', (.80, .55, .24), .25, 1); wal = mat('walnut', (.30, .16, .08), .4, kind='woodz', scale=2.8, second=(.15, .07, .035))
+	room(7, 3.6, 2.9, mat('deep', (.030, .050, .070), .9), mat('dfloor', (.13, .075, .045), .3, kind='wood', scale=1.7, second=(.07, .038, .022), clear=.4), mat('ceil2', (.03, .035, .045), .9)); felt = [mat('felt%d' % i, c, .97, kind='n', scale=70, second=[k * .75 for k in c], bump=.15) for i, c in enumerate([(.055, .115, .135), (.08, .165, .185), (.035, .07, .095), (.42, .20, .07)])]
+	random.seed(6)
+	for r in range(7):
+		for c in range(6):
+			x, z = -1.52 + c * .50 + (r % 2) * .25, .32 + r * .43; k = 3 if (r, c) in ((2, 1), (4, 4), (5, 1)) else random.randrange(3); d = random.choice((.04, .06, .09)); o = cyl(x, 3.55 - d / 2, z - d / 2, .272, d, felt[k], rot=(math.pi / 2, 0, 0), sides=6); o.rotation_euler = (math.pi / 2, math.pi / 6, 0); b = o.modifiers.new('b', 'BEVEL'); b.width = .012; b.segments = 3
+	slats(-3.5, -1.95, 3.52, 2.9, wal, black); slats(1.75, 3.5, 3.52, 2.9, wal, black); [box(x, 3.46, 0, .014, .014, 2.9, mat('led%d' % i, c, glow=11), 0) for i, (x, c) in enumerate(((-1.93, (1, .50, .20)), (1.73, (1, .50, .20))))]
+	for z in (1.05, 1.60): box(2.65, 3.34, z, 1.3, .24, .035, wal, .005); box(2.65, 3.42, z - .012, 1.22, .01, .01, mat('ledw', (1, .64, .32), glow=12), 0)
+	books(2.42, 3.34, 1.085, .55, 8, .25); vase(2.98, 3.33, 1.085, .08, .22, mat('cream', (.82, .76, .66), .6)); ball(2.28, 3.33, 1.735, .10, brass); books(2.85, 3.34, 1.635, .52, 11, .26); box(2.65, 3.25, 0, 1.5, .42, .66, wal, .01); desk_lamp(3.05, 3.2, .66, brass, 7)
+	for x, y, z in ((-2.75, 2.75, 1.36),): cyl(x, y, 0, .15, .02, black); cyl(x, y, 0, .013, z + .1, black); cyl(x + .22, y - .02, z + .02, .010, .5, black, rot=(0, math.pi / 2.4, 0)); o = cyl(x + .46, y - .04, z - .13, .042, .17, mat('micb', (.05, .05, .055), .3, .8)); ball(x + .46, y - .04, z + .055, .046, mat('grille', (.45, .45, .47), .35, 1, kind='n', scale=160, second=(.05, .05, .05))); ring(x + .46, y - .04, z - .03, .075, .006, black)
+	plant(-3.15, 3.15, 1.55, 3, mat('potd', (.05, .06, .07), .5)); area(-1.6, .5, 2.7, 1.6, 1.6, 88, (1, .80, .60), (.4, 3.6, 1.2)); area(2.8, .9, 2.4, 1.2, 1.6, 48, (.50, .62, 1), (0, 3.6, 1.3)); area(0, 3.2, 2.85, 2.8, .12, 16, (1, .74, .48), (0, 3.55, .4)); return 0.
+def reception():
+	"""The entrance of a company. The wall on the right stays free for its sign."""
+	wal, black, brass = mat('walnut', (.26, .135, .065), .4, kind='woodz', scale=2.6, second=(.13, .06, .03), clear=.15), mat('black', (.018, .018, .02), .35, .6), mat('brass', (.80, .55, .24), .25, 1); stone = mat('trav', (.62, .56, .48), .45, kind='n', scale=1.1, second=(.47, .41, .34), bump=.03, clear=.2)
+	room(9, 5, 3.3, stone, mat('terr', (.56, .53, .49), .12, kind='n', scale=9, second=(.47, .44, .40), clear=.5), mat('white2', (.80, .79, .77), .8)); [box(-4.5 + 1.5 * i, 4.985, 0, .008, .04, 3.3, mat('gap', (.10, .085, .07), .9), 0) for i in range(7)]; [box(0, 4.985, z, 9, .04, .008, mat('gap', (.10, .085, .07), .9), 0) for z in (1.1, 2.2)]
+	box(2.15, 4.86, 1.30, 2.0, .10, 1.10, mat('panel', (.050, .055, .062), .55, .2), .008); hl = mat('halo', (1, .72, .44), glow=12); [box(2.15, 4.93, z, 1.92, .02, .015, hl, 0) for z in (1.32, 2.365)]; [box(2.15 + a, 4.93, 1.32, .015, .02, 1.05, hl, 0) for a in (-.96, .96)]
+	slats(-4.5, -2.5, 4.9, 3.3, wal, black); box(1.95, 4.05, 0, 3.0, .62, .98, wal, .015); box(1.95, 4.0, .98, 3.16, .74, .05, mat('top', (.80, .78, .74), .2, kind='n', scale=2, second=(.70, .67, .62), clear=.5), .01); box(1.95, 3.735, .03, 2.96, .015, .015, hl, 0); [box(.55 + i * .1, 3.73, .06, .05, .02, .9, wal, .004) for i in range(29)]
+	vase(3.05, 4.0, 1.03, .11, .27, mat('cream', (.82, .76, .66), .6), 7, 5); box(1.15, 4.0, 1.03, .36, .24, .015, mat('slate', (.05, .055, .06), .3), .004)
+	armchair(-3.2, 3.75, .5, mat('boucle', (.72, .67, .59), .95, kind='n', scale=60, second=(.60, .55, .48), bump=.35), brass); armchair(-1.95, 4.15, -.15, mat('boucle', (.72, .67, .59), .95), brass); cyl(-2.55, 3.45, 0, .16, .02, brass); cyl(-2.55, 3.45, 0, .014, .45, brass); cyl(-2.55, 3.45, .45, .24, .02, stone); plant(-4.05, 4.35, 2.1, 7, mat('potd', (.05, .06, .07), .5), 'bird'); plant(4.05, 4.3, 1.9, 8, mat('potd', (.05, .06, .07), .5))
+	for x in (-2.4, 0, 2.4): box(x, 2.8, 3.27, .07, 4.4, .04, mat('lit', (1, .90, .78), glow=8), .005)
+	[area(x, 4.4, 3.1, .3, .2, 10, (1, .84, .64), (x, 4.86, 1.8)) for x in (1.6, 2.7)]
+	area(0, .3, 3.0, 5, 2, 90, (1, .92, .82), (0, 5, 1)); area(-4.2, 2.4, 1.8, 1.5, 2.6, 70, (.84, .91, 1), (0, 4.6, 1)); return .05
+def garden():
+	"""A wall of living plants between concrete and oak."""
+	oak, black = mat('oak', (.46, .29, .155), .4, kind='wood', scale=2.4, second=(.31, .185, .09), clear=.15), mat('black', (.018, .018, .02), .35, .6); conc = mat('conc', (.50, .49, .47), .8, kind='n', scale=1.6, second=(.41, .40, .385), bump=.08)
+	room(8, 3.9, 3.0, conc, mat('floorw', (.47, .34, .22), .35, kind='wood', scale=1.7, second=(.36, .25, .155), clear=.25), mat('white2', (.80, .79, .77), .8)); W0, W1 = -2.35, 2.35; box((W0 + W1) / 2, 3.84, .42, W1 - W0, .12, 2.4, mat('soilw', (.012, .025, .010), 1), 0)
+	for a in (W0 - .03, W1 + .03): box(a, 3.76, .39, .05, .30, 2.46, oak, .006)
+	for z in (.36, 2.82): box(0, 3.76, z, W1 - W0 + .11, .30, .05, oak, .006)
+	g = green_() + [mat('leafl', (.13, .26, .06), .36, kind='n', scale=5, second=(.08, .17, .04), clear=.25)]; random.seed(4); kinds = [(.20, .055, 1.3), (.14, .060, .8), (.30, .018, 1.7), (.17, .075, 1.0)]
+	for i in range(3000):
+		x, z = random.uniform(W0 + .03, W1 - .03), random.uniform(.44, 2.78); zone = math.sin(x * 1.9 + math.sin(z * 2.1) * 1.4) + math.sin(z * 2.7 + x * .8); k = 0 if zone > .8 else 1 if zone > .0 else 3 if zone > -.9 else 2; L, W, B = kinds[k]; c = (k + (random.random() < .25)) % 4
+		leaf(blade(L, W, B, g[c], f'g{k}{c}'), (x, 3.77 - random.uniform(0, .07), z), random.uniform(.05, .85), -math.pi / 2 + random.uniform(-1.05, 1.05), random.uniform(.65, 1.15), random.uniform(-.5, .5))
+	box(3.15, 3.55, .0, .9, .5, .46, oak, .012); vase(3.05, 3.55, .46, .11, .30, mat('cream', (.82, .76, .66), .6), 7, 8); armchair(-3.05, 3.15, .45, mat('sand', (.55, .44, .32), .95), black); [cyl(x, 3.0, 2.93, .05, .02, mat('spot', (1, .85, .66), glow=18)) for x in (-1.6, 0, 1.6)]; [area(x, 2.95, 2.9, .5, .2, 44, (1, .90, .76), (x, 3.85, 1.2)) for x in (-1.6, 0, 1.6)]
+	area(-3.4, 1.2, 1.9, 1.6, 2.4, 66, (.88, .94, 1), (.4, 3.9, 1.2)); area(1.4, .3, 2.8, 3, 1.6, 34, (1, .92, .82), (.3, 3.9, 1)); return 0.
+
+SCENES = dict(office=office, evening=evening, plaster=plaster, bookwall=bookwall, brick=brick, podcast=podcast, reception=reception, garden=garden, meeting=meeting, lounge=lounge, stage=stage, hall=hall, chamber=chamber)
+# steps back from the wall, and how soft everything behind the person is
+BACK = dict(evening=(.7, .9), plaster=(1.0, 1.4), bookwall=(.6, 1.2), brick=(.8, 1.4), podcast=(1.0, 1.4), reception=(.5, 1.5), garden=(.7, 1.3), office=(0, 1.3))
 p = bpy.context.preferences.addons['cycles'].preferences
 try: p.compute_device_type = 'METAL'; p.get_devices(); [setattr(d, 'use', True) for d in p.devices]
 except TypeError: pass
 for name in want or SCENES:
 	bpy.ops.wm.read_factory_settings(use_empty=True); s = S(); s.render.engine = 'CYCLES'; s.cycles.device = 'GPU'; s.cycles.samples = int(samples); s.cycles.use_denoising = True; s.cycles.max_bounces = 7; s.cycles.sample_clamp_indirect = 6; s.cycles.caustics_reflective = False
 	s.world = D.worlds.new('w'); s.world.use_nodes = True; next(n for n in s.world.node_tree.nodes if n.type == 'BACKGROUND').inputs[0].default_value = (.02, .022, .03, 1)
-	lift = SCENES[name](); c = D.cameras.new('c'); o = D.objects.new('c', c); s.collection.objects.link(o); s.camera = o; o.location = (0, 0, 1.42 + lift); o.rotation_euler = (math.pi / 2 - .01, 0, 0); c.lens = 27; c.dof.use_dof = True; c.dof.focus_distance = 2.6; c.dof.aperture_fstop = 1.6
+	lift = SCENES[name](); c = D.cameras.new('c'); o = D.objects.new('c', c); s.collection.objects.link(o); s.camera = o; away, stop = BACK.get(name, (0, 1.6)); o.location = (0, -away, 1.42 + lift); o.rotation_euler = (math.pi / 2 - .01, 0, 0); c.lens = 27; c.dof.use_dof = True; c.dof.focus_distance = 2.6; c.dof.aperture_fstop = stop
 	small = int(samples) < 40; s.render.resolution_x, s.render.resolution_y = (800, 450) if small else (1280, 720); s.view_settings.view_transform = 'AgX'; s.view_settings.look = next((l for l in ('AgX - Medium High Contrast', 'Medium High Contrast') if l in [i.identifier for i in s.view_settings.bl_rna.properties['look'].enum_items]), s.view_settings.look)
 	s.render.image_settings.file_format = 'JPEG'; s.render.image_settings.quality = 84; s.render.filepath = f'{out}/{name}.jpg'; bpy.ops.render.render(write_still=True); print('DONE', name)

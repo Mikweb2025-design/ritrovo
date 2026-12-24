@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 – 2026-12-24
+
+- New: **seven more professional places behind you**: an office at dusk above the city, a plain wall in the morning light, a wall of books, a brick loft, a recording studio, a green wall and a reception
+- **The reception shows your own logo.** It takes the one your administrator set for this Nextcloud; without one the sign stays empty
+- The bright office was built anew and looks out over a real city
+- Jump straight to work, round table, living places, filters or snow; the list no longer moves by itself under the pointer
+- **You fit into the picture:** a little of the room's light and colour falls on you, from the left and from the right
+
 ## 0.11.0 – 2026-12-24
 
 - New: **the chat**. Private conversations between two people, groups, notes to yourself, and every room and meeting in one list, with who is there right now. Open it with the speech bubble on the start page or at `/apps/roundtable/chat`

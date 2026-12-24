@@ -22,9 +22,9 @@ const parts = {
 	async rooms() {
 		const A = await person(process.env.WHO ?? 'anna', size), P = A.page; await A.app(); const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space' }); gone.push([A, r.token]); await A.app('/r/' + r.token)
 		await P.locator('.rtv-room .acts .go').first().click(); await P.waitForFunction(() => document.querySelector('.rtv-pre video')?.videoWidth > 0); await P.getByRole('button', { name: 'Background and filters' }).click()
-		await P.getByRole('radio', { name: 'Bright office' }).click(); await sleep(4000); await shot(A, 'pick')
+		await P.getByRole('radio', { name: 'Office at dusk' }).click(); await sleep(4000); await shot(A, 'pick')
 		await P.addStyleTag({ content: '.rtv-pre .mirrorbox > :not(video) { visibility: hidden !important }' })
-		for (const b of ['Bright office', 'Conference room', 'Quiet study', 'Conference stage', 'Hall of the round table', 'Knight’s chamber']) { await P.getByRole('radio', { name: b }).click(); await sleep(1300); await P.locator('.rtv-pre .mirrorbox video').screenshot({ path: `${out}/l-${b.replace(/\W/g, '')}.png` }) }
+		for (const b of ['Bright office', 'Office at dusk', 'Morning light', 'Reception with your logo', 'Conference room', 'Quiet study', 'Wall of books', 'Brick loft', 'Recording studio', 'Green wall', 'Conference stage', 'Hall of the round table', 'Knight’s chamber']) { await P.getByRole('radio', { name: b }).click(); await sleep(1300); await P.locator('.rtv-pre .mirrorbox video').screenshot({ path: `${out}/l-${b.replace(/\W/g, '')}.png` }) }
 		console.log('ok   rooms', A.id); await api(A, 'DELETE', '/r/' + r.token); await A.close()
 	},
 	async chat() {

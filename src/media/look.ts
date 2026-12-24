@@ -5,7 +5,7 @@ import { asset } from '../nc'
  * What the camera shows: another place behind the person, softer light, a filter. All of it happens in this browser,
  * before the picture leaves it. Until the outline of the person is known, only the background is sent, never the real room.
  */
-export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'forest', 'beach', 'skyline', 'orbit', 'office', 'meeting', 'lounge', 'stage', 'hall', 'chamber', 'own'] as const
+export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'forest', 'beach', 'skyline', 'orbit', 'office', 'evening', 'plaster', 'reception', 'meeting', 'lounge', 'bookwall', 'brick', 'podcast', 'garden', 'stage', 'hall', 'chamber', 'own'] as const
 export type Back = typeof BACKS[number]
 export const FILTERS = ['none', 'warm', 'cool', 'mono', 'film', 'dream', 'comic', 'neon', 'vintage', 'sketch', 'paint', 'pop', 'pixel', 'vhs', 'holo', 'heat'] as const
 export type Filter = typeof FILTERS[number]
@@ -17,9 +17,50 @@ export interface Look { back: Back, filter: Filter, light: boolean, aura: boolea
 const PLAIN: Look = { back: 'none', filter: 'none', light: false, aura: false, air: 'none', power: 1 }
 const PLACES: Back[] = ['dusk', 'aurora', 'sea', 'cosmos', 'rain', 'studio', 'shelves', 'winter', 'loft', 'forest', 'beach', 'skyline', 'orbit']
 /** Rooms that stand still, built and rendered for this app (tests/store/places.py). */
-export const WORK: Back[] = ['office', 'meeting', 'lounge', 'stage'], KNIGHTS: Back[] = ['hall', 'chamber'], NATURE = PLACES
+export const WORK: Back[] = ['office', 'evening', 'plaster', 'reception', 'meeting', 'lounge', 'bookwall', 'brick', 'podcast', 'garden', 'stage'], KNIGHTS: Back[] = ['hall', 'chamber'], NATURE = PLACES
 const isRoom = (b: Back) => WORK.includes(b) || KNIGHTS.includes(b)
 export const roomPicture = (b: Back, small = false) => asset(`img/places/${b}${small ? '-s' : ''}.jpg`)
+/** Where the sign hangs in the reception: x, y, width and height as parts of the picture. */
+const SIGN = [0.664, 0.262, 0.280, 0.258]
+let logo: Promise<HTMLImageElement | null> | null = null
+/** The logo this Nextcloud was given by its administrator. */
+const ownLogo = () => logo ??= new Promise((done) => {
+	let u = ''
+	try { u = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob((document.getElementById('initial-state-core-capabilities') as HTMLInputElement).value), (c) => c.charCodeAt(0)))).theming?.logo ?? '' } catch { /* no theming */ }
+	if (!u || u.includes('/core/img/')) return done(null) // the one every Nextcloud comes with says nothing about anybody
+	const a = new URL(u, location.href), at = a.pathname + a.search, i = new Image()
+	i.onerror = () => done(null)
+	i.onload = async () => {
+		if (i.naturalWidth && i.naturalHeight) return done(i)
+		try { // a drawing that does not say how large it is; some browsers can not paint those
+			const d = new DOMParser().parseFromString(await (await fetch(at)).text(), 'image/svg+xml').documentElement, b = (d.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number)
+			if (!(b[2] > 0 && b[3] > 0)) return done(null)
+			d.setAttribute('width', '800'); d.setAttribute('height', String(800 * b[3] / b[2]))
+			const k = new Image(); k.onload = () => done(k); k.onerror = () => done(null); k.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(d))
+		} catch { done(null) }
+	}
+	i.src = at
+})
+/** People see themselves as in a mirror. With a logo behind them they would read it backwards, so then they do not. */
+const signs = new Set<unknown>()
+const readable = (who: unknown, on: boolean) => { on ? signs.add(who) : signs.delete(who); document.documentElement.toggleAttribute('data-rtv-sign', signs.size > 0) }
+/** Puts the logo on the wall. A dark one becomes light, so it can be read on the dark panel. */
+export async function signed(room: HTMLImageElement): Promise<HTMLCanvasElement> {
+	const c = document.createElement('canvas'); c.width = room.width; c.height = room.height
+	const g = c.getContext('2d')!; g.drawImage(room, 0, 0)
+	const l = await ownLogo(); if (!l) return c
+	try {
+		const [x, y, w, h] = [SIGN[0] * c.width, SIGN[1] * c.height, SIGN[2] * c.width, SIGN[3] * c.height], k = Math.min(w * 0.70 / l.width, h * 0.56 / l.height), W = Math.max(1, Math.round(l.width * k)), H = Math.max(1, Math.round(l.height * k))
+		const s = document.createElement('canvas'); s.width = W; s.height = H; const q = s.getContext('2d', { willReadFrequently: true })!; q.imageSmoothingQuality = 'high'; q.drawImage(l, 0, 0, W, H)
+		const d = q.getImageData(0, 0, W, H).data; let sum = 0, n = 0
+		for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { sum += (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255; n++ }
+		const plate = n > W * H * 0.97 // a picture without transparency hangs there as it is
+		if (!plate && n && sum / n < 0.42) { q.globalCompositeOperation = 'source-in'; q.fillStyle = '#fff3e0'; q.fillRect(0, 0, W, H) }
+		const X = x + (w - W) / 2, Y = y + (h - H) / 2; g.imageSmoothingQuality = 'high'
+		g.filter = 'blur(0.6px)'; g.shadowColor = plate ? '#0009' : '#ffd9a0aa'; g.shadowBlur = plate ? 8 : 16; g.shadowOffsetY = plate ? 3 : 0; g.globalAlpha = 0.95; g.drawImage(s, X, Y)
+	} catch { /* a logo that may not be read: the wall stays empty */ }
+	return c
+}
 const moves = (b: Back) => PLACES.includes(b)
 export const isPlace = (b: unknown): b is Back => moves(b as Back) || isRoom(b as Back)
 
@@ -173,7 +214,7 @@ void main() {
 
 const FINAL = `#version 300 es
 precision highp float;
-uniform sampler2D cam, mask, back, soft; uniform vec2 size; uniform float gain, time, voice, power, fire; uniform int cut, filt, light, airy; out vec4 o;
+uniform sampler2D cam, mask, back, soft; uniform vec2 size; uniform float gain, time, voice, power, fire; uniform vec3 ambL, ambR; uniform int cut, filt, light, airy; out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float lum(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 vec3 lit(vec3 c) { return light == 1 ? mix(vec3(lum(pow(c, vec3(1. / gain)))), pow(c, vec3(1. / gain)), 1.06) * vec3(1.02, 1., .975) : c; }
@@ -212,7 +253,7 @@ void main() {
 		if (fire > 0.) { float f = sin(time * 9.1 + sin(time * 4.7) * 2.3) * .6 + sin(time * 17.3 + uv.x * 40.) * .4; b *= 1. + fire * f * (.025 + .16 * smoothstep(.55, .95, b.r) * smoothstep(.12, .4, b.r - b.b)); }
 		if (airy > 0) { b = fill(b, drift(q, 13., .045, 3., .5)); b = fill(b, drift(q, 8., .07, 17., .5)); }
 		if (voice > .01) { float g = 0.; for (int i = 0; i < 12; i++) { float a = float(i) * .5236; g += texture(mask, uv + vec2(cos(a), sin(a) * 1.7) * (i % 2 == 0 ? .055 : .026)).a; } b += vec3(1., .74, .34) * pow(g / 12., 1.4) * voice * 1.5; }
-		c = mix(b, c + b * m * (1. - m) * .5, m);
+		c = mix(b, c * mix(ambL, ambR, smoothstep(.25, .75, uv.x)) + b * m * (1. - m) * .5, m);
 	}
 	float l = lum(c); vec2 v = uv - .5; vec3 pure = c;
 	if (filt == 1) c = mix(c, c * vec3(1.13, 1.01, .82) + vec3(.03, .012, 0.), .9);
@@ -367,11 +408,34 @@ export class Dresser {
 
 	set(l: Look) {
 		const was = this.look; this.look = l; this.sceneAt = -1
-		if (l.back === 'own' || isRoom(l.back)) {
-			const i = new Image(); i.onload = () => { if (this.over || this.look.back !== l.back) return; const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.tex.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i) }
+		if (l.back !== 'reception') readable(this, false)
+		if (l.back !== this.hung) this.hung = ''
+		if (l.back === 'own' || (isRoom(l.back) && !this.hung)) {
+			const i = new Image(); i.onload = async () => {
+				const pic = l.back === 'reception' ? await signed(i) : i
+				if (this.over || this.look.back !== l.back) return
+				const sign = l.back === 'reception' && !!(await ownLogo())
+				if (this.over || this.look.back !== l.back) return
+				readable(this, sign); this.hung = l.back
+				const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.tex.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic as HTMLImageElement); this.measure(pic)
+			}
 			i.src = l.back === 'own' ? ownPicture() : roomPicture(l.back)
 		}
 		if (l.back === 'none') { this.setAway(false); this.mask.getContext('2d')!.clearRect(0, 0, 256, 144); this.fresh = true } else if (was.back === 'none' || !this.stats.masks) { this.told = false; this.maskAt = performance.now(); segmenter().catch((e) => { console.error('roundtable: background', e); this.told = true; this.onFail() }) }
+	}
+
+	/** The light of the room falls on the person, too: a little of its colour, from the left and from the right. */
+	private amb = [1, 1, 1, 1, 1, 1]
+	/** The room whose picture is loaded; changing a filter does not load it again. */
+	private hung = ''
+	private measure(pic: CanvasImageSource) {
+		const c = document.createElement('canvas'); c.width = 16; c.height = 9; const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(pic, 0, 0, 16, 9)
+		const d = g.getImageData(0, 0, 16, 9).data
+		this.amb = [0, 1].flatMap((side) => {
+			const s = [0, 0, 0]; for (let y = 0; y < 9; y++) for (let x = 0; x < 8; x++) for (let k = 0; k < 3; k++) s[k] += d[(y * 16 + x + side * 8) * 4 + k] / 255 / 72
+			const l = Math.max(0.03, s[0] * 0.299 + s[1] * 0.587 + s[2] * 0.114), bright = Math.min(1.04, Math.max(0.84, 0.80 + l * 0.45))
+			return s.map((v) => bright * (1 + (Math.min(1.8, Math.max(0.4, v / l)) - 1) * 0.16))
+		})
 	}
 
 	private setAway(on: boolean) { this.gone = 0; if (on !== this.away) { this.away = on; this.onAway(on) } }
@@ -451,7 +515,7 @@ export class Dresser {
 	private finish(to: { f: WebGLFramebuffer, w: number, h: number } | null, W: number, H: number, l: Look, back: string, time: number) {
 		const gl = this.gl
 		this.paint('final', to, { cam: 'cam', mask: 'mask', back }, (u) => {
-			gl.uniform2f(u('size'), W, H); gl.uniform1f(u('gain'), this.gain); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('voice'), l.aura ? Math.min(1, this.glow * 1.6) : 0); gl.uniform1f(u('power'), l.power); gl.uniform1f(u('fire'), KNIGHTS.includes(l.back) ? 1 : 0)
+			gl.uniform2f(u('size'), W, H); gl.uniform1f(u('gain'), this.gain); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('voice'), l.aura ? Math.min(1, this.glow * 1.6) : 0); gl.uniform1f(u('power'), l.power); const a = back === 'own' ? this.amb : [1, 1, 1, 1, 1, 1]; gl.uniform3f(u('ambL'), a[0], a[1], a[2]); gl.uniform3f(u('ambR'), a[3], a[4], a[5]); gl.uniform1f(u('fire'), KNIGHTS.includes(l.back) ? 1 : 0)
 			gl.uniform1i(u('cut'), l.back === 'none' ? 0 : 1); gl.uniform1i(u('filt'), FILTERS.indexOf(l.filter)); gl.uniform1i(u('light'), l.light ? 1 : 0); gl.uniform1i(u('airy'), AIRS.indexOf(l.air))
 		})
 	}
@@ -488,7 +552,7 @@ export class Dresser {
 		} catch (e) { if (!this.over) console.warn('roundtable: picture', e) } finally { f.close(); this.lent = false }
 	}
 
-	close() {
+	close() { readable(this, false);
 		if (this.over) return
 		this.over = true; this.halt(); this.video.srcObject = null; this.writer?.close().catch(() => {})
 		this.gl.getExtension('WEBGL_lose_context')?.loseContext()
