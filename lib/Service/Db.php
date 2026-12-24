@@ -76,8 +76,10 @@ class Db {
 	}
 
 	private function cast(array $row): array {
+		static $ints = null;
+		$ints ??= array_flip(self::INTS);
 		foreach ($row as $k => $v) {
-			$row[$k] = in_array($k, self::INTS, true) ? (int)$v : (string)($v ?? '');
+			$row[$k] = isset($ints[$k]) ? (int)$v : (string)($v ?? '');
 		}
 		return $row;
 	}

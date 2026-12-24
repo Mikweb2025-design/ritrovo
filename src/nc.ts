@@ -16,7 +16,7 @@ export const asset = (p: string) => {
 }
 export const token = () => OC.requestToken
 
-export function boot(): { token: string, uid: string | null, name: string, chat?: boolean } {
+export function boot(): { token: string, uid: string | null, name: string, chat?: boolean, chats?: { chats: import('./types').Talk[], unread: number } | null } {
 	const el = document.getElementById('initial-state-roundtable-boot') as HTMLInputElement | null
 	try {
 		return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(el!.value), (c) => c.charCodeAt(0))))
@@ -26,8 +26,10 @@ export function boot(): { token: string, uid: string | null, name: string, chat?
 }
 
 export const locale = () => document.documentElement.dataset.locale?.replace('_', '-') || document.documentElement.lang || 'en'
-export const time = (s: number) => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(s * 1000)
-export const day = (s: number) => new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(s * 1000)
+// Making a formatter is slow, using it is not; a long conversation needs them a thousand times.
+let clockOf: Intl.DateTimeFormat | null = null, dayOf: Intl.DateTimeFormat | null = null
+export const time = (s: number) => (clockOf ??= new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' })).format(s * 1000)
+export const day = (s: number) => (dayOf ??= new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' })).format(s * 1000)
 export const when = (s: number) => {
 	const d = new Date(s * 1000), today = new Date(), tomorrow = new Date(Date.now() + 864e5)
 	if (d.toDateString() === today.toDateString()) return t('Today, {time}', { time: time(s) })

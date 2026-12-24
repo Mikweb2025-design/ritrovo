@@ -1,4 +1,5 @@
-import type { ComponentChildren } from 'preact'
+import { Fragment, type ComponentChildren } from 'preact'
+import { memo } from 'preact/compat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Emoji } from './emoji'
 import { home, mine as tongues } from './lang'
@@ -72,16 +73,19 @@ function SendLater({ pick, close }: { pick: (at: number) => void, close: () => v
 		<footer><button type="button" class="rtv-btn go" onClick={() => { const d = +new Date(own) / 1000 | 0; if (d * 1000 > Date.now()) pick(d); else toast(t('This time is already over.')) }}>{t('Send then')}</button></footer></div></Modal>
 }
 
+/** The browser lets the field grow by itself; measuring it would lay out the whole conversation with every letter. */
+const GROWS = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
 const draft = (k: string, v?: string) => { try { const id = 'roundtable.draft.' + k; if (v === undefined) return sessionStorage.getItem(id) ?? ''; v ? sessionStorage.setItem(id, v) : sessionStorage.removeItem(id) } catch { /* private window */ } return '' }
 
 function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent }: { conn: RoomConn, s: State, thread?: number, reply?: Message | null, setReply?: (m: Message | null) => void, edit: Message | null, setEdit: (m: Message | null) => void, sent: () => void }) {
 	const key = `${conn.token}.${thread}`
 	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files'>(''), [busy, setBusy] = useState(0)
 	const ta = useRef<HTMLTextAreaElement>(null), up = useRef<HTMLInputElement>(null)
+	const now = useRef({ edit, reply }); now.current = { edit, reply }
 	const setText = (v: string) => { set(v); if (!edit) draft(key, v) }
 	useLayoutEffect(() => { if (edit) { set(edit.body); ta.current?.focus() } }, [edit?.id])
 	useEffect(() => { if (reply) ta.current?.focus() }, [reply?.id])
-	useLayoutEffect(() => { const e = ta.current; if (e) { e.style.height = 'auto'; e.style.height = Math.min(180, e.scrollHeight) + 'px' } }, [text, pop])
+	useLayoutEffect(() => { const e = ta.current; if (e && !GROWS) { e.style.height = 'auto'; e.style.height = Math.min(180, e.scrollHeight) + 'px' } }, [text, pop])
 	useEffect(() => () => conn.typing(0), [])
 	const word = text.match(/(?:^|\s)@([^\s@]*)$/)
 	const all = { id: '', name: t('everyone'), all: true }
@@ -95,8 +99,15 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent }: { 
 		if (!body) return
 		conn.typing(0)
 		if (edit) { if (await attempt(() => conn.act('PUT', `/messages/${edit.id}`, { body }))) leaveEdit(); return }
-		setText(''); sent()
-		if (await attempt(() => conn.api('POST', '/messages', { body, replyTo: reply?.id ?? 0, thread }))) { setReply?.(null); conn.soon(); conn.poke() } else setText(body)
+		const to = reply ?? null
+		setText(''); setReply?.(null); sent()
+		if (!await attempt(() => conn.say(body, to?.id ?? 0, thread))) {
+			// It comes back into the field, unless the next one is already being written there.
+			const e = !!now.current.edit, next = (e ? draft(key) : ta.current?.value ?? draft(key)).trim(), all = next ? body + '\n' + next : body
+			draft(key, all)
+			if (!e) set(all)
+			if (to && !now.current.reply) setReply?.(to)
+		}
 	}
 	const upload = (files: FileList | File[] | null, voice = 0) => attempt(async () => {
 		const list = [...(files ?? [])]
@@ -140,16 +151,22 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent }: { 
 	</form>
 }
 
-interface RowProps { m: Message, first: boolean, conn: RoomConn, s: State, names: string[], quote?: Message | null, jump: (id: number) => void, answer?: (m: Message) => void, open?: (m: Message) => void, edit: (m: Message) => void, seen?: { id: string, name: string }[], changed: () => void, inThread?: boolean }
-function Row({ m, first, conn, s, names, quote, jump, answer, open, edit, seen, changed, inThread }: RowProps) {
-	const mine = m.actor === s.me.id, star = !!s.me.stars?.includes(m.id)
+interface RowProps { m: Message, first: boolean, conn: RoomConn, s: State, names: string[], quote?: Message | null, jump: (id: number) => void, answer?: (m: Message) => void, open?: (m: Message) => void, edit: (m: Message) => void, seen?: { id: string, name: string }[], changed: () => void, inThread?: boolean, today?: string }
+const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, open, edit, seen, changed, inThread }: RowProps) {
+	const mine = m.actor === s.me.id, sending = m.id < 0, star = !!s.me.stars?.includes(m.id)
 	const [pop, setPop] = useState<'' | 'more' | 'emoji' | 'forward'>(''), [other, setOther] = useState('')
 	const act = (method: string, path: string, body?: object) => attempt(async () => { await conn.act(method, path, body); changed() })
-	const react = (emoji: string) => { setPop(''); act('POST', `/messages/${m.id}/react`, { emoji }) }
+	const react = (emoji: string) => {
+		setPop('')
+		const me = s.me.id, want = !m.reacts.find((y) => y.e === emoji)?.by.includes(me)
+		const turn = (to: boolean) => (x: Message): Message => { const r = x.reacts.find((y) => y.e === emoji), on = !!r?.by.includes(me); return on === to ? x : { ...x, reacts: r ? x.reacts.map((y) => (y !== r ? y : { ...y, by: on ? y.by.filter((z) => z !== me) : [...y.by, me] })).filter((y) => y.by.length) : [...x.reacts, { e: emoji, by: [me] }] } }
+		conn.touch(m.id, turn(want))
+		attempt(async () => { try { await conn.act('POST', `/messages/${m.id}/react`, { emoji }) } catch (e) { conn.touch(m.id, turn(!want)); throw e } changed() })
+	}
 	const link = `${location.origin}${url(`/chat/${conn.token}`)}#m${m.id}`
 	const copy = (x: string, say: string) => navigator.clipboard.writeText(x).then(() => toast(say)).catch(() => toast(x))
 	const room = s.room.kind !== 'direct'
-	return <article id={(inThread ? 't' : 'm') + m.id} class={(first ? 'first' : '') + (mine ? ' mine' : '') + (pop ? ' busy' : '')}>
+	return <article id={(inThread ? 't' : 'm') + m.id} class={(first ? 'first' : '') + (mine ? ' mine' : '') + (sending ? ' sending' : '') + (pop ? ' busy' : '')}>
 		{first ? <Avatar id={m.actor} name={m.name} size={34} /> : <span class="gap" />}
 		<div class="col"><div class="b">
 			{first && <header><b>{m.name}</b><time>{time(m.at)}</time></header>}
@@ -162,7 +179,7 @@ function Row({ m, first, conn, s, names, quote, jump, answer, open, edit, seen, 
 			{m.replies && open && <button class="thr" onClick={() => open(m)}>{m.replies.who.slice(0, 3).map((id) => <Avatar key={id} id={id} name={s.members.find((x) => x.id === id)?.name ?? '?'} size={20} />)}<b>{n('%n answer', '%n answers', m.replies.n)}</b><small>{time(m.replies.at)}</small></button>}
 			{seen && seen.length > 0 && <span class="seen" title={t('Read by {names}', { names: seen.map((x) => x.name).join(', ') })}>{seen.slice(0, 6).map((x) => <Avatar key={x.id} id={x.id} name={x.name} size={16} />)}</span>}
 		</div>
-		{!m.deleted && <div class="tools">
+		{!m.deleted && !sending && <div class="tools">
 			{REACTS.map((e) => <button key={e} onClick={() => react(e)}>{e}</button>)}
 			<button aria-label={t('More emoji')} title={t('More emoji')} onClick={() => setPop('emoji')}><Icon name="smile" /></button>
 			{open && <button aria-label={t('Answer in a thread')} title={t('Answer in a thread')} onClick={() => open(m)}><Icon name="chat" /></button>}
@@ -184,7 +201,9 @@ function Row({ m, first, conn, s, names, quote, jump, answer, open, edit, seen, 
 		</div>}
 		{pop === 'forward' && <Forward m={m} conn={conn} close={() => setPop('')} />}
 	</article>
-}
+}, (a, b) => a.m === b.m && a.first === b.first && a.conn === b.conn && a.names === b.names && a.quote === b.quote && a.inThread === b.inThread && a.today === b.today && a.s.members === b.s.members && a.s.speech.ai === b.s.speech.ai
+	&& !!a.s.me.stars?.includes(a.m.id) === !!b.s.me.stars?.includes(b.m.id) && who(a.seen) === who(b.seen))
+const who = (l?: { id: string }[]) => l?.map((x) => x.id).join() ?? ''
 
 function Typing({ conn, s, where }: { conn: RoomConn, s: State, where: number }) {
 	const who = [...new Set(conn.sessions.filter((x) => x.typing === where && x.actor !== s.me.id).map((x) => x.name))]
@@ -197,9 +216,9 @@ function Thread({ root, conn, s, names, close }: { root: Message, conn: RoomConn
 	const news = s.messages.filter((m) => m.thread === root.id), last = news[news.length - 1]?.id ?? 0
 	const load = () => conn.api('GET', `/messages?thread=${root.id}`).then(setAll).catch(() => {})
 	useEffect(() => { load() }, [root.id, s.room.rev, last])
-	const list = useMemo(() => { const known = new Set(all?.messages.map((m) => m.id)); return [...(all?.messages ?? []), ...news.filter((m) => !known.has(m.id))] }, [all, last])
+	const list = useMemo(() => { const known = new Set(all?.messages.map((m) => m.id)); return [...(all?.messages ?? []), ...news.filter((m) => !known.has(m.id)), ...conn.pending.filter((m) => m.thread === root.id)] }, [all, last, conn.pending])
 	useLayoutEffect(() => { const l = log.current; if (l) l.scrollTop = l.scrollHeight }, [list.length])
-	const row = (m: Message, first: boolean) => <Row key={m.id} m={m} first={first} conn={conn} s={s} names={names} jump={() => {}} edit={setEdit} changed={load} inThread />
+	const row = (m: Message, first: boolean) => <Row key={conn.keys.get(m.id) ?? m.id} m={m} first={first} conn={conn} s={s} names={names} jump={() => {}} edit={setEdit} changed={load} inThread />
 	return <aside class="rtv-thread" aria-label={t('Thread')}><header><h3>{t('Thread')}</h3><button class="rtv-ib" aria-label={t('Close the thread')} title={t('Close the thread')} onClick={close}><Icon name="x" /></button></header>
 		<div class="log" ref={log}>{row(all?.root ?? root, true)}{list.length > 0 && <p class="day">{n('%n answer', '%n answers', list.length)}</p>}{list.map((m, i) => row(m, !i || list[i - 1].actor !== m.actor || m.at - list[i - 1].at > 420))}</div>
 		<Typing conn={conn} s={s} where={root.id} /><Write conn={conn} s={s} thread={root.id} edit={edit} setEdit={setEdit} sent={() => {}} /></aside>
@@ -210,8 +229,10 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	const [reply, setReply] = useState<Message | null>(null), [edit, setEdit] = useState<Message | null>(null), [thread, setThread] = useState<Message | null>(null)
 	const [drag, setDrag] = useState(false), [away, setAway] = useState(false), [pins, setPins] = useState(false), [missed, setMissed] = useState<string | null>(null), [end, setEnd] = useState(false)
 	const list = useRef<HTMLDivElement>(null), stick = useRef(true), busy = useRef(false)
-	const since = useRef(s.me.lastRead ?? 0), names = s.members.map((m) => m.name)
-	const all = useMemo(() => { const low = s.messages[0]?.id ?? Infinity; return [...conn.older.filter((m) => m.id < low), ...s.messages].filter((m) => !m.thread) }, [s.messages, conn.older])
+	// What comes from the last visit knows nothing about what is new; the server's first answer does.
+	const since = useRef(conn.stale ? Infinity : s.me.lastRead ?? 0), old = useRef(conn.stale), names = useMemo(() => s.members.map((m) => m.name), [s.members])
+	if (old.current && !conn.stale) { old.current = false; if (since.current === Infinity) since.current = s.me.lastRead ?? 0 }
+	const all = useMemo(() => { const low = s.messages[0]?.id ?? Infinity; return [...conn.older.filter((m) => m.id < low), ...s.messages, ...conn.pending].filter((m) => !m.thread) }, [s.messages, conn.older, conn.pending])
 	const lastId = all[all.length - 1]?.id ?? 0
 	useLayoutEffect(() => { const l = list.current!; if (stick.current) l.scrollTop = l.scrollHeight }, [lastId, all[all.length - 1]?.reacts.length])
 	useEffect(() => { const l = list.current!, o = new ResizeObserver(() => { if (stick.current) l.scrollTop = l.scrollHeight }); o.observe(l); for (const c of l.children) o.observe(c); return () => o.disconnect() }, [lastId])
@@ -230,36 +251,43 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 		if (!el) return toast(t('This message is not here any more.'))
 		el.scrollIntoView({ block: 'center' }); el.classList.remove('lit'); void el.offsetWidth; el.classList.add('lit')
 	}
-	useEffect(() => { const h = () => { const m = location.hash.match(/^#m(\d+)$/); if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [])
+	useEffect(() => { if (conn.stale) return; const h = () => { const s = conn.state!; const m = location.hash.match(/^#m(\d+)$/); if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [conn.stale])
 	const drop = (files: FileList | null) => attempt(async () => { stick.current = true; for (const f of [...(files ?? [])]) { const d = new FormData(); d.append('file', f); await conn.api('POST', '/upload', d) } conn.soon() })
 	/** Where each of the others has got to. */
 	const seen = useMemo(() => {
 		const out: Record<number, { id: string, name: string }[]> = {}
-		for (const m of s.members) { const r = conn.reads[m.id]; if (m.id === s.me.id || !r) continue; const x = [...all].reverse().find((y) => y.id <= r && y.kind !== 'system'); if (x) (out[x.id] ??= []).push(m) }
+		for (const m of s.members) { const r = conn.reads[m.id]; if (m.id === s.me.id || !r) continue; let i = all.length - 1; while (i >= 0 && (all[i].id > r || all[i].id < 0 || all[i].kind === 'system')) i--; const x = all[i]; if (x) (out[x.id] ??= []).push(m) }
 		return out
-	}, [JSON.stringify(conn.reads), lastId])
-	const fresh = all.find((m) => m.id > since.current && m.actor !== s.me.id && m.kind !== 'system')?.id ?? 0
+	}, [JSON.stringify(conn.reads), all])
+	const fresh = since.current === Infinity ? 0 : all.find((m) => m.id > since.current && m.actor !== s.me.id && m.kind !== 'system')?.id ?? 0
 	const count = fresh ? all.filter((m) => m.id >= fresh && m.kind !== 'system').length : 0
 	const ask = () => attempt(async () => { setMissed(''); try { setMissed((await conn.api('POST', '/catchup', { from: fresh })).text) } catch (e) { setMissed(null); throw e } })
+	const today = new Date().toDateString(), run = useRef({ jump, ask }); run.current = { jump, ask }
 	// A long conversation is drawn from the end; what lies further up is drawn when somebody goes there.
-	let lastDay = '', lastWho = '', lastAt = 0
+	// It is only drawn again when something in it is different, not with every heartbeat.
+	const rows = useMemo(() => {
+		let lastDay = '', lastWho = '', lastAt = 0
+		const byId = new Map(all.map((m) => [m.id, m]))
+		return all.map((m, i) => {
+			if (lengthAgain(all, i)) return null
+			const d = day(m.at), newDay = d !== lastDay
+			lastDay = d
+			const head = <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}{m.id === fresh && <p class="new" key="new"><span>{t('New')}</span>{count > 9 && s.speech.ai && conn.member && missed === null && <button class="rtv-btn s" onClick={() => run.current.ask()}><Icon name="spark" />{t('What did I miss?')}</button>}</p>}
+				{m.id === fresh && missed !== null && <div class="missed" key="missed">{missed === '' ? <p class="none">{t('Reading for you …')}</p> : <><small>{t('Written by a machine from the messages below')}</small><Rich text={missed} names={names} /></>}</div>}</>
+			const key = conn.keys.get(m.id) ?? m.id
+			if (m.kind === 'system') { lastWho = ''; return <Fragment key={key}>{head}<p class="sys" key={m.id}>{systemText(m)}<time>{time(m.at)}</time></p></Fragment> }
+			const first = newDay || m.id === fresh || m.actor !== lastWho || m.at - lastAt > 420
+			lastWho = m.actor; lastAt = m.at
+			return <Fragment key={key}>{head}<Row today={today} m={m} first={first} conn={conn} s={s} names={names} quote={m.replyTo ? byId.get(m.replyTo) : null} jump={(id) => run.current.jump(id)} answer={setReply} open={setThread} edit={setEdit} seen={seen[m.id]} changed={() => { if (conn.older.some((x) => x.id === m.id)) { const from = conn.older[0].id; conn.older = []; conn.back(from + 40).catch(() => {}) } }} /></Fragment>
+		})
+	}, [all, names, fresh, count, missed, seen, s.members, s.me.stars, s.speech.ai, today])
 	return <div class={'rtv-chat' + (drag ? ' drag' : '') + (thread ? ' two' : '')} onDragOver={(e) => { if (conn.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); if (conn.member) drop(e.dataTransfer?.files ?? null) }}>
 		<section class="main">
 			{top}
 			{s.pins?.length > 0 && <div class={'pins' + (pins ? ' open' : '')}><button onClick={() => (s.pins.length === 1 ? jump(s.pins[0].thread || s.pins[0].id) : setPins(!pins))} aria-expanded={pins}><Icon name="pin" /><span><b>{s.pins[0].name}</b> {plain(s.pins[0].body).slice(0, 110)}</span>{s.pins.length > 1 && <em>{s.pins.length}</em>}</button>
 				{pins && <ul>{s.pins.map((p) => <li key={p.id}><button onClick={() => { setPins(false); jump(p.thread || p.id) }}><b>{p.name}</b> {plain(p.body).slice(0, 160)}</button></li>)}</ul>}</div>}
 			<div class="log" ref={list} role="log" aria-label={t('Messages')} onScroll={(e) => { const l = e.currentTarget, d = l.scrollHeight - l.scrollTop - l.clientHeight; stick.current = d < 60; if ((d > 500) !== away) setAway(d > 500); if (l.scrollTop < 240 && all.length >= 60) more() }}>
-				{all.map((m, i) => {
-					if (lengthAgain(all, i)) return null
-					const d = day(m.at), newDay = d !== lastDay
-					lastDay = d
-					const head = <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}{m.id === fresh && <p class="new" key="new"><span>{t('New')}</span>{count > 9 && s.speech.ai && conn.member && missed === null && <button class="rtv-btn s" onClick={ask}><Icon name="spark" />{t('What did I miss?')}</button>}</p>}
-						{m.id === fresh && missed !== null && <div class="missed" key="missed">{missed === '' ? <p class="none">{t('Reading for you …')}</p> : <><small>{t('Written by a machine from the messages below')}</small><Rich text={missed} names={names} /></>}</div>}</>
-					if (m.kind === 'system') { lastWho = ''; return <>{head}<p class="sys" key={m.id}>{systemText(m)}<time>{time(m.at)}</time></p></> }
-					const first = newDay || m.id === fresh || m.actor !== lastWho || m.at - lastAt > 420
-					lastWho = m.actor; lastAt = m.at
-					return <>{head}<Row key={m.id} m={m} first={first} conn={conn} s={s} names={names} quote={m.replyTo ? all.find((x) => x.id === m.replyTo) : null} jump={jump} answer={setReply} open={setThread} edit={setEdit} seen={seen[m.id]} changed={() => { if (conn.older.some((x) => x.id === m.id)) { const from = conn.older[0].id; conn.older = []; conn.back(from + 40).catch(() => {}) } }} /></>
-				})}
+				{rows}
 			</div>
 			{away && <button class="down rtv-ib" aria-label={t('To the newest message')} title={t('To the newest message')} onClick={() => { const l = list.current!; stick.current = true; l.scrollTo({ top: l.scrollHeight, behavior: 'smooth' }) }}><Icon name="up" /></button>}
 			<Typing conn={conn} s={s} where={1} />

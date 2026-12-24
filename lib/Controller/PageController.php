@@ -32,6 +32,7 @@ class PageController extends Controller {
 		private IUserSession $session,
 		private \OCA\RoundTable\Service\MediaService $media,
 		private \OCP\IURLGenerator $urls,
+		private \OCA\RoundTable\Service\ChatService $chats,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -96,9 +97,18 @@ class PageController extends Controller {
 		return $r;
 	}
 
+	/** The page also opens when the list does not; the app asks again by itself. */
+	private function list(string $uid): ?array {
+		try {
+			return $this->chats->list($uid);
+		} catch (\Throwable) {
+			return null;
+		}
+	}
+
 	private function app(string $token, bool $chat = false): Response {
 		$u = $this->session->getUser();
-		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName(), 'chat' => $chat]);
+		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName(), 'chat' => $chat, 'chats' => $chat && $u !== null ? $this->list($u->getUID()) : null]);
 		Util::addStyle(Application::APP_ID, 'roundtable');
 		Util::addScript(Application::APP_ID, 'roundtable-main');
 		return $this->prepare(new TemplateResponse(Application::APP_ID, 'main'));

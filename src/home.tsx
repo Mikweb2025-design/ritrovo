@@ -9,14 +9,17 @@ import { Count, Icon, attempt, toast, useNow } from './ui'
 
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return Math.floor(+d / 1000) }
 
-export function useHome(active: boolean) {
+export function useHome(active: boolean, idle = false) {
 	const [home, set] = useState<HomeData | null>(null)
 	const load = () => call<HomeData>('GET', `/home?from=${dayStart()}&to=${dayStart() + 86400}`).then(set).catch(() => {})
 	useEffect(() => {
-		load()
+		if (idle) return // the chat has its own list
+		const early = (window as any).__rtvHome as Promise<Response> | undefined
+		delete (window as any).__rtvHome
+		if (early) early.then((r) => (r.ok ? r.json() : Promise.reject())).then(set).catch(load); else load()
 		const i = setInterval(() => { if (!document.hidden) load() }, active ? 12000 : 30000)
 		return () => clearInterval(i)
-	}, [active])
+	}, [active, idle])
 	return { home, load }
 }
 

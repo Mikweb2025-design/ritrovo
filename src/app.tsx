@@ -6,9 +6,9 @@ import { Token } from './hall'
 import { HomeView, isPast, useHome } from './home'
 import type { Call } from './media/call'
 import { boot, t, url, when } from './nc'
-import { ApiError, RoomConn, call as api } from './room'
+import { ApiError, RoomConn, call as api, keep } from './room'
 import { RoomView } from './roomview'
-import { badge, listen, ready } from './pwa'
+import { badge, listen, pushed, ready } from './pwa'
 import type { HomeRoom, Person, Talk } from './types'
 import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui'
 
@@ -54,10 +54,10 @@ function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string)
 
 /** The conversations and how many of them wait to be read. */
 function useChats(shown: boolean) {
-	const [list, set] = useState<Talk[] | null>(null), at = useRef(0), late = useRef(0)
-	const load = () => { if (!start.uid) return; at.current = Date.now(); api<{ chats: Talk[], unread: number }>('GET', '/chats').then((r) => { set(r.chats); badge(r.unread) }).catch(() => {}) }
+	const [list, set] = useState<Talk[] | null>(start.chats?.chats ?? null), at = useRef(start.chats ? Date.now() : 0), late = useRef(0)
+	const load = () => { if (!start.uid) return; at.current = Date.now(); api<{ chats: Talk[], unread: number }>('GET', '/chats').then((r) => { set((old) => (JSON.stringify(old) === JSON.stringify(r.chats) ? old : r.chats)); badge(r.unread) }).catch(() => {}) }
 	const soon = () => { clearTimeout(late.current); late.current = window.setTimeout(load, 150) }
-	useEffect(() => { load(); const i = setInterval(() => { if (Date.now() - at.current > (document.hidden ? 60000 : shown ? 5000 : 30000)) load() }, 1000), v = () => { if (!document.hidden) soon() }; document.addEventListener('visibilitychange', v); addEventListener('rtv-chats', soon); return () => { clearInterval(i); document.removeEventListener('visibilitychange', v); removeEventListener('rtv-chats', soon) } }, [shown])
+	useEffect(() => { if (Date.now() - at.current > 3000) load(); else badge(start.chats?.unread ?? 0); const i = setInterval(() => { if (Date.now() - at.current > (document.hidden ? 60000 : shown ? (pushed() ? 10000 : 5000) : 30000)) load() }, 1000), v = () => { if (!document.hidden) soon() }; document.addEventListener('visibilitychange', v); addEventListener('rtv-chats', soon); return () => { clearInterval(i); document.removeEventListener('visibilitychange', v); removeEventListener('rtv-chats', soon) } }, [shown])
 	return { list, soon }
 }
 const place = () => ({ chat: /\/apps\/roundtable\/chat(\/|$)/.test(location.pathname), token: location.pathname.match(/\/apps\/roundtable\/(?:r|chat)\/(\w+)/)?.[1] ?? '' })
@@ -73,9 +73,12 @@ function App() {
 	const [fail, setFail] = useState('')
 	const [, draw] = useState(0)
 	const here = !!conn?.state
-	useEffect(() => { if (here || pre) fetchKit().then(() => draw((x) => x + 1), () => { if (pre) { setPre(false); toast(stale()) } }) }, [here, pre])
+	// Beside the chat the call can wait until the browser has nothing better to do.
+	const [calm, setCalm] = useState(false)
+	useEffect(() => { if (!here || !chat) return; const i = setTimeout(() => setCalm(true), 4000); return () => clearTimeout(i) }, [here, chat])
+	useEffect(() => { if (pre || (here && (!chat || calm))) fetchKit().then(() => draw((x) => x + 1), () => { if (pre) { setPre(false); toast(stale()) } }) }, [here, pre, chat, calm])
 	const wantCall = useRef(location.hash === '#call')
-	const { home, load } = start.uid ? useHome(!token && !chat) : { home: null, load: () => {} }
+	const { home, load } = start.uid ? useHome(!token && !chat, chat) : { home: null, load: () => {} }
 	const callRef = useRef<{ call: Call | null, conn: RoomConn | null }>({ call: null, conn: null })
 	callRef.current = { call, conn: callConn }
 	/** The livestream this window has already been in; it does not pull anybody back in. */
@@ -89,10 +92,11 @@ function App() {
 		const c = new RoomConn(token)
 		const un = c.subscribe(() => draw((x) => x + 1))
 		setConn(c)
-		const enter = () => c.open().then(() => { if (wantCall.current) { wantCall.current = false; setPre(true) } })
-		if (start.uid) api('GET', `/r/${token}/info`).then((i) => (i.member ? enter() : setGate(true))).catch((e) => setFail(explain(e)))
+		if (chat && start.uid) { c.recall(); if (c.state) draw((x) => x + 1) }
+		let on = true // an answer for a room that is not shown any more must not touch the one that is
+		if (start.uid) c.enter().then((ok) => { if (!ok) { keep(token, null); c.state = null; c.stale = false } if (!on) return; if (!ok) setGate(true); else if (wantCall.current) { wantCall.current = false; setPre(true) } }).catch((e) => { keep(token, null); c.state = null; if (on) setFail(explain(e)) })
 		else setGate(true)
-		return () => { if (callRef.current.conn !== c) { un(); c.close() } }
+		return () => { on = false; if (callRef.current.conn !== c) { un(); c.close() } }
 	}, [token])
 
 	useEffect(() => {
@@ -157,7 +161,7 @@ function App() {
 			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p) => { await conn!.open(n, p); if (location.hash === '#call') setPre(true) }} />
 					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
-						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <RoomView key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { conn.close(); open(''); load() }} />
+						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <RoomView key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { if (conn) conn.forget = true; conn.close(); open(''); load() }} />
 							: wait}
 		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
 		{plan && <Composer people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />}

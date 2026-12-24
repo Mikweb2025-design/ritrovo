@@ -1,3 +1,4 @@
+import { memo } from 'preact/compat'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { PeoplePicker } from './composer'
 import { Token } from './hall'
@@ -5,7 +6,7 @@ import { boot, day, n, t, time, when } from './nc'
 import { InstallBar, InstallLink } from './install'
 import { canPush, pushState, setPush, standalone, type PushState } from './pwa'
 import { plain } from './rich'
-import { call as api, type RoomConn } from './room'
+import { call as api, keep, peek, type RoomConn } from './room'
 import { FileCard, People } from './roomview'
 import { Chat, go } from './talk'
 import type { Found, Level, Message, Person, Presence, State, Talk } from './types'
@@ -53,12 +54,12 @@ function Results({ what, q, open }: { what: 'mentions' | 'stars' | 'search', q: 
 	return <ul class="found">{list.map((m) => <li key={m.id}><button onClick={() => open(m.token, m.thread || m.id)}><Avatar id={m.actor} name={m.name} size={32} /><span><b>{m.name}</b><small>{m.room} · {short(m.at)}</small><q>{plain(m.body).slice(0, 180)}</q></span></button></li>)}</ul>
 }
 
-function List({ chats, active, open, tables }: { chats: Talk[] | null, active: string, open: (t: string, id?: number) => void, tables: () => void }) {
-	const [q, setQ] = useState(''), [f, setF] = useState<Filter>(''), [fresh, setFresh] = useState(false), [people, setPeople] = useState<Person[]>([])
+const List = memo(function List({ chats, active, open, tables }: { today: string, chats: Talk[] | null, active: string, open: (t: string, id?: number) => void, tables: () => void }) {
+	const [q, setQ] = useState(''), [f, setF] = useState<Filter>(''), [fresh, setFresh] = useState(false), [people, setPeople] = useState<Person[]>([]), rest = useRef(0)
 	useEffect(() => { if (q.trim().length < 2) { setPeople([]); return } const i = setTimeout(() => api<Person[]>('GET', '/people?q=' + encodeURIComponent(q)).then((l) => setPeople(l.filter((p) => !p.group))).catch(() => {}), 200); return () => clearTimeout(i) }, [q])
 	const s = q.trim().toLowerCase(), all = (chats ?? []).filter((c) => (!s || title(c).toLowerCase().includes(s)) && (f !== 'unread' || c.unread > 0 || c.token === active))
 	const strangers = people.filter((p) => !chats?.some((c) => c.with === p.id))
-	const row = (c: Talk) => <li key={c.token}><button class={(c.token === active ? 'on' : '') + (c.unread ? ' new' : '')} aria-current={c.token === active} onClick={() => { setQ(''); open(c.token) }}><Face c={c} /><span><b>{title(c)}{c.status?.icon && <i class="st">{c.status.icon}</i>}</b><small>{line(c)}</small></span>
+	const row = (c: Talk) => <li key={c.token}><button class={(c.token === active ? 'on' : '') + (c.unread ? ' new' : '')} aria-current={c.token === active} onPointerEnter={() => { clearTimeout(rest.current); rest.current = window.setTimeout(() => peek(c.token), 60) }} onPointerLeave={() => clearTimeout(rest.current)} onClick={() => { setQ(''); open(c.token) }}><Face c={c} /><span><b>{title(c)}{c.status?.icon && <i class="st">{c.status.icon}</i>}</b><small>{line(c)}</small></span>
 		<span class="side"><time>{short(c.at)}</time>{c.live ? <em class="live">{t('Live')}</em> : c.unread > 0 ? <em class={c.notify === 'none' ? 'quiet' : ''}>{c.unread > 99 ? '99+' : c.unread}</em> : c.notify === 'none' && <Icon name="mute" />}</span></button></li>
 	const part = (name: string, l: Talk[]) => l.length > 0 && <section key={name}><h3>{name}</h3><ul>{l.map(row)}</ul></section>
 	const pick = (x: Filter) => setF(f === x ? '' : x)
@@ -78,7 +79,7 @@ function List({ chats, active, open, tables }: { chats: Talk[] | null, active: s
 		<InstallBar />
 		{fresh && <Group close={() => setFresh(false)} open={open} />}
 	</nav>
-}
+}, (a, b) => a.chats === b.chats && a.active === b.active && a.today === b.today)
 
 function Details({ conn, s, c, close, left }: { conn: RoomConn, s: State, c?: Talk, close: () => void, left: () => void }) {
 	const [shared, setShared] = useState<{ files: Message[], links: { url: string, name: string, at: number, id: number }[] } | null>(null), [push, setPushed] = useState<PushState>('no'), [sure, setSure] = useState(false)
@@ -106,9 +107,10 @@ export function ChatView({ chats, token, conn, s, fail, open, tables, join, inCa
 	useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !document.querySelector('dialog[open]')) { const i = document.querySelector<HTMLInputElement>('.rtv-list .find input'); if (i) { e.preventDefault(); e.stopPropagation(); i.focus(); i.select() } } }; addEventListener('keydown', h, true); return () => removeEventListener('keydown', h, true) }, [])
 	const r = s?.room, two = r?.kind === 'direct', here = s && conn ? new Set(conn.sessions.map((x) => x.actor)) : null
 	const sub = !s || !r ? '' : two ? (c?.self ? t('Only you can read this.') : c?.status?.text ? `${c.status.icon} ${c.status.text}` : here!.size > 1 ? t('is here now') : c?.status?.s === 'online' ? t('Online') : t('Private conversation')) : r.startsAt ? when(r.startsAt) : n('%n person', '%n people', s.members.length)
-	const left = () => { setInfo(false); reload(); open('') }
+	const calls = useRef({ open, tables }); calls.current = { open, tables } // the list is only drawn again when something in it has changed
+	const left = () => { if (conn) conn.forget = true; keep(token, null); setInfo(false); reload(); open('') }
 	return <div class={'rtv-talk' + (token ? ' has' : '') + (standalone() ? ' app' : '')}>
-		<List chats={chats} active={token} open={open} tables={tables} />
+		<List today={new Date().toDateString()} chats={chats} active={token} open={(tk, id) => calls.current.open(tk, id)} tables={() => calls.current.tables()} />
 		<main ref={main}>{!token ? <div class="empty"><i class="big" /><h2>{t('Everything that is said between the meetings')}</h2><p>{t('Write to one person or to a group. When writing takes too long, call everybody to the table.')}</p></div>
 			: fail ? <div class="empty"><p>{fail}</p></div>
 				: !s || !conn || !r ? <div class="rtv-wait" aria-label={t('Loading')} />

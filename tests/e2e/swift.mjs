@@ -1,0 +1,29 @@
+// What being fast must not break: kept conversations, messages on their way, lost lines. node tests/e2e/swift.mjs <dir>
+import { api, person, problems } from './lib.mjs'
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0
+const step = async (n, f) => { try { const r = await f(); if (r === false) throw new Error('not so'); console.log('ok  ', n) } catch (e) { bad++; console.log('FAIL', n, String(e.message).split('\n').slice(0, 3).join(' | ')) } }
+const [A, M] = await Promise.all(['anna', 'marco'].map((x) => person(x))); await A.app('/chat'); await M.app('/chat')
+const mk = async (name) => (await api(A, 'POST', '/rooms', { name, kind: 'space', chat: true, members: ['marco'] })).token
+const one = await mk('Swift one'), two = await mk('Swift two'), say = (p, t, body) => api(p, 'POST', `/r/${t}/messages`, { body })
+await say(M, one, 'first here'); await say(M, two, 'first there')
+const P = A.page, log = '.rtv-talk .log', row = (x) => P.locator(`${log} article`, { hasText: x }), go = (n) => P.locator('.rtv-list li button', { hasText: n }).first().click(), box = P.locator('.rtv-talk main textarea').first()
+const see = (x, n = 1) => P.waitForFunction(([s, x, n]) => [...document.querySelectorAll(s + ' article')].filter((a) => a.textContent.includes(x)).length === n, [log, x, n])
+await P.waitForSelector('.rtv-list li button'); await wait(5500)
+await go('Swift one'); await see('first here')
+await step('sent once, even when the news is faster than the answer', async () => {
+	await P.route('**/messages', async (r) => { if (r.request().method() !== 'POST') return r.continue(); const x = await r.fetch(); await wait(3000); await r.fulfill({ response: x }) })
+	await box.fill('only once'); await box.press('Enter'); await see('only once'); let most = 0; for (let i = 0; i < 40; i++) { most = Math.max(most, await row('only once').count()); await wait(100) } await P.unroute('**/messages'); if (most !== 1) throw new Error('seen ' + most) })
+await step('two quick ones keep their order', async () => { for (const x of ['quick 1', 'quick 2', 'quick 3']) { await box.fill(x); await box.press('Enter') } await wait(2500); const l = (await P.locator(`${log} article .txt`).allTextContents()).filter((x) => x.startsWith('quick')); if (l.join() !== 'quick 1,quick 2,quick 3') throw new Error(l.join()) })
+await step('a failed one comes back into the field', async () => { await P.route('**/messages', (r) => r.request().method() === 'POST' ? r.abort() : r.continue()); await box.fill('did not go'); await box.press('Enter'); await P.waitForFunction(() => document.querySelector('.rtv-talk main textarea').value === 'did not go'); await P.unroute('**/messages'); const n = await row('did not go').count(); await box.fill(''); return n === 0 })
+await step('a failed reaction is taken back', async () => { await P.route('**/react', (r) => r.abort()); const a = row('first here'); await a.hover(); await a.locator('.tools button').first().click(); await wait(1200); await P.unroute('**/react'); return await a.locator('.reacts button').count() === 0 })
+await step('a message is not lost behind an older answer', async () => {
+	await P.route('**/state', async (r) => { const x = await r.fetch(); await wait(2500); await r.fulfill({ response: x }) })
+	const a = row('first here'); await a.hover(); await a.locator('.tools button').first().click(); await wait(700); await say(M, one, 'in between'); await box.fill('me too'); await box.press('Enter'); await wait(4500); await P.unroute('**/state'); await see('in between'); await see('me too') })
+await step('the line is gone and comes back, the notice with it', async () => { await A.ctx.setOffline(true); await P.waitForSelector('.rtv-off', { timeout: 20000 }); await A.ctx.setOffline(false); await P.waitForSelector('.rtv-off', { state: 'detached', timeout: 6000 }) })
+await step('going back shows it at once, with one session and what is new', async () => {
+	await go('Swift two'); await see('first there'); await wait(500); await say(M, one, 'while you were away'); const joins = []; P.on('request', (r) => { if (/\/join$/.test(r.url())) joins.push(1) })
+	await P.route('**/join', async (r) => { await wait(1500); await r.continue() }); const b = Date.now(); await go('Swift one'); await see('first here'); const ms = Date.now() - b; await box.pressSequentially('abc'); await see('while you were away'); await wait(1500); await P.unroute('**/join'); await box.fill(''); if (ms > 700 || joins.length !== 1) throw new Error(ms + ' ms, joins ' + joins.length) })
+await step('a link to a new message in a kept conversation', async () => { await go('Swift two'); await see('first there'); await wait(400); const m = await say(M, one, 'look at this'); await P.evaluate((u) => dispatchEvent(new CustomEvent('rtv-goto', { detail: u })), `/index.php/apps/roundtable/chat/${one}#m${m.id}`); await P.waitForSelector(`#m${m.id}.lit`); return !(await P.locator('.rtv-toast', { hasText: 'not here any more' }).count()) })
+await step('quick change between two: the right one stays', async () => { for (let i = 0; i < 5; i++) { await go('Swift two'); await go('Swift one') } await wait(1500); return (await row('first here').count()) === 1 && (await row('first there').count()) === 0 })
+await step('no access any more: nothing kept is shown for long', async () => { await go('Swift two'); await see('first there'); await wait(400); await go('Swift one'); await wait(600); await api(A, 'DELETE', '/r/' + two); await wait(300); const still = P.locator('.rtv-list li button', { hasText: 'Swift two' }); if (await still.count()) await still.first().click().catch(() => {}); await wait(2500); return (await row('first there').count()) === 0 })
+await api(A, 'DELETE', '/r/' + one); console.log('problems', [...new Set(problems)].slice(0, 6), 'FAILED', bad); await Promise.all([A, M].map((p) => p.close()))

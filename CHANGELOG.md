@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.0 – 2026-12-24
+
+Everything reacts faster, above all the chat:
+
+- A conversation you have already opened is there at once when you come back to it; what is new follows a moment later
+- What you write and every reaction appear immediately. If the line fails, the text returns to the field
+- Opening a room or a conversation asks the server once instead of three times, and the page asks while it is still loading
+- An open conversation hardly uses the computer any more: only what has changed is drawn again. Long conversations stay smooth while you type
+- Fixed: a message could disappear from view when somebody reacted at the same moment
+- Fixed: a slow answer from the conversation before could show its error in the one you are reading
+
 ## 0.14.1 – 2026-12-24
 
 - The black knight speaks in whole sentences: what can go wrong, and the question you have to answer

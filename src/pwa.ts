@@ -65,6 +65,9 @@ export async function setPush(on: boolean): Promise<PushState> {
 }
 export const badge = (n: number) => { const x = navigator as any; try { (n ? x.setAppBadge?.(n) : x.clearAppBadge?.())?.catch?.(() => {}) } catch { /* not everywhere */ } }
 
+let line = false
+/** New messages come by themselves; nobody has to ask for them. */
+export const pushed = () => line
 /** Where the Nextcloud has its push helper, a new message arrives at once instead of with the next question. */
 export function listen(heard: (room: string) => void) {
 	let push: any
@@ -78,10 +81,10 @@ export function listen(heard: (room: string) => void) {
 		w.onopen = () => { w.send(''); w.send(pre) }
 		w.onmessage = (e) => {
 			const x = String(e.data)
-			if (x === 'authenticated') { wait = 2000; return }
+			if (x === 'authenticated') { wait = 2000; line = true; dispatchEvent(new Event('rtv-chats')); return }
 			if (x.startsWith('roundtable')) { try { heard(JSON.parse(x.slice(10)).room) } catch { /* not for us */ } }
 		}
-		w.onclose = again
+		w.onclose = () => { line = false; again() }
 	}
 	const again = () => { setTimeout(go, wait); wait = Math.min(120000, wait * 2) }
 	go()
