@@ -372,8 +372,10 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	}
 
 	const moments = s.moments.filter((m) => m.callId === s.call?.id)
-	const [map, setMap] = useState(false), [mapFrom, setMapFrom] = useState(''), [joustAsk, setJoustAsk] = useState(false), names = useRef(all); names.current = all
+	const [map, setMap] = useState(false), [mapFrom, setMapFrom] = useState(''), [joustAsk, setJoustAsk] = useState(false), [knightAsk, setKnightAsk] = useState(false), [toldQ, setToldQ] = useState(0), [awayQ, setAwayQ] = useState(false), [awayK, setAwayK] = useState(0), names = useRef(all); names.current = all
 	useEffect(() => call.on('rm', (from) => { const x = names.current.find((p) => p.sid === from); if (x) setMapFrom(x.name) }), [call])
+	useEffect(() => { if (!s.call?.quests) setAwayQ(false) }, [!s.call?.quests])
+	useEffect(() => { if ((s.call?.knight && s.call.knight.state !== 'done') || s.call?.quests) { setMap(false); setKnightAsk(false); setJoustAsk(false) } }, [s.call?.knight?.id, !!s.call?.quests])
 	useEffect(() => { if (s.call?.joust && s.call.joust.state !== 'done') { setMap(false); setJoustAsk(false) } }, [s.call?.joust?.id])
 
 	return <div class={`rtv-stage ${mode}${panel && !mini ? ' with-panel' : ''}${split && !mini ? ' split' : ''}`} ref={stage} onMouseMove={lean}>
@@ -400,6 +402,9 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				{all.length === 1 && !split && !cast && <p class="alone">{t('Nobody else is here yet.')} <button onClick={async () => { try { await navigator.clipboard.writeText(s.room.link); toast(t('Link copied')) } catch { toast(s.room.link) } }}>{t('Copy link')}</button></p>}
 				{free && <p class="free">{t('Nothing left needs you. You may leave.')} <button onClick={() => leave()}>{t('Leave quietly')}</button></p>}
 				{writing && told !== s.call!.id && <p class="tell"><Icon name="quote" />{call.writeMe ? t('What is said here is being written down.') : t('Your voice is not written down.')} <button onClick={() => { setTold(s.call!.id); setPanel('said') }}>{t('Languages')}</button><button onClick={() => { call.writeMe = !call.writeMe; conn.emit(); if (!call.writeMe) toast(t('Your voice is not written down.')); setTold(s.call!.id) }}>{call.writeMe ? t('Not mine') : t('Write mine down')}</button><button onClick={() => setTold(s.call!.id)}>{t('Fine')}</button></p>}
+				{s.call?.quests && awayQ && !group && <p class="tell"><Icon name="banner" />{t('The banners are still hanging.')} <button onClick={() => setAwayQ(false)}>{t('Have a look')}</button></p>}
+				{s.call?.knight && s.call.knight.state !== 'done' && awayK === s.call.knight.id && !group && <p class="tell"><Icon name="knight" />{t('The black knight is still waiting for answers.')} <button onClick={() => setAwayK(0)}>{t('Back to him')}</button></p>}
+				{s.promises > 0 && conn.member && !group && !split && !cast && s.call && !s.call.quests && toldQ !== s.call.id && now - s.call.startedAt < 900 && <p class="tell"><Icon name="banner" />{n('%n promise from an earlier meeting is waiting.', '%n promises from earlier meetings are waiting.', s.promises)} <button onClick={() => { setToldQ(s.call!.id); void attempt(() => conn.act('POST', '/quests', { on: true })) }}>{t('Look together')}</button><button onClick={() => setToldQ(s.call!.id)}>{t('Not now')}</button></p>}
 				{mapFrom && !map && !split && <p class="tell"><Icon name="realm" />{t('{name} shows you the map of this meeting.', { name: mapFrom })} <button onClick={() => { setMapFrom(''); setMap(true) }}>{t('Have a look')}</button><button onClick={() => setMapFrom('')}>{t('Not now')}</button></p>}
 				{call.place && <p class="tell"><Icon name="world" />{t('{name} invites everyone to: {place}', { name: all.find((x) => x.sid === call.place!.from)?.name ?? '', place: backName[call.place.back]() })} <button onClick={() => { const b = call.place!.back; call.place = null; call.setLook({ ...loadLook(), back: b }); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }}>{t('Come along')}</button><button onClick={() => { call.place = null; conn.emit() }}>{t('Stay here')}</button></p>}
 				{call.problem && <p class="bad" role="alert">{problem[call.problem]}</p>}
@@ -413,6 +418,8 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			{!mini && <Merlin x={merlin} conn={conn} s={s} />}{merlin.asking && <AskMerlin conn={conn} close={merlin.shut} on={merlin.on} listen={merlin.listen} show={merlin.show} />}
 			<Grail s={s} conn={conn} call={call} group={group} leave={leave} editing={goal} edit={setGoal} /><SealRite s={s} conn={conn} group={group} />
 			{s.call?.joust && <Later get={() => import('./joust').then((m) => m.JoustRite)} s={s} conn={conn} group={group} />}{joustAsk && <Later get={() => import('./joust').then((m) => m.JoustAsk)} conn={conn} close={() => setJoustAsk(false)} />}
+			{s.call?.knight && <Later get={() => import('./knight').then((m) => m.KnightRite)} s={s} conn={conn} group={group} away={awayK} setAway={setAwayK} />}{knightAsk && <Later get={() => import('./knight').then((m) => m.KnightAsk)} s={s} conn={conn} close={() => setKnightAsk(false)} />}
+			{s.call?.quests && <Later get={() => import('./quests').then((m) => m.QuestHall)} s={s} conn={conn} group={group} away={awayQ} setAway={setAwayQ} />}
 			{map && <Later get={() => import('./realm').then((m) => m.Realm)} s={s} conn={conn} call={call} close={() => setMap(false)} />}
 			<Sky s={s} conn={conn} leave={leave} />{skyAsk && <SkyAsk conn={conn} close={() => setSkyAsk(false)} />}{horn && <HornCall s={s} conn={conn} close={() => setHorn(false)} />}
 			<TimeUp s={s} conn={conn} now={now} />
@@ -444,6 +451,8 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 					(conn.moderator || split) && !cast && { icon: 'groups', label: t('Groups'), hint: t('Split up for a while and come back together.'), run: () => setPanel('groups') },
 					all.length > 1 && { icon: 'sword', label: t('The sword goes round'), hint: t('Whoever holds it has the word and passes it on.'), off: !!sword.held, run: () => { sword.start(); if (layout === 'grid') setLayout('table') } },
 					conn.member && !group && !split && all.length > 1 && { icon: 'joust', label: t('Joust'), hint: t('Two proposals, reasons without names, and one winner.'), off: !!s.call?.joust && s.call.joust.state !== 'done', run: () => setJoustAsk(true) },
+					conn.member && !group && !split && s.realm.can && { icon: 'knight', label: t('The black knight'), hint: t('He looks for the weak points of a decision. Can you answer him?'), off: !!s.call?.knight && s.call.knight.state !== 'done', run: () => setKnightAsk(true) },
+					conn.member && !group && !split && (s.promises > 0 || !!s.call?.quests) && { icon: 'banner', label: t('What became of it?'), hint: t('The promises of earlier meetings, one banner each.'), badge: s.promises, off: !!s.call?.quests && !awayQ, run: () => { if (s.call?.quests) setAwayQ(false); else void attempt(() => conn.act('POST', '/quests', { on: true })) } },
 					{ icon: 'gauge', label: t('Barometer'), hint: t('Everybody shows where they stand, between two ends.'), off: !!gauge.g, run: () => setAsking(true) },
 					{ icon: 'round', label: t('Silent round'), hint: t('All write at the same time, then all answers appear at once.'), run: () => setAsk(true) },
 					conn.member && s.members.some((m) => !inside.some((x) => x.actor === m.id)) && { icon: 'horn', label: t('Blow the horn'), hint: t('Call in somebody who is missing, and say why.'), run: () => setHorn(true) }],

@@ -74,7 +74,7 @@ class HomeController extends Base {
 			}
 			$names = array_column($rows, null, 'id');
 			$tasks = [];
-			foreach ($this->db->all('rtv_moments', ['assignee' => $this->userId, 'kind' => 'task', 'task_uri' => ''], 'id', true, 20) as $m) {
+			foreach ($this->db->all('rtv_moments', ['assignee' => $this->userId, 'kind' => 'task', 'task_uri' => '', 'fate' => ''], 'id', true, 20) as $m) {
 				if (isset($names[$m['room_id']])) {
 					$tasks[] = ['id' => $m['id'], 'title' => $m['body'], 'due' => $m['due'], 'room' => $names[$m['room_id']]['name'], 'token' => $names[$m['room_id']]['token']];
 				}
@@ -124,6 +124,9 @@ class HomeController extends Base {
 	public function task(int $id): JSONResponse {
 		return $this->answer(function () use ($id): array {
 			$m = $this->db->one('rtv_moments', ['id' => $id, 'assignee' => $this->userId]) ?? throw new Refused('not_found', 404);
+			if ((string)$m['fate'] !== '') {
+				throw new Refused('not_now', 409);
+			}
 			$room = $this->db->one('rtv_rooms', ['id' => $m['room_id']]);
 			return ['added' => $this->meetings->takeTask($m, $room, $this->userId)];
 		});

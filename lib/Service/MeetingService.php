@@ -27,6 +27,7 @@ class MeetingService {
 		private GroupService $groups,
 		private CastService $cast,
 		private MediaService $media,
+		private KnightService $knights,
 		private IStatusManager $status,
 		private LoggerInterface $logger,
 	) {
@@ -164,6 +165,7 @@ class MeetingService {
 			$this->db->delete('rtv_jousts', ['id' => $j['id']]);
 		}
 		$this->db->update('rtv_calls', ['jousting' => 0], ['id' => $call['id']]);
+		$this->knights->close($room, $call);
 		$by = new Actor($call['starter'], $call['starter_name'], null, 'member');
 		$this->rooms->system($room, $by, 'call_ended', ['seconds' => $now - $call['started_at'], 'people' => count(json_decode($call['people'], true) ?: [])]);
 		$this->notifier->withdraw($room);

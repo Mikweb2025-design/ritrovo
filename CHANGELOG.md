@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 – 2026-12-24
+
+- New: **the black knight**. Call him before a decision counts. He rides out of the fog and names its three weakest points; the table answers. A good answer cracks his armour, and when all three are parried he burns away: your decision holds. What nobody can answer is kept as an open question. An AI speaks for him, and the last word is always yours (needs an AI service)
+- New: **what became of it?** The next meeting begins with the promises of earlier ones, each on a banner in the hall. Done, later, needs help, no longer needed: one click, and the banner turns to gold. If the task is in your own Nextcloud task list, it is ticked off or moved there too; nobody touches the list of somebody else
+- Writing the meeting notes again no longer touches a task somebody has already settled, moved or taken
+- Both are in the meeting notes: the objections with their answers, and what became of every promise
+
 ## 0.13.0 – 2026-12-24
 
 - New: **the map of the realm**. What you talk about rises out of the sea as a landscape in three dimensions: castles for what is settled, villages for ideas, tents for open questions, a volcano for every danger, and roads between what belongs together. Click on a place to read the very words it came from. Turn it, come closer, show it to everybody, and look at it again after the meeting. It grows while you speak (needs the transcript and an AI service); without them it is drawn from your topics and decisions

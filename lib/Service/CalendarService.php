@@ -300,6 +300,65 @@ class CalendarService {
 	}
 
 	/** Puts a task into the user's own task list. @return string|null object uri */
+	/** Finds a task this app has written into somebody's own list. @return array{int,string,VCalendar}|null */
+	private function task(string $uid, string $uri): ?array {
+		$backend = Server::get(CalDavBackend::class);
+		foreach ($backend->getCalendarsForUser($this->principal($uid)) as $c) {
+			$o = ($c['{http://owncloud.org/ns}owner-principal'] ?? $this->principal($uid)) === $this->principal($uid) ? $backend->getCalendarObject($c['id'], $uri) : null;
+			$v = $o ? \Sabre\VObject\Reader::read($o['calendardata']) : null;
+			if ($v instanceof VCalendar && isset($v->VTODO)) {
+				return [(int)$c['id'], $uri, $v];
+			}
+		}
+		return null;
+	}
+
+	/** When it was ticked off in the task list; 0 if it was not. */
+	public function taskDone(string $uid, string $uri): int {
+		try {
+			$todo = $this->task($uid, $uri)[2]->VTODO ?? null;
+			return (string)($todo->STATUS ?? '') !== 'COMPLETED' ? 0 : (isset($todo->COMPLETED) ? max(1, $todo->COMPLETED->getDateTime()->getTimestamp()) : 1);
+		} catch (\Throwable $ex) {
+			$this->logger->info('Round Table could not read a task', ['app' => 'roundtable', 'exception' => $ex]);
+			return 0;
+		}
+	}
+
+	/** Ticks a task off or on again, or moves its day and leaves the rest as it is. */
+	public function changeTask(string $uid, string $uri, bool $done, string $due): void {
+		try {
+			$x = $this->task($uid, $uri);
+			if ($x === null) {
+				return;
+			}
+			$todo = $x[2]->VTODO;
+			if (isset($todo->RRULE)) {
+				return; // one meeting does not decide about a whole series
+			}
+			$now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+			if ($due === '' || (string)($todo->STATUS ?? '') === 'COMPLETED') {
+				$todo->STATUS = $done ? 'COMPLETED' : 'NEEDS-ACTION';
+				$todo->{'PERCENT-COMPLETE'} = $done ? '100' : '0';
+				unset($todo->COMPLETED);
+				if ($done) {
+					$todo->add('COMPLETED', $now);
+				}
+			}
+			$todo->DTSTAMP = $now;
+			$todo->{'LAST-MODIFIED'} = $now;
+			if ($due !== '') {
+				if (isset($todo->DTSTART) && ($todo->DTSTART->hasTime() || $todo->DTSTART->getDateTime()->format('Y-m-d') > $due)) {
+					unset($todo->DTSTART); // a start with a time, or after the end, would make the task invalid
+				}
+				unset($todo->DUE, $todo->DURATION);
+				$todo->add('DUE', str_replace('-', '', $due), ['VALUE' => 'DATE']);
+			}
+			Server::get(CalDavBackend::class)->updateCalendarObject($x[0], $x[1], $x[2]->serialize());
+		} catch (\Throwable $ex) {
+			$this->logger->warning('Round Table could not change the task', ['app' => 'roundtable', 'exception' => $ex]);
+		}
+	}
+
 	public function addTask(string $uid, string $title, string $due, string $note): ?string {
 		try {
 			$backend = Server::get(CalDavBackend::class);

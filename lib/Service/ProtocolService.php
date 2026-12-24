@@ -91,6 +91,16 @@ class ProtocolService {
 		}
 	}
 
+	/** Somebody has done something with it: it stays as it is, however often the notes are written again. */
+	private static function touched(array $m): bool {
+		return (string)$m['task_uri'] !== '' || $m['sealed'] !== 0 || $m['replaced_by'] !== 0 || $m['fate_at'] !== 0;
+	}
+
+	private static function alike(string $a, string $b): bool {
+		similar_text(mb_strtolower($a), mb_strtolower($b), $percent);
+		return $percent >= 80;
+	}
+
 	private function make(#[\SensitiveParameter] array $ai, array $room, array $call, array $lines): array {
 		$langs = array_count_values(array_filter(array_map(fn ($x) => (string)($x['lang'] ?? ''), $lines)));
 		arsort($langs);
@@ -98,7 +108,7 @@ class ProtocolService {
 		$tongue = $lang === '' ? 'the language of the transcript' : (class_exists(\Locale::class) ? (\Locale::getDisplayLanguage($lang, 'en') ?: $lang) : $lang);
 		$people = array_values(array_unique(array_merge(json_decode($call['people'], true) ?: [], array_column($lines, 'actor_name'))));
 		$points = array_filter($this->db->all('rtv_points', ['room_id' => $room['id']], 'ord'), fn ($p) => $p['state'] === 'done' || $p['state'] === 'active');
-		$noted = array_filter($this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']]), fn ($m) => $m['actor'] !== self::WRITER);
+		$noted = array_filter($this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']]), fn ($m) => $m['actor'] !== self::WRITER || self::touched($m));
 		$titles = array_column($points, 'title', 'id');
 		$said = [];
 		$who = $point = null;
@@ -199,10 +209,10 @@ class ProtocolService {
 			array_map(fn ($b) => ['question', $b, '', ''], $x['open']));
 		$this->db->transaction(function () use ($room, $call, $x, $rows): void {
 			// Written again: the old ones go, except those somebody has already taken into their task list.
-			$this->db->delete('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'], 'actor' => self::WRITER, 'task_uri' => '', 'replaced_by' => 0, 'sealed' => 0]);
+			$this->db->delete('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'], 'actor' => self::WRITER, 'task_uri' => '', 'replaced_by' => 0, 'sealed' => 0, 'fate_at' => 0]);
 			$kept = array_column($this->db->all('rtv_moments', ['call_id' => $call['id'], 'actor' => self::WRITER]), 'body');
 			foreach ($rows as [$kind, $body, $who, $due]) {
-				if (!in_array($body, $kept, true)) {
+				if (!array_filter($kept, fn ($k) => self::alike((string)$k, $body))) {
 					$this->db->insert('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'], 'point_id' => 0, 'kind' => $kind, 'body' => $body, 'assignee' => $who, 'due' => $due,
 						'actor' => self::WRITER, 'actor_name' => 'AI', 'created_at' => $call['ended_at'], 'task_uri' => '']);
 				}

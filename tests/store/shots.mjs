@@ -102,6 +102,15 @@ const parts = {
 		await go(A, 'first', 1, 'x'); await go(M, 'first', 2, 'y'); await go(S, 'first', 2, 'z'); await go(J, 'first', 2); await go(M, 'second', 1); await go(S, 'second', 1); await go(J, 'second', 2); await A.page.locator('.rtv-joust.second').waitFor(); await sleep(1500); await go(A, 'second', 1)
 		await A.page.locator('.rtv-joust.fin').waitFor({ timeout: 15000 }); await A.page.mouse.move(800, 896); await sleep(260); await shot(A, 'joust'); await api(A, 'DELETE', R); await Promise.all(all.map((p) => p.close()))
 	},
+	async knight() {
+		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S] = all, php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'php', '/tmp/merlin.php', ...a]); await A.app(); execFileSync('docker', ['cp', '-q', new URL('../e2e/merlin.php', import.meta.url).pathname, 'nc-roundtable:/tmp/merlin.php']); php('ai')
+		const r = await api(A, 'POST', '/rooms', { name: 'Summer party', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), R = '/r/' + r.token, task = (b) => api(A, 'POST', R + '/moments', { kind: 'task', ...b }), started = () => A.page.waitForFunction(() => window.__rtvCall && document.querySelector('.rtv-stage')).then(() => sleep(1500))
+		await enter(A, r.token); await started(); await task({ body: 'Order fifty lanterns for the harbour', assignee: 'jonas' }); await task({ body: 'Find out what a band costs', assignee: 'sofia', due: '2027-01-15' }); await task({ body: 'Send the letter to the neighbours', assignee: 'marco', due: '2027-01-08' }); await task({ body: 'Ask the town hall for two tents', assignee: 'anna' }); await api(A, 'POST', R + '/call/end'); await sleep(1500)
+		for (const p of all) await enter(p, r.token)
+		await started(); await api(A, 'POST', R + '/quests', { on: true }); await A.page.locator('.rtv-quests .banner').nth(3).waitFor(); await sleep(3000); const q = (await api(A, 'GET', R + '/state')).call.quests; await api(A, 'POST', `${R}/quests/${q.find((x) => x.who === 'anna').id}`, { what: 'done' }); await A.page.mouse.move(800, 896); await sleep(650); await shot(A, 'quests'); await api(A, 'POST', R + '/quests', { on: false })
+		const { id } = await api(A, 'POST', R + '/knight', { body: 'We celebrate in the harbour garden on 20 June.' }); await A.page.locator('.rtv-knight.fight li').first().waitFor(); await api(A, 'POST', `${R}/knight/${id}`, { blow: 0, text: 'We hire two tents. Anna asks the town hall this week.' }); await sleep(3500); await shot(A, 'knight')
+		await api(A, 'DELETE', R); php('noai'); await Promise.all(all.map((p) => p.close()))
+	},
 	async realm() {
 		const A = await person('anna', size), php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'php', '/tmp/merlin.php', ...a]); await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Summer party', kind: 'space' }), R = '/r/' + r.token; execFileSync('docker', ['cp', '-q', new URL('../e2e/merlin.php', import.meta.url).pathname, 'nc-roundtable:/tmp/merlin.php']); php('ai')

@@ -126,7 +126,7 @@ class MinutesService {
 			$sections[] = ['title' => ($r['sky'] === 1 ? $l->t('Lanterns: %s', [$this->line($r['question'])]) : $l->t('Silent round: %s', [$this->line($r['question'])])),
 				'items' => array_map(fn ($a) => $this->line($a['actor_name']) . ': ' . $this->line($a['body']), $this->db->all('rtv_answers', ['round_id' => $r['id']]))];
 		}
-		array_push($sections, ...$this->jousts($room, $call, $l));
+		array_push($sections, ...$this->jousts($room, $call, $l), ...$this->trials($room, $call, $l));
 		if (($call['summary'] ?? '') !== '') {
 			$sections[] = ['title' => $l->t('Summary, written by a machine from the transcript'), 'items' => array_values(array_filter(array_map(fn ($x) => $this->line(ltrim($x, " -*•#\t")), explode("\n", $call['summary']))))];
 		}
@@ -166,7 +166,7 @@ class MinutesService {
 		if (($written['next'] ?? '') !== '') {
 			$sections[] = ['title' => $l->t('What comes next'), 'items' => [$this->line($written['next'])]];
 		}
-		array_push($sections, ...$this->jousts($room, $call, $l));
+		array_push($sections, ...$this->jousts($room, $call, $l), ...$this->trials($room, $call, $l));
 		return $sections;
 	}
 
@@ -186,7 +186,7 @@ class MinutesService {
 	/** Saves the minutes in the files of the member who started the call. @return array{fileId:int,uid:string,name:string,mime:string,size:int}|null */
 	public function store(array $room, array $call): ?array {
 		$noted = $this->db->count('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']])
-			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']]) + $this->db->count('rtv_jousts', ['room_id' => $room['id'], 'call_id' => $call['id'], 'state' => 'done'])
+			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']]) + $this->db->count('rtv_jousts', ['room_id' => $room['id'], 'call_id' => $call['id'], 'state' => 'done']) + count($this->trials($room, $call, $this->l10n->get('roundtable')))
 			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']) + (($call['summary'] ?? '') !== '' ? 1 : 0) + ((string)($call['grail'] ?? '') !== '' ? 1 : 0);
 		if ($noted === 0) {
 			return null;
@@ -340,6 +340,29 @@ class MinutesService {
 				}
 			}
 			$out[] = ['title' => $l->t('Joust: %1$s or %2$s', $sides), 'items' => $items];
+		}
+		return $out;
+	}
+
+	/** What became of earlier promises, and what the black knight had to say. @return list<array{title:string,items:list<string>}> */
+	private function trials(array $room, ?array $call, IL10N $l): array {
+		if ($call === null) {
+			return [];
+		}
+		$out = [];
+		$items = [];
+		foreach ($this->db->all('rtv_moments', ['room_id' => $room['id'], 'kind' => 'task', 'fate_at' => ['>', $call['started_at'] - 1]]) as $m) {
+			if ($m['call_id'] === $call['id'] || ($call['ended_at'] > 0 && $m['fate_at'] > $call['ended_at'])) {
+				continue;
+			}
+			$items[] = ($m['fate'] === 'done' ? '[x] ' : '[ ] ') . $this->line($m['body']) . ($m['assignee'] !== '' ? ' → ' . $this->rooms->name($m['assignee']) : '')
+				. ($m['fate'] === 'dropped' ? ' – ' . $l->t('no longer needed') : ($m['fate'] === '' && $m['due'] !== '' ? ' (' . $m['due'] . ')' : ''));
+		}
+		if ($items) {
+			$out[] = ['title' => $l->t('Promises from earlier'), 'items' => $items];
+		}
+		foreach (KnightService::done($this->db, $room['id'], $call['id']) as $k) {
+			$out[] = ['title' => $l->t('Black knight: %s', [$this->line($k['body'])]), 'items' => array_map(fn ($b) => $this->line($b['text']) . ' – ' . ($b['state'] === 'stands' ? $l->t('still open') : $this->line($b['answer']) . ' (' . $this->line($b['by']) . ')'), $k['blows'])];
 		}
 		return $out;
 	}

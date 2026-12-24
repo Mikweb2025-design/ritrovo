@@ -8,6 +8,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 | | |
 |---|---|
+| ![The black knight challenges a decision](docs/store/knight.jpg) | ![The promises of earlier meetings](docs/store/quests.jpg) |
 | ![The map of what you talk about](docs/store/realm.jpg) | ![Two proposals, one winner](docs/store/joust.jpg) |
 | ![A chat on every device](docs/store/chat.jpg) | ![Rooms behind you](docs/store/rooms.jpg) |
 | ![A round table for every room](docs/store/hall.jpg) | ![Your rooms at a glance](docs/store/home.jpg) |
@@ -24,6 +25,8 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 - **A chat that is an app on your phone.** Private conversations, groups and threads, files, voice messages, send later, messages that disappear, search across everything, and a call or a meeting link with one click. Install it on iPhone, Android or a computer straight from the page; new messages arrive even when it is closed.
 - **A real round table.** Every room is a hall in three dimensions, with coloured windows and candle light: the topics lie on the table, as wide as their minutes, and everybody has a throne around it.
+- **The black knight.** before a decision counts, call him. He names its three weakest points, and the table answers. When all three are parried he burns away and your decision holds; what nobody can answer is kept as an open question.
+- **What became of it?** Every meeting can begin with the promises of earlier ones, each on a banner in the hall. One click, and it is fulfilled, put off or no longer needed, in your own task list too.
 - **The map of the realm.** What you talk about rises out of the sea as a landscape: castles for what is settled, villages for ideas, tents for open questions, volcanoes for dangers. Click on a place to read the words it came from.
 - **The joust.** Two proposals ride against each other. Everybody takes a side in secret and says why, all read the reasons without names and choose once more. The losing shield bursts, and you see how many were convinced.
 - **The grail.** Say what a meeting is for. A golden cup fills while you get there and names the one thing that is still missing. When most of you say that you are there, it lights up and gives you the rest of the time back.
