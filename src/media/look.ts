@@ -1,5 +1,6 @@
 import { SKIES } from '../air'
 import { asset } from '../nc'
+import { pixels } from '../pixels'
 import { COPY, frameFor, MATTE, MERGE, NEAR, TH, tidy, TW, WHOLE, type Box } from './cut'
 
 /**
@@ -79,7 +80,7 @@ let kept = ''
 export const ownPicture = () => { try { return localStorage.getItem('roundtable.picture') || kept } catch { return kept } }
 /** The picture stays on this computer, made small enough to be kept. */
 export async function keepPicture(f: Blob) {
-	const b = await createImageBitmap(f), c = document.createElement('canvas'), k = Math.max(1280 / b.width, 720 / b.height)
+	const b = await pixels(f), c = document.createElement('canvas'), k = Math.max(1280 / b.width, 720 / b.height)
 	c.width = 1280; c.height = 720
 	c.getContext('2d')!.drawImage(b, (1280 - b.width * k) / 2, (720 - b.height * k) / 2, b.width * k, b.height * k)
 	kept = c.toDataURL('image/jpeg', 0.82)

@@ -1058,7 +1058,6 @@ OC.L10N.register(
     "You are alone: you hear your own words translated.": "Sei da solo: senti le tue parole tradotte.",
     "via media server": "via media server",
     "direct, end to end": "diretta, end-to-end",
-    "On the table": "Sul tavolo",
     "Other side": "Altro lato",
     "Step out of the picture": "Esci dall'immagine",
     "Stand in front of it": "Mettiti davanti",
