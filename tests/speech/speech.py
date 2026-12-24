@@ -27,6 +27,11 @@ class H(http.server.BaseHTTPRequestHandler):
             import re
             old, now = text.split("Being said now:"); hit = next(((int(m[1]), m[2]) for m in re.finditer(r"^(\d+) \([\d-]+\): (.*)$", old, re.M) if "lantern" in m[2].lower() and "lantern" in now.lower()), None)
             t = json.dumps({"id": hit[0] if hit else 0, "how": ("against" if "blue" in now.lower() else "same") if hit else "none", "why": "Now the lanterns would be blue instead of gold." if hit else ""})
+        if task.startswith("You draw a map"):
+            import re
+            said = text.split("Said:")[1]; at = lambda w: next((int(m[1]) for m in re.finditer(r"^\[(\d+)\] (.*)$", said, re.M) if w in m[2].lower()), 0)
+            full = [("venue", "Harbour garden", "agreed", 4, "The party takes place in the harbour garden.", "garden", ["budget"]), ("budget", "Budget", "open", 3, "Three thousand euros are not enough for everything yet.", "budget", ["music"]), ("music", "Live band", "idea", 3, "A band would be nice, somebody has to ask.", "band", ["venue"]), ("weather", "Thunderstorm", "risk", 4, "If it rains there is no roof.", "rain", ["venue", "tents"]), ("tents", "Tents", "idea", 2, "Two big tents could be hired.", "tents", []), ("food", "Barbecue", "agreed", 3, "Everybody brings something for the grill.", "grill", ["budget"]), ("date", "20 June", "agreed", 5, "The date is fixed.", "june", ["venue"])]
+            t = json.dumps({"places": [{"id": i, "name": n, "kind": k, "size": s, "note": o, "line": at(w), "roads": r} for i, n, k, s, o, w, r in full if at(w)] + [{"id": "", "name": "x"}, "junk", {"id": "far", "name": "<b>Far</b>", "kind": "nonsense", "line": 999999, "roads": ["nowhere", 3]}][:2]})
         if task.startswith("You judge how close"):
             said = text.split("Said:")[1].lower(); n = sum(w in said for w in ("date", "place", "budget"))
             t = json.dumps({"fill": round(n * 100 / 3), "left": "" if n > 2 else "The budget is still open." if n else "Date, place and budget are open."})

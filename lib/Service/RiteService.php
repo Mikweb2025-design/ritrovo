@@ -28,12 +28,12 @@ class RiteService {
 	}
 
 	/** Everybody who is in the call now, once each, whatever number of windows they have open. Who is in a group is missing at the table, not gone. @return array<string,string> */
-	private function table(array $room): array {
+	public function table(array $room): array {
 		$sessions = $this->db->all('rtv_sessions', ['room_id' => $room['id'], 'in_call' => 1, 'admitted' => 1]);
 		return array_column($this->cast->stage($room, $sessions), 'actor_name', 'actor');
 	}
 
-	private function seated(array $room, Actor $me): array {
+	public function seated(array $room, Actor $me): array {
 		$table = $this->table($room);
 		if (!isset($table[$me->id])) {
 			throw new Refused('not_now', 409);

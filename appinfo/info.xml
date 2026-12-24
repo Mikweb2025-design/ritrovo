@@ -33,6 +33,8 @@
 * **Fair hands:** whoever spoke least comes first. **Silent round:** all answers are turned over at once.
 * Decisions, tasks and open questions with one key; latecomers see what they missed; “nothing left needs you” tells you when you may go.
 * **The grail:** say what a meeting is for. A golden cup fills while you get there and names the one thing that is still missing. When most of you say that you are there, it lights up and gives you the rest of the time back.
+* **The map of the realm:** what you talk about rises out of the sea as a landscape: castles for what is settled, villages for ideas, tents for open questions, volcanoes for dangers. Click on a place to read the words it came from.
+* **The joust:** two proposals ride against each other. Everybody takes a side in secret and says why, all read the reasons without names and choose once more. The losing shield bursts, and you see how many were convinced.
 * **The seal:** everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
 * **Lanterns:** end together. Everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
 * **The horn:** call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
@@ -48,7 +50,7 @@
 * **Quiet signs:** “Slower, please”, “I lost the thread”. The speaker sees how many, not who.
 * **Constellation:** whoever talks more moves to the middle, and lines of light show who answers whom.
 * **Point at a shared screen:** hold the mouse button and a light in your colour runs across it for all.
-* **Backgrounds and filters:** blur, an office, a conference room, a study, a stage, the hall of the round table or a knight's chamber, 13 places that move by themselves, your own picture, 15 filters, snow or gold dust in the air, better light. Worked out on your own computer. **Invite everybody to the same place**, and whoever leaves the chair is shown as “Back in a moment”.
+* **Backgrounds and filters:** blur, an office, a conference room, a study, a gallery, a news studio, an office in the mountains, a stage, the hall of the round table or a knight's chamber, 13 places that move by themselves, your own picture, 15 filters, snow or gold dust in the air, better light. Worked out on your own computer. **Invite everybody to the same place**, and whoever leaves the chair is shown as “Back in a moment”.
 * **Barometer:** everybody puts their face between two poles, and the room sees live how far it agrees.
 * Screen sharing, reactions, guests by link with a lobby, push to talk, keyboard control.
 * **Recording** into your own files.
@@ -69,7 +71,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.12.0</version>
+	<version>0.13.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>RoundTable</namespace>
@@ -80,15 +82,15 @@
 	<bugs>https://github.com/Mikweb2025-design/roundtable/issues</bugs>
 	<repository type="git">https://github.com/Mikweb2025-design/roundtable.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/cover.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/realm.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/joust.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/hall.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chat.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/rooms.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/grail.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/sky.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/merlin.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chair.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/stream.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/calendar.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>

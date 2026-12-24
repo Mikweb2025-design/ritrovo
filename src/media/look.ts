@@ -5,7 +5,7 @@ import { asset } from '../nc'
  * What the camera shows: another place behind the person, softer light, a filter. All of it happens in this browser,
  * before the picture leaves it. Until the outline of the person is known, only the background is sent, never the real room.
  */
-export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'forest', 'beach', 'skyline', 'orbit', 'office', 'evening', 'plaster', 'reception', 'meeting', 'lounge', 'bookwall', 'brick', 'podcast', 'garden', 'stage', 'hall', 'chamber', 'own'] as const
+export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'forest', 'beach', 'skyline', 'orbit', 'office', 'evening', 'plaster', 'reception', 'meeting', 'lounge', 'bookwall', 'brick', 'podcast', 'garden', 'stage', 'slate', 'gallery', 'news', 'panelled', 'clinic', 'alps', 'hall', 'chamber', 'own'] as const
 export type Back = typeof BACKS[number]
 export const FILTERS = ['none', 'warm', 'cool', 'mono', 'film', 'dream', 'comic', 'neon', 'vintage', 'sketch', 'paint', 'pop', 'pixel', 'vhs', 'holo', 'heat'] as const
 export type Filter = typeof FILTERS[number]
@@ -17,7 +17,7 @@ export interface Look { back: Back, filter: Filter, light: boolean, aura: boolea
 const PLAIN: Look = { back: 'none', filter: 'none', light: false, aura: false, air: 'none', power: 1 }
 const PLACES: Back[] = ['dusk', 'aurora', 'sea', 'cosmos', 'rain', 'studio', 'shelves', 'winter', 'loft', 'forest', 'beach', 'skyline', 'orbit']
 /** Rooms that stand still, built and rendered for this app (tests/store/places.py). */
-export const WORK: Back[] = ['office', 'evening', 'plaster', 'reception', 'meeting', 'lounge', 'bookwall', 'brick', 'podcast', 'garden', 'stage'], KNIGHTS: Back[] = ['hall', 'chamber'], NATURE = PLACES
+export const WORK: Back[] = ['office', 'evening', 'alps', 'plaster', 'slate', 'reception', 'meeting', 'lounge', 'panelled', 'bookwall', 'gallery', 'clinic', 'brick', 'garden', 'podcast', 'news', 'stage'], KNIGHTS: Back[] = ['hall', 'chamber'], NATURE = PLACES
 const isRoom = (b: Back) => WORK.includes(b) || KNIGHTS.includes(b)
 export const roomPicture = (b: Back, small = false) => asset(`img/places/${b}${small ? '-s' : ''}.jpg`)
 /** Where the sign hangs in the reception: x, y, width and height as parts of the picture. */

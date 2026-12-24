@@ -126,6 +126,7 @@ class MinutesService {
 			$sections[] = ['title' => ($r['sky'] === 1 ? $l->t('Lanterns: %s', [$this->line($r['question'])]) : $l->t('Silent round: %s', [$this->line($r['question'])])),
 				'items' => array_map(fn ($a) => $this->line($a['actor_name']) . ': ' . $this->line($a['body']), $this->db->all('rtv_answers', ['round_id' => $r['id']]))];
 		}
+		array_push($sections, ...$this->jousts($room, $call, $l));
 		if (($call['summary'] ?? '') !== '') {
 			$sections[] = ['title' => $l->t('Summary, written by a machine from the transcript'), 'items' => array_values(array_filter(array_map(fn ($x) => $this->line(ltrim($x, " -*•#\t")), explode("\n", $call['summary']))))];
 		}
@@ -165,6 +166,7 @@ class MinutesService {
 		if (($written['next'] ?? '') !== '') {
 			$sections[] = ['title' => $l->t('What comes next'), 'items' => [$this->line($written['next'])]];
 		}
+		array_push($sections, ...$this->jousts($room, $call, $l));
 		return $sections;
 	}
 
@@ -184,7 +186,7 @@ class MinutesService {
 	/** Saves the minutes in the files of the member who started the call. @return array{fileId:int,uid:string,name:string,mime:string,size:int}|null */
 	public function store(array $room, array $call): ?array {
 		$noted = $this->db->count('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']])
-			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']])
+			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']]) + $this->db->count('rtv_jousts', ['room_id' => $room['id'], 'call_id' => $call['id'], 'state' => 'done'])
 			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']) + (($call['summary'] ?? '') !== '' ? 1 : 0) + ((string)($call['grail'] ?? '') !== '' ? 1 : 0);
 		if ($noted === 0) {
 			return null;
@@ -318,5 +320,27 @@ class MinutesService {
 			}
 		}
 		return $sent;
+	}
+
+	/** @return list<array{title:string,items:list<string>}> */
+	private function jousts(array $room, ?array $call, IL10N $l): array {
+		$out = [];
+		foreach ($this->db->all('rtv_jousts', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0, 'state' => 'done']) as $j) {
+			$lances = $this->db->all('rtv_lances', ['joust_id' => $j['id']]);
+			usort($lances, fn ($x, $y) => strcmp((string)$x['why'], (string)$y['why'])); // not in the order in which they were given
+			$n = JoustService::count($lances);
+			$sides = [$this->line((string)$j['side_a']), $this->line((string)$j['side_b'])];
+			$items = [$n['winner'] === 0 ? $l->t('Undecided') : $l->t('Won: %s', [$sides[$n['winner'] - 1]])];
+			foreach ($sides as $i => $side) {
+				$items[] = $l->t('%1$s: %2$s votes, %3$s before the reasons were read', [$side, $n['after'][$i], $n['before'][$i]]);
+				foreach ($lances as $x) {
+					if ($x['before_side'] === $i + 1 && (string)$x['why'] !== '') {
+						$items[] = $side . ' – ' . $this->line((string)$x['why']);
+					}
+				}
+			}
+			$out[] = ['title' => $l->t('Joust: %1$s or %2$s', $sides), 'items' => $items];
+		}
+		return $out;
 	}
 }

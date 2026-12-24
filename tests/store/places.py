@@ -371,9 +371,93 @@ def garden():
 	box(3.15, 3.55, .0, .9, .5, .46, oak, .012); vase(3.05, 3.55, .46, .11, .30, mat('cream', (.82, .76, .66), .6), 7, 8); armchair(-3.05, 3.15, .45, mat('sand', (.55, .44, .32), .95), black); [cyl(x, 3.0, 2.93, .05, .02, mat('spot', (1, .85, .66), glow=18)) for x in (-1.6, 0, 1.6)]; [area(x, 2.95, 2.9, .5, .2, 44, (1, .90, .76), (x, 3.85, 1.2)) for x in (-1.6, 0, 1.6)]
 	area(-3.4, 1.2, 1.9, 1.6, 2.4, 66, (.88, .94, 1), (.4, 3.9, 1.2)); area(1.4, .3, 2.8, 3, 1.6, 34, (1, .92, .82), (.3, 3.9, 1)); return 0.
 
-SCENES = dict(office=office, evening=evening, plaster=plaster, bookwall=bookwall, brick=brick, podcast=podcast, reception=reception, garden=garden, meeting=meeting, lounge=lounge, stage=stage, hall=hall, chamber=chamber)
+def slate():
+	"""One dark wall of slate, a line of light and a single branch: nothing that distracts."""
+	oak, black = mat('oak', (.40, .24, .125), .4, kind='woodx', scale=2.4, second=(.26, .15, .07), clear=.2), mat('black', (.018, .018, .02), .35, .6); st = mat('slatew', (.060, .068, .078), .62, kind='n', scale=1.7, second=(.032, .037, .044), bump=.22)
+	room(8, 4, 3.0, mat('side', (.10, .11, .12), .85), mat('dfloor', (.17, .10, .06), .28, kind='wood', scale=1.7, second=(.10, .058, .032), clear=.5), mat('ceil3', (.12, .125, .13), .9), back=False)
+	random.seed(3); [box(-4 + (i + .5) * 1.34, 4.06 - .012 * random.random(), z, 1.328, .10, h - .012, st, .004) for i in range(6) for z, h in ((0, 1.0), (1.0, 1.0), (2.0, 1.0))]
+	box(0, 3.99, 2.93, 8, .06, .02, mat('led', (1, .70, .42), glow=16), 0); area(0, 3.86, 2.9, 7.6, .10, 46, (1, .72, .46), (0, 4.0, .6))
+	box(1.7, 3.72, .34, 3.3, .44, .40, oak, .012); box(1.7, 3.80, .325, 3.1, .02, .012, mat('led', (1, .70, .42), glow=16), 0); vase(2.75, 3.70, .74, .15, .40, mat('cream', (.80, .75, .66), .65), 10, 6); vase(2.30, 3.66, .74, .085, .17, mat('clay', (.50, .25, .15), .75)); [box(.72, 3.70, .74 + i * .036, .32 - i * .025, .22, .034, mat('sb%d' % i, c, .7), .004) for i, c in enumerate([(.60, .55, .46), (.08, .12, .16), (.40, .14, .06)])]
+	armchair(-2.45, 3.15, .4, mat('greyv', (.30, .31, .32), .95, kind='n', scale=60, second=(.23, .24, .25), bump=.3), black); area(-3.2, .8, 2.2, 1.4, 2, 84, (.74, .84, 1), (0, 4, 1.2)); area(1.5, .3, 2.8, 3, 1.4, 52, (1, .86, .72), (.5, 4, 1)); return 0.
+def canvas(x, y, z, w, h, seed, ground, inks):
+	"""A large painting: fields of colour with a hand in them."""
+	random.seed(seed); box(x, y, z, w + .05, .05, h + .05, mat('float', (.05, .045, .04), .6), .003); box(x, y - .02, z + .025, w, .05, h, mat('ground%d' % seed, ground, .9, kind='n', scale=2.2, second=[k * .82 for k in ground], bump=.15), .002)
+	for i, (a, b, u, v, c) in enumerate(inks):
+		k = 22; pts = [(x + (a + u * math.cos(t) * (1 + .10 * math.sin(3 * t + seed + i))) * w, z + (b + v * math.sin(t) * (1 + .12 * math.cos(2 * t + i))) * h) for t in [2 * math.pi * j / k for j in range(k)]]
+		pts = [(min(x + w * .47, max(x - w * .47, px)), min(z + h * .97, max(z + h * .05, pz))) for px, pz in pts]; flat(pts, mat('paint%d%d' % (seed, i), c, .75, kind='n', scale=7, second=[q * .7 for q in c], bump=.25), thick=.006, at=(0, y - .050 - i * .004, 0))
+def gallery():
+	"""White walls, large paintings, light from above."""
+	white = mat('gal', (.80, .79, .77), .92); black = mat('black', (.018, .018, .02), .35, .6); room(11, 5.4, 3.7, white, mat('concl', (.42, .41, .395), .22, kind='n', scale=1.3, second=(.35, .34, .33), clear=.5), mat('white2', (.74, .73, .71), .9))
+	canvas(-2.75, 5.32, .85, 2.5, 1.95, 1, (.78, .70, .56), [(-.12, .52, .28, .33, (.62, .16, .07)), (.22, .60, .17, .24, (.05, .10, .17)), (.10, .26, .30, .11, (.80, .52, .16))]); canvas(2.35, 5.32, .85, 2.9, 1.95, 2, (.07, .13, .20), [(.16, .56, .24, .34, (.83, .60, .30)), (-.22, .42, .20, .28, (.70, .74, .72)), (-.02, .24, .34, .08, (.55, .13, .07))])
+	box(5.0, 3.0, 0, .12, 3.0, 3.7, white, 0)
+	oak = mat('oak', (.42, .26, .135), .4, kind='woodx', scale=2.4, second=(.28, .165, .08), clear=.2); box(-.35, 4.0, .36, 1.7, .46, .09, oak, .01); [box(-.35 + a, 4.0, 0, .06, .42, .36, black, .004) for a in (-.7, .7)]
+	box(4.05, 4.55, 0, .52, .52, 1.02, white, .006); ring(4.05, 4.55, 1.30, .19, .052, mat('bronze', (.50, .27, .10), .28, 1), (math.pi / 2, .5, .3)); cyl(4.05, 4.55, 1.02, .09, .05, black)
+	box(0, 3.5, 3.55, 9.4, .035, .035, black, .003)
+	for x in (-3.5, -2.75, -2.0, 1.4, 2.35, 3.3): cyl(x, 3.54, 3.34, .045, .17, black, rot=(-.5, 0, 0)); area(x, 3.6, 3.36, .12, .12, 27, (1, .88, .72), (x * .97, 5.35, 1.7))
+	box(0, 2.6, 3.69, 5.4, 1.3, .02, mat('skyl', (.88, .94, 1), glow=3), 0); area(0, 2.6, 3.6, 5.2, 1.2, 120, (.90, .95, 1), (0, 3.6, 0)); area(-1, .2, 2.8, 4, 1.6, 40, (1, .94, .86), (0, 5, 1.2)); return .05
+def news():
+	"""A studio for the camera: a curved wall of light, a desk line, deep blue."""
+	black = mat('blk', (.010, .012, .022), .5); room(12, 6.4, 4.2, black, mat('gloss', (.012, .018, .045), .08, clear=1.), black); cold, warm = mat('cold', (.16, .42, 1), glow=9), mat('warm2', (1, .42, .14), glow=9)
+	scr = D.materials.new('screen'); n, l, add = nodes(scr); M = 'ShaderNodeMath'; c = n.new('ShaderNodeSeparateXYZ'); l.new(n.new('ShaderNodeTexCoord').outputs['Object'], c.inputs[0]); w = n.new('ShaderNodeTexNoise'); w.inputs['Scale'].default_value = .42; w.inputs['Detail'].default_value = 2; l.new(n.new('ShaderNodeNewGeometry').outputs['Position'], w.inputs['Vector'])
+	r = n.new('ShaderNodeValToRGB'); e = r.color_ramp.elements; cols = [(0, (.004, .012, .06)), (.44, (.006, .028, .16)), (.60, (.014, .085, .40)), (.76, (.10, .32, .85))]
+	for i, (p, k) in enumerate(cols): q = e[i] if i < 2 else e.new(p); q.position = p; q.color = (*k, 1)
+	l.new(w.outputs[0], r.inputs[0]); dots = add(M, 'MULTIPLY', add(M, 'GREATER_THAN', add(M, 'FRACT', add(M, 'MULTIPLY', c.outputs[0], 34.).outputs[0]).outputs[0], .10).outputs[0], add(M, 'GREATER_THAN', add(M, 'FRACT', add(M, 'MULTIPLY', c.outputs[2], 34.).outputs[0]).outputs[0], .10).outputs[0]); em = n.new('ShaderNodeEmission'); l.new(r.outputs[0], em.inputs[0]); l.new(add(M, 'ADD', add(M, 'MULTIPLY', dots.outputs[0], 1.0).outputs[0], .55).outputs[0], em.inputs[1]); l.new(em.outputs[0], n.new('ShaderNodeOutputMaterial').inputs[0])
+	for i in range(-4, 5):
+		a = i * .155; R = 7.4; x, y = R * math.sin(a), -1.4 + R * math.cos(a); box(x, y, .85, 1.10, .08, 2.55, scr, .004, (0, 0, -a)); box(x, y - .02, 3.43, 1.12, .06, .025, cold, 0, (0, 0, -a)); box(x, y - .02, .80, 1.12, .06, .025, warm if abs(i) < 2 else cold, 0, (0, 0, -a))
+	for x, t in ((-3.75, -.35), (3.75, .35)): box(x, 4.35, 0, .16, .5, 3.5, mat('fin', (.05, .06, .10), .25, .6), .01, (0, 0, t)); box(x * .972, 4.12, .1, .022, .022, 3.3, warm, 0)
+	for i in range(3): ring(0, 3.9, 3.72 + i * .10, 2.5 - i * .35, .018, cold if i % 2 else warm)
+	box(0, 4.6, 0, 6.2, 1.2, .16, mat('deck2', (.02, .026, .06), .15, clear=1.), .02); box(0, 3.99, .13, 6.2, .02, .022, cold, 0)
+	area(-3, 1.4, 3.4, 1.4, 1.4, 70, (.45, .62, 1), (-1, 5, 1)); area(3, 1.4, 3.4, 1.4, 1.4, 60, (1, .66, .44), (1, 5, 1)); return .10
+def panelled():
+	"""An old office with panelled walls, a green lamp and heavy books."""
+	mah = mat('mah', (.20, .070, .032), .32, kind='woodz', scale=2.6, second=(.10, .032, .015), clear=.45); mahx = mat('mahx', (.20, .070, .032), .32, kind='woodx', scale=2.6, second=(.10, .032, .015), clear=.45); brass, black = mat('brass', (.80, .55, .24), .25, 1), mat('black', (.018, .018, .02), .35, .6)
+	room(8, 4.1, 3.05, mah, mat('dfloor', (.15, .078, .042), .25, kind='wood', scale=1.7, second=(.085, .042, .022), clear=.5), mat('cream2', (.62, .57, .48), .85))
+	for x in [-3.6 + i * 1.2 for i in range(7)]:
+		if -.5 < x - 2.4 < .7: continue
+		for z, h in ((.22, .66), (1.06, 1.52)):
+			box(x, 4.06, z, 1.0, .05, h, mah, .012); box(x, 4.035, z + .09, .80, .05, h - .18, mah, .03)
+	[box(0, 4.03, z, 8, .09, .055, mahx, .015) for z in (.93, 2.66)]; box(0, 4.0, 2.86, 8, .20, .19, mahx, .04); box(0, 4.04, 0, 8, .08, .17, mahx, .02)
+	box(2.5, 3.92, 0, 2.05, .34, 2.72, mah, .01)
+	for i in range(5): z = .30 + i * .47; box(2.5, 3.79, z, 1.86, .14, .41, mat('soot', (.02, .010, .006), .9), 0); books(2.5, 3.76, z, 1.80, 40 + i, .33); box(2.5, 3.72, z + .405, 1.86, .010, .010, mat('ledw', (1, .60, .28), glow=8), 0)
+	art(-1.2, 3.985, 1.22, .92, 1.16, brass, [(-.05, .46, .26, (.10, .16, .13)), (.14, .60, .15, (.66, .42, .17)), (-.10, .30, .16, (.30, .10, .06))], (.52, .44, .32)); area(-1.2, 3.55, 2.62, .4, .1, 14, (1, .78, .50), (-1.2, 4.0, 1.6)); cyl(-1.2, 3.86, 2.50, .018, .42, brass, rot=(0, math.pi / 2, 0))
+	box(-2.7, 3.55, 0, 1.5, .56, .78, mah, .015); gl = mat('banker', (.02, .30, .12), .15, glow=.9, clear=1.); cyl(-2.95, 3.5, .78, .085, .02, brass); cyl(-2.95, 3.5, .78, .010, .34, brass); o = cyl(-2.95, 3.44, 1.0, .075, .34, gl, rot=(0, math.pi / 2, 0)); lamp(-2.95, 3.40, 1.02, 8, (1, .76, .42), .06); [box(-2.35, 3.5, .78 + i * .045, .34 - i * .02, .24, .043, mat('lb%d' % i, c, .55), .005) for i, c in enumerate([(.24, .045, .03), (.04, .10, .07), (.30, .19, .08)])]
+	armchair(-.05, 3.15, .15, mat('oxblood', (.20, .035, .025), .35, clear=.3), brass); plant(3.72, 3.2, 1.6, 4, mat('potb', (.09, .07, .05), .4, .5)); area(0, .4, 2.8, 4, 1.6, 74, (1, .82, .62), (0, 4, 1.2)); area(-3.6, 1.2, 2, 1.2, 2, 34, (.78, .86, 1), (0, 4, 1.2)); return 0.
+def clinic():
+	"""A bright practice: white, light wood and a calm green."""
+	white, oak = mat('cw', (.80, .81, .80), .55, clear=.1), mat('oakl', (.58, .41, .24), .4, kind='woodz', scale=2.4, second=(.45, .30, .165), clear=.15); black, sage = mat('steel2', (.55, .57, .58), .3, .9), mat('sage', (.36, .47, .41), .85)
+	room(8, 4.2, 2.9, white, mat('floorc', (.56, .53, .48), .3, kind='n', scale=7, second=(.51, .48, .43), clear=.3), mat('white2', (.80, .80, .79), .85)); box(-1.35, 4.17, 0, 5.3, .04, 2.9, sage, 0)
+	slats(-1.0, 1.28, 4.13, 2.9, oak, mat('oakdk', (.22, .14, .075), .8)); box(1.31, 4.10, 0, .016, .016, 2.9, mat('ledn', (1, .90, .76), glow=9), 0)
+	box(2.65, 3.95, 0, 2.4, .46, .86, white, .008); box(2.65, 3.93, .86, 2.44, .52, .035, oak, .006); [box(2.65 + a, 3.712, .06, .012, .008, .76, black, 0) for a in (-.6, 0, .6)]
+	box(2.65, 4.05, 1.52, 2.4, .30, .90, mat('cabin', (.70, .72, .72), .5), .006); box(2.65, 3.90, 1.55, 2.32, .02, .84, mat('soft', (.93, .97, 1), glow=.35), 0)
+	for z in (1.55, 1.98): box(2.65, 3.86, z, 2.34, .16, .02, white, 0); [cyl(1.62 + i * .16, 3.84, z + .02, .042, random.Random(i + int(z * 9)).uniform(.13, .24), mat('jar%d' % (i % 4), [(.80, .83, .84), (.46, .60, .54), (.88, .87, .82), (.62, .44, .27)][i % 4], .25, clear=.6)) for i in range(13)]
+	vase(3.25, 3.9, .895, .10, .24, mat('cream', (.84, .80, .72), .6), 7, 3); art(-2.35, 4.13, 1.28, .70, .92, oak, [(0, .52, .27, (.27, .42, .36)), (.12, .38, .14, (.80, .62, .42))], (.84, .83, .79)); armchair(-2.1, 3.35, .3, mat('linen', (.70, .68, .63), .95, kind='n', scale=60, second=(.60, .58, .53), bump=.3), oak); plant(-3.35, 3.55, 1.95, 7, mat('potw', (.78, .77, .74), .7)); cyl(-1.25, 3.45, 0, .16, .02, oak); cyl(-1.25, 3.45, 0, .016, .46, oak); cyl(-1.25, 3.45, .46, .23, .02, oak)
+	for x in (-2, .4, 2.8): box(x, 2.9, 2.88, .9, .9, .02, mat('panelL', (.95, .98, 1), glow=3.2), .005); area(x, 2.9, 2.84, .85, .85, 34, (.95, .98, 1), (x, 3.4, 0))
+	area(-3.4, .8, 1.9, 1.6, 2.4, 60, (.88, .95, 1), (0, 4, 1.2)); area(1.2, .3, 2.6, 3, 1.4, 30, (1, .95, .88), (.3, 4, 1)); return 0.
+def alps():
+	"""An office in the mountains, snow on the peaks and wood all around."""
+	pine = mat('pine', (.44, .25, .115), .45, kind='wood', scale=2.0, second=(.30, .155, .065), clear=.12); pinez = mat('pinez', (.44, .25, .115), .45, kind='woodz', scale=2.0, second=(.30, .155, .065), clear=.12); black = mat('black', (.018, .018, .02), .35, .6)
+	shell(8, 5.2, 3.0, pinez, mat('dfloor', (.24, .14, .075), .3, kind='wood', scale=1.7, second=(.155, .085, .042), clear=.35), pine); sky(330, False); from mathutils import noise as N
+	def high(x, y):
+		v, a, f = 0., 1., 1.
+		for i in range(7): v += a * (1 - abs(N.noise(Vector((x * .0088 * f + 7.3, y * .0088 * f + 2.1, i * 3.7))) * 2)) ** 2; a *= .47; f *= 2.05
+		return v
+	k, W0, D0 = 420, 300., 230.; v = [((i / k - .5) * W0, 45 + j / k * D0, 0) for j in range(k + 1) for i in range(k + 1)]; v = [(x, y, -46 + 44 * high(x, y) * min(1, ((y - 45) / 105) ** 1.15) * (1 - .20 * math.exp(-((x - 8) / 38) ** 2))) for x, y, _ in v]
+	f = [(j * (k + 1) + i, j * (k + 1) + i + 1, (j + 1) * (k + 1) + i + 1, (j + 1) * (k + 1) + i) for j in range(k) for i in range(k)]; me = D.meshes.new('alps'); me.from_pydata(v, [], f); me.shade_smooth(); o = D.objects.new('alps', me); S().collection.objects.link(o)
+	m = D.materials.new('alps'); n, l, add = nodes(m); M = 'ShaderNodeMath'; g = n.new('ShaderNodeNewGeometry'); a = n.new('ShaderNodeSeparateXYZ'); l.new(g.outputs['Normal'], a.inputs[0]); q = n.new('ShaderNodeSeparateXYZ'); l.new(g.outputs['Position'], q.inputs[0]); t = n.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = .09; t.inputs['Detail'].default_value = 9; l.new(g.outputs['Position'], t.inputs['Vector'])
+	flatn = add(M, 'ADD', a.outputs[2], add(M, 'MULTIPLY', t.outputs[0], .55).outputs[0]).outputs[0]; hi = add(M, 'ADD', add(M, 'MULTIPLY', add(M, 'ADD', q.outputs[2], 9.).outputs[0], .034).outputs[0], flatn).outputs[0]; r = n.new('ShaderNodeValToRGB'); e = r.color_ramp.elements; cols = [(0, (.020, .045, .025)), (.30, (.035, .075, .035)), (.36, (.16, .16, .17)), (.455, (.24, .25, .28)), (.485, (.90, .93, .99))]
+	for i, (p, c) in enumerate(cols): z = e[i] if i < 2 else e.new(p); z.position = p; z.color = (*c, 1)
+	l.new(add(M, 'DIVIDE', hi, 2.1).outputs[0], r.inputs[0]); b = n.new('ShaderNodeBsdfPrincipled'); b.inputs['Roughness'].default_value = .85; l.new(r.outputs[0], b.inputs['Base Color']); em = n.new('ShaderNodeEmission'); em.inputs[0].default_value = (.52, .70, .95, 1); em.inputs[1].default_value = 1.25; mx = n.new('ShaderNodeMixShader'); far = add(M, 'MULTIPLY', add(M, 'SUBTRACT', q.outputs[1], 60.).outputs[0], .0013); far.use_clamp = True; l.new(far.outputs[0], mx.inputs[0]); l.new(b.outputs[0], mx.inputs[1]); l.new(em.outputs[0], mx.inputs[2]); l.new(mx.outputs[0], n.new('ShaderNodeOutputMaterial').inputs[0]); me.materials.append(m)
+	x = D.lights.new('sun', 'SUN'); x.energy = 6.5; x.angle = .01; x.color = (1, .88, .72); o = D.objects.new('sun', x); o.rotation_euler = (.5, 1.0, .2); S().collection.objects.link(o)
+	pane(5.22, 8, 3.0); [box(a, 5.2, 0, .11, .14, 3.0, pinez, .01) for a in (-3.95, -1.35, 1.35, 3.95)]; [box(0, 5.2, z, 8, .14, .12, pine, .01) for z in (0, 2.88)]; [box(a, 2.9, 2.74, .20, 5, .24, pine, .02) for a in (-2.7, 0, 2.7)]
+	box(2.45, 4.45, .71, 2.2, .82, .06, pine, .015); [box(2.45 + a, 4.45, 0, .07, .7, .71, black, .006) for a in (-.95, .95)]; desk_lamp(3.2, 4.5, .77, black, 9); books(1.85, 4.5, .77, .26, 4, .23); vase(2.5, 4.5, .77, .075, .19, mat('cream', (.82, .76, .66), .6), 6, 4)
+	armchair(-2.75, 4.0, .5, mat('wool', (.58, .54, .47), .97, kind='n', scale=60, second=(.47, .43, .37), bump=.45), pinez); cyl(-3.45, 4.35, 0, .20, .42, pinez, sides=24); plant(3.6, 4.9, 1.45, 5, mat('potd', (.05, .06, .07), .5)); area(0, .3, 2.5, 4, 1.6, 150, (1, .88, .74), (0, 5, .9)); area(0, 5.0, 1.8, 7, 2.4, 110, (.80, .90, 1), (0, 1, .3))
+	for o in D.objects:
+		if o.type == 'LIGHT' and o.data.type == 'AREA': o.visible_glossy = False
+	return .05
+
+SCENES = dict(slate=slate, gallery=gallery, news=news, panelled=panelled, clinic=clinic, alps=alps, office=office, evening=evening, plaster=plaster, bookwall=bookwall, brick=brick, podcast=podcast, reception=reception, garden=garden, meeting=meeting, lounge=lounge, stage=stage, hall=hall, chamber=chamber)
 # steps back from the wall, and how soft everything behind the person is
-BACK = dict(evening=(.7, .9), plaster=(1.0, 1.4), bookwall=(.6, 1.2), brick=(.8, 1.4), podcast=(1.0, 1.4), reception=(.5, 1.5), garden=(.7, 1.3), office=(0, 1.3))
+BACK = dict(slate=(.9, 1.4), gallery=(.9, 1.5), news=(.3, 1.2), panelled=(.9, 1.3), clinic=(.8, 1.4), alps=(.7, 1.3), evening=(.7, .9), plaster=(1.0, 1.4), bookwall=(.6, 1.2), brick=(.8, 1.4), podcast=(1.0, 1.4), reception=(.5, 1.5), garden=(.7, 1.3), office=(0, 1.3))
 p = bpy.context.preferences.addons['cycles'].preferences
 try: p.compute_device_type = 'METAL'; p.get_devices(); [setattr(d, 'use', True) for d in p.devices]
 except TypeError: pass

@@ -11,6 +11,8 @@ use OCA\RoundTable\AppInfo\Application;
 use OCA\RoundTable\Exception\Refused;
 use OCA\RoundTable\Service\ProtocolService;
 use OCA\RoundTable\Service\HornService;
+use OCA\RoundTable\Service\JoustService;
+use OCA\RoundTable\Service\RealmService;
 use OCA\RoundTable\Service\RiteService;
 use OCA\RoundTable\Service\Access;
 use OCA\RoundTable\Service\CastService;
@@ -55,6 +57,8 @@ class RoomController extends Base {
 		private SpeechService $speech,
 		private ProtocolService $protocol,
 		private RiteService $rites,
+		private JoustService $jousts,
+		private RealmService $realm,
 		private HornService $horns,
 		private GroupService $groups,
 		private CastService $cast,
@@ -155,6 +159,7 @@ class RoomController extends Base {
 			}
 			$raw = $this->meetings->points($room);
 			$this->rites->settle($room, $this->meetings->call($room));
+			$this->jousts->settle($room, $this->meetings->call($room));
 			$call = $this->meetings->call($room);
 			$moments = array_reverse($this->db->all('rtv_moments', ['room_id' => $room['id']], 'id', true, 200));
 			$seals = RiteService::seals($this->db, $moments);
@@ -189,26 +194,29 @@ class RoomController extends Base {
 					// Nobody, not even a moderator, sees an answer before the round is revealed.
 					'answers' => $r['state'] === 'revealed' ? array_map(fn ($a) => ['name' => $a['actor_name'], 'body' => $a['body']], $answers[$r['id']] ?? []) : []],
 					array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
-				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call)] : null,
+				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call), 'joust' => $this->jousts->view($room, $call, $me)] : null,
 				'speech' => ['can' => $this->speech->canWrite(), 'live' => $this->speech->isLive(), 'tr' => $this->speech->canTranslate(), 'ai' => $this->speech->canAsk(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
 					'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0, 'minutes' => $this->protocol->able(), 'due' => $heard !== null && $this->protocol->due($heard),
 					'lines' => $heard ? array_map(fn ($x) => ['id' => $x['id'], 'actor' => $x['actor'], 'name' => $x['actor_name'], 'at' => $x['at'], 'body' => $x['body'], 'lang' => (string)($x['lang'] ?? '')], $this->speech->lines($heard['id'], 400)) : []],
+				'realm' => ['can' => $this->realm->able(), 'places' => RealmService::places($heard)],
 				'messages' => $this->rooms->messages($room, 120),
 				'lastId' => $last['id'] ?? 0,
 			];
 			if (($out['cast']['seat'] ?? false) && $out['call'] !== null) {
-				$out['call'] = ['grail' => null, 'seal' => null, 'horns' => []] + $out['call']; // for those at the table
+				$out['call'] = ['grail' => null, 'seal' => null, 'horns' => [], 'joust' => null] + $out['call']; // for those at the table
 				$out['rounds'] = array_values(array_filter($out['rounds'], fn ($r) => !$r['sky']));
 			}
 			if (($out['cast']['seat'] ?? false) && !$out['cast']['live']) {
 				$out['call'] = null; // what is said before the beginning stays behind the curtain
 				$out['speech']['lines'] = [];
+				$out['realm'] = ['can' => false, 'places' => []];
 			}
 			if (($out['cast']['seat'] ?? false) && !$me->isMember()) {
 				// An audience sees the stage, not what is written behind it.
 				$out = ['chairs' => [], 'messages' => [], 'pins' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
 				$out['points'] = array_map(fn ($p) => ['stances' => []] + $p, $out['points']);
 				$out['speech']['summary'] = '';
+				$out['realm'] = ['can' => false, 'places' => []];
 				// Nor what was said in earlier calls, or before the curtain went up.
 				$out['speech']['lines'] = $out['cast']['live'] && $heard !== null && $heard['id'] === $call['id']
 					? array_values(array_filter($out['speech']['lines'], fn ($l) => $l['at'] >= $room['cast_on'])) : [];

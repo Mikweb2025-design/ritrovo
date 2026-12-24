@@ -158,6 +158,12 @@ class MeetingService {
 		}
 		$this->db->update('rtv_sessions', ['in_call' => 0, 'live' => ''], ['room_id' => $room['id']]);
 		$this->db->update('rtv_rounds', ['state' => 'revealed'], ['room_id' => $room['id'], 'state' => 'open']);
+		foreach ($this->db->all('rtv_jousts', ['call_id' => $call['id'], 'state' => ['first', 'second']]) as $j) {
+			// Not decided: no half result, and nothing of what was chosen in secret stays behind.
+			$this->db->delete('rtv_lances', ['joust_id' => $j['id']]);
+			$this->db->delete('rtv_jousts', ['id' => $j['id']]);
+		}
+		$this->db->update('rtv_calls', ['jousting' => 0], ['id' => $call['id']]);
 		$by = new Actor($call['starter'], $call['starter_name'], null, 'member');
 		$this->rooms->system($room, $by, 'call_ended', ['seconds' => $now - $call['started_at'], 'people' => count(json_decode($call['people'], true) ?: [])]);
 		$this->notifier->withdraw($room);

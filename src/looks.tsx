@@ -7,6 +7,7 @@ export const backName: Record<Back, () => string> = {
 	none: () => t('My room'), soft: () => t('Slightly blurred'), blur: () => t('Blurred'), studio: () => t('Studio'), shelves: () => t('Library'), loft: () => t('Sunny loft'), winter: () => t('Winter night'),
 	dusk: () => t('Dusk'), aurora: () => t('Northern lights'), sea: () => t('Under the sea'), cosmos: () => t('Among the stars'), rain: () => t('Rain on the window'), own: () => t('Own picture'),
 	forest: () => t('Morning forest'), beach: () => t('Beach at sunset'), skyline: () => t('City at night'), orbit: () => t('In orbit'),
+	slate: () => t('Dark slate'), gallery: () => t('Art gallery'), news: () => t('News studio'), panelled: () => t('Panelled office'), clinic: () => t('Bright practice'), alps: () => t('Office in the mountains'),
 	office: () => t('Bright office'), evening: () => t('Office at dusk'), plaster: () => t('Morning light'), reception: () => t('Reception with your logo'), bookwall: () => t('Wall of books'), brick: () => t('Brick loft'), podcast: () => t('Recording studio'), garden: () => t('Green wall'), meeting: () => t('Conference room'), lounge: () => t('Quiet study'), stage: () => t('Conference stage'), hall: () => t('Hall of the round table'), chamber: () => t('Knight’s chamber'),
 }
 const filterName: Record<Filter, () => string> = { none: () => t('Natural'), warm: () => t('Warm'), cool: () => t('Cool'), mono: () => t('Black and white'), film: () => t('Film'), dream: () => t('Dream'), comic: () => t('Comic'), neon: () => t('Neon'),

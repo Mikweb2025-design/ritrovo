@@ -1,7 +1,7 @@
 // Takes the pictures behind the presentation from the running app. node tests/store/shots.mjs <dir> [looks|call|plan ...]
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { api, person, problems, URL_, view as pickView } from '../e2e/lib.mjs'
+import { api, person, problems, tool, URL_, view as pickView } from '../e2e/lib.mjs'
 const out = process.argv[2], want = process.argv.slice(3), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), size = { w: 1600, h: 900 }
 const shot = (p, n) => p.page.screenshot({ path: `${out}/${n}.png` }).then(() => console.log('ok  ', n))
 const tile = (n) => `.rtv-tile[data-name^="${n}" i]`
@@ -24,7 +24,7 @@ const parts = {
 		await P.locator('.rtv-room .acts .go').first().click(); await P.waitForFunction(() => document.querySelector('.rtv-pre video')?.videoWidth > 0); await P.getByRole('button', { name: 'Background and filters' }).click()
 		await P.getByRole('radio', { name: 'Office at dusk' }).click(); await sleep(4000); await shot(A, 'pick')
 		await P.addStyleTag({ content: '.rtv-pre .mirrorbox > :not(video) { visibility: hidden !important }' })
-		for (const b of ['Bright office', 'Office at dusk', 'Morning light', 'Reception with your logo', 'Conference room', 'Quiet study', 'Wall of books', 'Brick loft', 'Recording studio', 'Green wall', 'Conference stage', 'Hall of the round table', 'Knight’s chamber']) { await P.getByRole('radio', { name: b }).click(); await sleep(1300); await P.locator('.rtv-pre .mirrorbox video').screenshot({ path: `${out}/l-${b.replace(/\W/g, '')}.png` }) }
+		for (const b of ['Bright office', 'Office at dusk', 'Morning light', 'Reception with your logo', 'Conference room', 'Quiet study', 'Wall of books', 'Brick loft', 'Recording studio', 'Green wall', 'Conference stage', 'Hall of the round table', 'Knight’s chamber', 'Dark slate', 'Art gallery', 'News studio', 'Panelled office', 'Bright practice', 'Office in the mountains']) { await P.getByRole('radio', { name: b }).click(); await sleep(1300); await P.locator('.rtv-pre .mirrorbox video').screenshot({ path: `${out}/l-${b.replace(/\W/g, '')}.png` }) }
 		console.log('ok   rooms', A.id); await api(A, 'DELETE', '/r/' + r.token); await A.close()
 	},
 	async chat() {
@@ -93,6 +93,23 @@ const parts = {
 		for (const p of all) { await sleep(300); await api(p, 'POST', `${R}/seal/${id}`, { yes: true }) } await A.page.locator('.rtv-seal.done').waitFor(); await A.page.mouse.move(800, 896); await sleep(2600); await shot(A, 'seal'); await A.page.locator('.rtv-seal.done button').click()
 		for (const p of all.slice(1)) await api(p, 'POST', R + '/grail/yes', { yes: true, goal: 'Date, stage and budget of the concert are fixed' }); await A.page.locator('.rtv-feast').waitFor(); await A.page.mouse.move(800, 896); await sleep(4200); await shot(A, 'grail')
 		await api(A, 'DELETE', R); await Promise.all(all.map((p) => p.close()))
+	},
+	async joust() {
+		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S, J] = all; await A.app()
+		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), R = '/r/' + r.token; for (const p of all) await enter(p, r.token)
+		await A.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 4 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 })
+		const { id } = await api(A, 'POST', R + '/joust', { a: 'Open air by the harbour', b: 'Inside the old brewery' }), go = (p, state, side, why = '') => api(p, 'POST', `${R}/joust/${id}`, { state, side, why })
+		await go(A, 'first', 1, 'x'); await go(M, 'first', 2, 'y'); await go(S, 'first', 2, 'z'); await go(J, 'first', 2); await go(M, 'second', 1); await go(S, 'second', 1); await go(J, 'second', 2); await A.page.locator('.rtv-joust.second').waitFor(); await sleep(1500); await go(A, 'second', 1)
+		await A.page.locator('.rtv-joust.fin').waitFor({ timeout: 15000 }); await A.page.mouse.move(800, 896); await sleep(260); await shot(A, 'joust'); await api(A, 'DELETE', R); await Promise.all(all.map((p) => p.close()))
+	},
+	async realm() {
+		const A = await person('anna', size), php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'php', '/tmp/merlin.php', ...a]); await A.app()
+		const r = await api(A, 'POST', '/rooms', { name: 'Summer party', kind: 'space' }), R = '/r/' + r.token; execFileSync('docker', ['cp', '-q', new URL('../e2e/merlin.php', import.meta.url).pathname, 'nc-roundtable:/tmp/merlin.php']); php('ai')
+		await enter(A, r.token); await A.page.evaluate(() => { window.__rtvCall.writeMe = false }); await api(A, 'POST', R + '/transcript', { on: true })
+		for (const [n, l] of [['Marco', 'So the harbour garden it is, agreed.'], ['Sofia', 'The budget is three thousand euros, is that enough?'], ['Marco', 'And what if there is rain that evening?'], ['Anna', 'We could hire two tents.'], ['Sofia', 'I would love a band.'], ['Anna', 'Everybody brings something for the grill.'], ['Marco', 'Fine, the date is the twentieth of June.']]) php('say', r.token, n, l)
+		await tool(A.page, /Map of the realm/)
+		await A.page.locator('.rtv-realm .tags li').nth(6).waitFor({ timeout: 25000 }); await sleep(5000); await A.page.locator('.rtv-realm .tags').getByRole('button', { name: /Thunderstorm/ }).click(); await sleep(2200); await A.page.mouse.move(800, 896); await shot(A, 'realm')
+		await api(A, 'DELETE', R); php('noai'); await A.close()
 	},
 	async merlin() {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A] = all; await A.app()

@@ -226,7 +226,7 @@ function Protocol({ conn, s }: { conn: RoomConn, s: State }) {
 export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 	const [kind, setKind] = useState<Moment['kind'] | ''>('')
 	const groups = useMemo(() => { const g = new Map<number, Moment[]>(); [...s.moments].reverse().forEach((m) => g.set(m.callId, [...(g.get(m.callId) ?? []), m])); return [...g] }, [s.moments])
-	const [ask, setAsk] = useState(false), [poster, setPoster] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
+	const [ask, setAsk] = useState(false), [map, setMap] = useState(false), [poster, setPoster] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
 	return <div class="rtv-minutes">
 		{poster > 0 && <Later get={() => import('./poster').then((m) => m.Poster)} conn={conn} s={s} call={poster} onClose={() => setPoster(0)} />}
 		<Marker conn={conn} s={s} kind={kind} setKind={setKind} />
@@ -236,6 +236,8 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 		{groups.length === 0 && <p class="none">{t('What you decide, what has to be done and what stays open collects here. After the call it becomes the meeting notes, mailed to everybody.')}</p>}
 		{groups.map(([id, list]) => <section key={id}><h4>{list[0] && when(list[list.length - 1].at)}</h4><ul>{list.map((m) => <MomentRow key={m.id} m={m} conn={conn} me={s.me.id} />)}</ul></section>)}
 		{s.speech.lines.length > 0 && !s.call && <details class="said" open><summary>{t('Transcript')}</summary><Transcript conn={conn} s={s} /></details>}
+		{map && <Later get={() => import('./realm').then((m) => m.RealmBox)} s={s} conn={conn} close={() => setMap(false)} />}
+		{!s.call && (s.realm.places.length > 0 || last > 0) && <button class="rtv-btn" onClick={() => setMap(true)}><Icon name="realm" />{t('Map of the realm')}</button>}
 		{last > 0 && <button class="rtv-btn" onClick={() => setPoster(last)}><Icon name="spark" />{t('Make a poster of it')}</button>}
 		{conn.moderator && !s.call && (s.moments.length > 0 || !!s.speech.summary || s.points.some((p) => p.state === 'done')) && <button class="rtv-btn" onClick={() => attempt(async () => { const r = await conn.api('POST', '/minutes'); toast(n('Meeting notes sent to %n person', 'Meeting notes sent to %n people', r.sent)) })}><Icon name="mail" />{t('Mail the meeting notes to everyone')}</button>}
 	</div>

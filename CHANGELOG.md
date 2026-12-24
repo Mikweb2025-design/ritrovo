@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 – 2026-12-24
+
+- New: **the map of the realm**. What you talk about rises out of the sea as a landscape in three dimensions: castles for what is settled, villages for ideas, tents for open questions, a volcano for every danger, and roads between what belongs together. Click on a place to read the very words it came from. Turn it, come closer, show it to everybody, and look at it again after the meeting. It grows while you speak (needs the transcript and an AI service); without them it is drawn from your topics and decisions
+- New: **the joust**. Two proposals ride against each other. Everybody takes a side in secret and may say why, all read the reasons without names and choose once more. Then the lances meet, the losing shield bursts, and you also see how many were convinced. Write the winner down as a decision with one click; the result is in the meeting notes
+- New: **six more professional places behind you**: dark slate, an art gallery, a news studio, a panelled office, a bright practice and an office in the mountains
+
 ## 0.12.0 – 2026-12-24
 
 - New: **seven more professional places behind you**: an office at dusk above the city, a plain wall in the morning light, a wall of books, a brick loft, a recording studio, a green wall and a reception
