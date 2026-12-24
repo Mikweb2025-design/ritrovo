@@ -946,3 +946,11 @@
 .rtv-hall3.flat canvas { opacity: 0; }
 .rtv-hall3.flat ~ .room .tbl { background: radial-gradient(circle, #3a1a0d 0 50%, #e5b45f 50% 51.2%, #0000 51.2%), radial-gradient(circle, #0000 0 83%, #e5b45f 83% 84%, #11132e 84% 88%, #e5b45f 88% 89%, #4a2410 89% 98.5%, #e5b45f 98.5%), repeating-conic-gradient(#8a4e22 0 15deg, #54280f 15deg 30deg) !important; box-shadow: 0 0 60px #05020acc, 0 0 160px #ffb84a40 !important; }
 @media (prefers-reduced-motion: reduce) { .rtv-stage.table .slot, .rtv-stage.table .throne i, .rtv-stage.table .tbl .top { transition: none; } .rtv-hall3, .rtv-stage.table .throne, .rtv-stage.table .tbl { animation: none; } }
+/* Recording: the light in the call and the notice before it. */
+.rtv-tape { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 0 15px 0 13px; border-radius: 18px; background: #ffffff1a; color: #ffffffd0; font: 650 14px/1 var(--disp); white-space: nowrap; flex: none; } .rtv-tape > i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--coral); box-sizing: border-box; }
+.rtv-tape.on { background: #8f1d1acc; color: #fff; box-shadow: 0 0 0 1px #ff8d844d, 0 0 26px #ff4a3f3d; } .rtv-tape.on > i { background: #ff8278; border-color: #ff8278; animation: rtv-tape 2.4s ease-in-out infinite; }
+@keyframes rtv-tape { 0%, 100% { box-shadow: 0 0 0 0 #ff827880; } 50% { box-shadow: 0 0 0 5px #ff827800; opacity: .55; } }
+.rtv-told { display: grid; grid-template-columns: auto 1fr; gap: 11px; align-items: start; margin: 0; padding: 12px 15px; border-radius: 16px; border: 1px solid #ff8d8466; background: #ff6b5e1f; font-size: 14.5px; line-height: 1.4; text-align: start; max-width: 460px; } .rtv-told .rtv-i { width: 20px; height: 20px; color: var(--coral); margin-top: 1px; } .rtv-told b { font-weight: 650; }
+.rtv-foyer .rtv-told { margin: 0 auto; }
+@media (max-width: 700px) { .rtv-tape b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .rtv-tape { width: 32px; height: 32px; padding: 0; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .rtv-tape.on > i { animation: none; } }

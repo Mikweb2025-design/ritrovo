@@ -12,12 +12,12 @@ use OCP\IDBConnection;
 
 /** Small typed wrapper around the query builder. Table and column names always come from code, never from input. */
 class Db {
-	public const ROOM_TABLES = ['rtv_knights', 'rtv_lances', 'rtv_jousts', 'rtv_stars', 'rtv_later', 'rtv_horns', 'rtv_hands', 'rtv_chairs', 'rtv_votes', 'rtv_asks', 'rtv_lines', 'rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
+	public const ROOM_TABLES = ['rtv_tapes', 'rtv_knights', 'rtv_lances', 'rtv_jousts', 'rtv_stars', 'rtv_later', 'rtv_horns', 'rtv_hands', 'rtv_chairs', 'rtv_votes', 'rtv_asks', 'rtv_lines', 'rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
 		'rtv_sessions', 'rtv_reacts', 'rtv_messages', 'rtv_members'];
 	private const INTS = ['id', 'hue', 'grp', 'guests', 'lobby', 'starts_at', 'ends_at', 'planned_end', 'auto_shrink', 'saved_min', 'rev', 'created_at',
 		'active_at', 'room_id', 'last_read', 'added_at', 'reply_to', 'edited_at', 'deleted', 'message_id', 'in_call', 'admitted', 'joined_at',
 		'seen_at', 'started_at', 'ended_at', 'minutes_file', 'ord', 'minutes', 'spent', 'rung', 'point_id', 'call_me', 'updated_at', 'call_id', 'round_id',
-		'transcript', 'transcript_file', 'summary_state', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'joust_id', 'jousting', 'knight', 'quests', 'fate_at', 'before_side', 'after_side', 'crowd', 'short_at', 'turn', 'away', 'realm_line', 'realm_at', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at', 'expire', 'fav', 'hidden', 'thread_id', 'pinned', 'expires_at'];
+		'transcript', 'transcript_file', 'summary_state', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'joust_id', 'jousting', 'knight', 'quests', 'fate_at', 'before_side', 'after_side', 'crowd', 'short_at', 'turn', 'away', 'realm_line', 'realm_at', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at', 'expire', 'fav', 'hidden', 'thread_id', 'pinned', 'expires_at', 'tape', 'tape_off', 'auto', 'parts', 'bytes', 'tries'];
 
 	public function __construct(
 		private IDBConnection $db,

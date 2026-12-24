@@ -15,6 +15,7 @@ use OCA\RoundTable\Service\JoustService;
 use OCA\RoundTable\Service\KnightService;
 use OCA\RoundTable\Service\QuestService;
 use OCA\RoundTable\Service\RealmService;
+use OCA\RoundTable\Service\RecordingService;
 use OCA\RoundTable\Service\RiteService;
 use OCA\RoundTable\Service\Access;
 use OCA\RoundTable\Service\CastService;
@@ -73,6 +74,7 @@ class RoomController extends Base {
 		private ISecureRandom $random,
 		private IPreview $previews,
 		private ChatService $chat,
+		private RecordingService $tapes,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -91,7 +93,7 @@ class RoomController extends Base {
 			$call = $this->meetings->call($room);
 			return ['name' => $room['name'], 'member' => $member, 'password' => !$member && $room['pass_hash'] !== '', 'lobby' => $room['lobby'] === 1,
 				'startsAt' => $room['starts_at'], 'endsAt' => $room['ends_at'], 'state' => $room['state'], 'hue' => $room['hue'], 'live' => $call !== null && $this->cast->live($room), 'cast' => $this->cast->on($room),
-				'owner' => $this->rooms->name($room['owner'])];
+				'owner' => $this->rooms->name($room['owner']), 'taped' => $this->tapes->told($room, $call)];
 		});
 	}
 
@@ -152,6 +154,7 @@ class RoomController extends Base {
 			if ($s !== null) {
 				$this->db->delete('rtv_sessions', ['id' => $s['id']]);
 				$this->db->delete('rtv_signals', ['to_sid' => $s['sid']]);
+				$this->tapes->parted($s['sid']);
 				if ($this->cast->onStage($room, $s['actor'], $s)) {
 					Db::$moved[$room['id']] = true;
 				}
@@ -205,6 +208,7 @@ class RoomController extends Base {
 			'points' => array_map(fn ($p) => ['id' => $p['id'], 'title' => $p['title'], 'minutes' => $p['minutes'], 'owner' => $p['owner'],
 				'ownerName' => $p['owner'] !== '' ? $this->rooms->name($p['owner']) : '', 'state' => $p['state'], 'startedAt' => $p['started_at'],
 				'spent' => $p['spent'], 'outcome' => $p['outcome'], 'stances' => $stances[$p['id']] ?? []], $raw),
+			'tape' => $this->tapes->view($room, $me, $call),
 			'chairs' => $this->chairs->view($room),
 			'startsIn' => (object)Shrink::startsIn($raw, time()),
 			'moments' => array_map(fn ($m) => ['id' => $m['id'], 'callId' => $m['call_id'], 'pointId' => $m['point_id'], 'kind' => $m['kind'], 'body' => $m['body'],
@@ -322,7 +326,7 @@ class RoomController extends Base {
 			$readers = $me->isMember() ? $this->db->all('rtv_members', ['room_id' => $room['id']], 'id', false, 61) : [];
 			// In rooms this large nobody is called; there every window has to ask by itself.
 			$called = count($every) <= 100 && (count($readers) < 61 || $this->db->count('rtv_members', ['room_id' => $room['id']]) <= 200);
-			return ['now' => time(), 'admitted' => true, 'rev' => $fresh['rev'], 'called' => $called,
+			return ['now' => time(), 'admitted' => true, 'rev' => $fresh['rev'], 'called' => $called, 'tape' => $this->tapes->view($room, $me, $this->meetings->call($room)),
 				// Who has read how far. Among many people nobody needs to know.
 				'reads' => (object)(count($readers) > 60 ? [] : array_column($readers, 'last_read', 'uid')), 'cast' => $this->cast->view($room, $me, $every, $this->cast->on($room) ? $this->meetings->call($room) : null),
 				'messages' => $after >= 0 && !($seat && !$me->isMember()) ? $this->rooms->messages($room, 100, $after) : [],
@@ -521,7 +525,7 @@ class RoomController extends Base {
 			if (isset($in['about'])) {
 				$set['about'] = RoomService::clean((string)$in['about'], 4000);
 			}
-			foreach (['guests' => 'guests', 'lobby' => 'lobby', 'autoShrink' => 'auto_shrink'] as $k => $col) {
+			foreach (['guests' => 'guests', 'lobby' => 'lobby', 'autoShrink' => 'auto_shrink', 'tape' => 'tape'] as $k => $col) {
 				if (isset($in[$k])) {
 					$set[$col] = filter_var($in[$k], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
 				}

@@ -65,7 +65,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const [password, setPassword] = useState('')
 	const [emails, setEmails] = useState(''), [mail, setMail] = useState(true)
 	const [shrink, setShrink] = useState(true)
-	const [cal, setCal] = useState(true)
+	const [cal, setCal] = useState(true), [tape, setTape] = useState(false)
 	const [busy, setBusy] = useState(false)
 	const rows = useRef<HTMLUListElement>(null)
 	const change = (i: number, x: Partial<{ title: string, minutes: number }>) => setPoints((all) => all.map((p, k) => k === i ? { ...p, ...x } : p))
@@ -82,7 +82,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 		await attempt(async () => {
 			const r = await call('POST', '/rooms', {
 				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, cast, speakers: cast ? who.map((p) => p.id) : [], members: (cast ? [...who, ...crowd] : who).map((p) => p.id), points: mode === 'meeting' ? all : [],
-				start: mode === 'meeting' ? at : 0, minutes: all.length ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, calendar: cal, mail,
+				start: mode === 'meeting' ? at : 0, minutes: all.length ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, tape, calendar: cal, mail,
 			})
 			onDone(r.token)
 		})
@@ -127,6 +127,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 				{!(mode === 'meeting' && cal) && who.length + crowd.length > 0 && <Switch on={mail} set={setMail} label={t('Send the invitation by mail too')} />}
 				{mode === 'meeting' && <>
 					<Switch on={cal} set={setCal} label={t('Put it into the calendar and invite everyone')} hint={t('Everybody gets the link to the video call by mail.')} />
+					<Switch on={tape} set={setTape} label={t('Record every meeting')} hint={t('Everybody sees it, also before joining. The film is in the chat afterwards.')} />
 					<Switch on={shrink} set={setShrink} label={t('Shorten the meeting when topics are settled')} hint={t('The calendar entry gets shorter for everybody.')} />
 				</>}
 			</div>

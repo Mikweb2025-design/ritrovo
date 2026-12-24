@@ -409,6 +409,24 @@ async function picture(ink: Ink): Promise<Blob> {
 	return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('empty'))), 'image/png'))
 }
 
+/** The board for a recording: what is finished is kept as a picture, what moves is drawn on top each time. */
+export function mural(ink: Ink) {
+	const [c, g] = sheet(W, H); let was = '', at = 0
+	return (to: G, x: number, y: number, w: number) => {
+		const now = `${ink.digest()}${ink.slate}`, k = w / W, t0 = performance.now()
+		if (now !== was && t0 - at > 250) {
+			was = now; at = t0
+			const all = [...ink.all.values()].sort(later)
+			ground(g, ink.slate); for (const o of all) if (o.k !== 'note' && o.k !== 'gone') trace(g, o, ink.slate)
+			for (const o of all) if (o.k === 'note') paper(g, o)
+		}
+		to.drawImage(c, x, y, w, w * H / W)
+		to.translate(x, y); to.scale(k, k)
+		for (const l of [...ink.lives.values(), ...(ink.mine ? [ink.mine] : [])]) trace(to, l, ink.slate, undefined, true)
+		for (const l of ink.beams.values()) { const p = l.filter((q) => t0 - q.at < 700); if (p.length > 1) { to.save(); to.strokeStyle = '#ff5a4d'; to.lineWidth = 7; to.lineCap = to.lineJoin = 'round'; to.beginPath(); p.forEach((q, i) => (i ? to.lineTo(q.x, q.y) : to.moveTo(q.x, q.y))); to.stroke(); to.restore() } }
+	}
+}
+
 /** Keeps three canvases: the ground, what is finished, and what moves. Paints only when something has changed, and only there. */
 function painter(ink: Ink, conn: RoomConn, back: HTMLCanvasElement, done: HTMLCanvasElement, air: HTMLCanvasElement) {
 	const gb = back.getContext('2d')!, gd = done.getContext('2d')!, ga = air.getContext('2d')!

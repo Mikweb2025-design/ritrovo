@@ -5,10 +5,11 @@ import { Mesh } from './mesh'
 import { dress, dresser, isPlace, loadLook, saveLook, type Back, type Look } from './look'
 import { Front, type Side } from './front'
 import { Rewind } from './rewind'
+import { Film, type Show } from './record'
 import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
 import type { Transport } from './transport'
-import { loadPrefs, savePrefs, capture, audio, placed, speaker, loudness, hush, setLoudness, ears, meter, store, type Prefs } from './devices'
+import { loadPrefs, savePrefs, capture, audio, hush, ears, meter } from './devices'
 export * from './devices'
 
 export interface Flyer { id: number, emoji: string, sid: string }
@@ -35,7 +36,14 @@ export class Call {
 	problem = ''
 	pushTalk = false
 	joinedAt = 0
-	recorder: { stop: () => Promise<void>, startedAt: number } | null = null
+	recorder: { stop: () => Promise<void>, startedAt: number, auto: boolean } | null = null
+	/** What the stage has open besides faces, for the film. */
+	show: Show | null = null
+	/** Whoever points does not hear about it from the others. */
+	onPoint: ((owner: string, x: number, y: number) => void) | null = null
+	/** The sound of what I share. It travels together with my voice. */
+	tone: MediaStreamTrack | null = null
+	private blend: { out: MediaStreamTrack, to: MediaStreamAudioDestinationNode, mic: MediaStreamTrack | null, src: MediaStreamAudioSourceNode | null, tone: MediaStreamAudioSourceNode } | null = null
 	saving = false
 	/** Everybody decides alone whether their own voice is written down. */
 	writeMe = true
@@ -170,7 +178,7 @@ export class Call {
 	private sync() {
 		const own = this.conn.sessions.find((s) => s.sid === this.conn.sid)?.group ?? 0, seat = this.conn.seat
 		if (own !== this.group || seat !== this.seat) {
-			if (seat && !this.seat) { [this.mic, this.cam, this.screen].forEach((x) => x?.stop()); this.front?.raw.stop(); this.unfront(); this.mic = this.cam = this.screen = null; this.turns.mic++; this.turns.cam++; this.scribe?.stop(); this.scribe = null; this.recorder?.stop(); this.conn.live.hand = 0; this.flags() }
+			if (seat && !this.seat) { [this.mic, this.cam, this.screen].forEach((x) => x?.stop()); this.hushTone(); this.front?.raw.stop(); this.unfront(); this.mic = this.cam = this.screen = null; this.turns.mic++; this.turns.cam++; this.scribe?.stop(); this.scribe = null; this.recorder?.stop(); this.conn.live.hand = 0; this.flags() }
 			this.seat = seat
 			this.hangWhisper(); this.rewind.stop(); this.flow = { n: 0, from: '', to: '', pairs: new Map(), talk: new Map() }; this.whisperers.clear()
 			this.group = own
@@ -193,7 +201,17 @@ export class Call {
 		this.urgent()
 	}
 
-	private push() { this.transport?.setTracks({ audio: this.mic, video: this.cam?.enabled ? this.cam : null, screen: this.screen }) }
+	/** My voice, and the sound of what I share with it. Switching the microphone off silences only the voice. */
+	private voice() {
+		if (!this.tone) { if (this.blend) { this.blend.src?.disconnect(); this.blend.tone.disconnect(); this.blend.out.stop(); this.blend = null } return this.mic }
+		const a = ears()
+		if (!this.blend) { const to = a.createMediaStreamDestination(), tone = a.createMediaStreamSource(new MediaStream([this.tone])); tone.connect(to); this.blend = { out: to.stream.getAudioTracks()[0], to, mic: null, src: null, tone } }
+		const b = this.blend
+		if (b.mic !== this.mic) { b.src?.disconnect(); b.mic = this.mic; b.src = this.mic ? a.createMediaStreamSource(new MediaStream([this.mic])) : null; b.src?.connect(b.to) }
+		return b.out
+	}
+	private hushTone() { this.tone?.stop(); this.tone = null }
+	private push() { this.transport?.setTracks({ audio: this.voice(), video: this.cam?.enabled ? this.cam : null, screen: this.screen }) }
 	private flags() {
 		Object.assign(this.conn.live, { mic: !!this.mic?.enabled, cam: !!this.cam?.enabled, screen: !!this.screen, rec: !!this.recorder })
 		this.conn.soon()
@@ -271,13 +289,13 @@ export class Call {
 	async setScreen(on: boolean) {
 		if (on) {
 			try {
-				const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
+				const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: 'exclude' } as DisplayMediaStreamOptions) // the sound of a tab, never that of the whole machine: the others would hear themselves
 				if (this.seat || this.ending) { s.getTracks().forEach((x) => x.stop()); return }
-				this.unfront(); this.screen = s.getVideoTracks()[0]
+				this.unfront(); this.hushTone(); this.push(); this.screen = s.getVideoTracks()[0]; this.tone = s.getAudioTracks()[0] ?? null
 				this.screen.contentHint = 'detail'
 				this.screen.onended = () => this.setScreen(false)
 			} catch { return }
-		} else { const raw = this.front?.raw; this.unfront(); raw?.stop(); this.screen?.stop(); this.screen = null }
+		} else { const raw = this.front?.raw; this.unfront(); raw?.stop(); this.screen?.stop(); this.screen = null; this.hushTone() }
 		this.push(); this.flags()
 	}
 	private unfront() { const f = this.front; this.front = null; f?.close() }
@@ -425,53 +443,25 @@ export class Call {
 		this.flow.pairs.set(k, (this.flow.pairs.get(k) ?? 0) + 1); this.flow.from = from; this.flow.to = to; this.flow.n++
 	}
 
-	/** Records what is on the stage, with every voice, into the person's own files. */
-	async record(stage: () => HTMLElement | null, name: string) {
-		const canvas = document.createElement('canvas')
-		canvas.width = 1280; canvas.height = 720
-		const g = canvas.getContext('2d')!
-		const paint = () => {
-			const el = stage()
-			g.fillStyle = '#12142B'; g.fillRect(0, 0, 1280, 720)
-			if (!el) return
-			const box = el.getBoundingClientRect(), k = Math.min(1280 / box.width, 720 / box.height)
-			const ox = (1280 - box.width * k) / 2, oy = (720 - box.height * k) / 2
-			el.querySelectorAll<HTMLElement>('[data-tile]').forEach((tile) => {
-				const b = tile.getBoundingClientRect(), x = ox + (b.left - box.left) * k, y = oy + (b.top - box.top) * k, w = b.width * k, h = b.height * k
-				g.save(); g.beginPath(); g.roundRect(x, y, w, h, 12); g.clip(); g.fillStyle = '#23264a'; g.fillRect(x, y, w, h)
-				const v = tile.querySelector('video')
-				if (v?.videoWidth && !v.hidden) {
-					const fit = tile.dataset.tile === 'screen' ? Math.min : Math.max, s = fit(w / v.videoWidth, h / v.videoHeight), vw = v.videoWidth * s, vh = v.videoHeight * s
-					g.drawImage(v, x + (w - vw) / 2, y + (h - vh) / 2, vw, vh)
-				}
-				g.fillStyle = '#fff'; g.font = '600 18px sans-serif'; g.shadowColor = '#000'; g.shadowBlur = 6; g.fillText(tile.dataset.name ?? '', x + 14, y + h - 14); g.restore()
-			})
-		}
-		const timer = window.setInterval(paint, 66)
-		const a = ears(), mix = a.createMediaStreamDestination(), srcs = new Map<string, MediaStreamAudioSourceNode>()
-		const wire = window.setInterval(() => {
-			const all = new Map<string, MediaStreamTrack>()
-			if (this.mic) all.set('me' + this.mic.id, this.mic)
-			this.transport?.remotes.forEach((r, sid) => { if (!this.heard(sid, '')) return; const x = r.cam.getAudioTracks()[0]; if (x) all.set(x.id, x) })
-			for (const [k, tr] of all) if (!srcs.has(k)) { const s = a.createMediaStreamSource(new MediaStream([tr])); s.connect(mix); srcs.set(k, s) }
-		}, 500)
-		const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((x) => MediaRecorder.isTypeSupported(x))
-		const rec = new MediaRecorder(new MediaStream([...canvas.captureStream(15).getTracks(), ...mix.stream.getTracks()]), { mimeType: type, videoBitsPerSecond: 1_500_000 })
-		const chunks: Blob[] = [], callId = this.conn.callId, from = this.conn.now()
-		rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
-		rec.start(2000)
-		this.recorder = {
-			startedAt: this.conn.now(),
-			stop: async () => {
-				await new Promise<void>((ok) => { rec.onstop = () => ok(); rec.stop() })
-				clearInterval(timer); clearInterval(wire); srcs.forEach((s) => s.disconnect())
-				this.recorder = null; this.saving = true; if (!this.ending) this.flags()
-				try { await store(this.conn, new Blob(chunks, { type: type?.split(';')[0] }), name, type?.includes('mp4') ? 'mp4' : 'webm', { callId, from: Math.floor(from) }) } catch (e) { console.error('roundtable: recording', e); this.problem = 'rec' }
-				this.saving = false; this.conn.emit()
-			},
-		}
-		this.flags()
+	/** Films the meeting into the person's own files, see record.ts. False when it could not begin. */
+	async record(auto = false) {
+		if (this.recorder || this.rolling || this.seat || this.ending) return false
+		this.rolling = true; this.problem = ''
+		try {
+			const film = await Film.begin(this, auto)
+			const stop = () => { if (this.recorder === rec) { this.recorder = null; this.saving = true; if (!this.ending) this.flags() } return done ??= film.stop().then((ok) => { this.saving = false; if (!ok) this.problem = 'rec'; this.conn.emit() }) }
+			let done: Promise<void> | null = null
+			const rec = { stop, auto, startedAt: film.startedAt }
+			film.onEnd = () => { stop() }
+			if (this.ending || this.seat) { await stop(); return false }
+			this.recorder = rec; this.flags()
+			return true
+		} catch (e) {
+			if (!auto) { console.error('roundtable: recording', e); this.problem = (e as { key?: string }).key === 'tape_full' ? 'recFull' : 'rec'; this.conn.emit() }
+			return false
+		} finally { this.rolling = false }
 	}
+	private rolling = false
 
 	/** Listens for one kind of message from the others. */
 	on(kind: string, fn: (from: string, d: any) => void) { const l = this.ears.get(kind) ?? new Set(); l.add(fn); this.ears.set(kind, l); return () => { l.delete(fn) } }
@@ -500,7 +490,7 @@ export class Call {
 		const rec = this.recorder?.stop().catch((e) => console.error('roundtable: recording', e)), last = this.scribe?.stop()
 		this.scribe = null
 		this.meters.forEach((m) => m.stop()); this.meters.clear()
-		;[this.mic, this.cam, this.screen, this.front?.raw].forEach((x) => x?.stop()); this.unfront()
+		;[this.mic, this.cam, this.screen, this.front?.raw].forEach((x) => x?.stop()); this.hushTone(); this.unfront()
 		this.mic = this.cam = this.screen = null
 		this.turn++; this.group = 0
 		const line = this.transport; this.transport = null

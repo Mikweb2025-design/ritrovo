@@ -343,6 +343,7 @@ export class RoomConn {
 	private wake = () => { if (!document.hidden) this.soon() }
 	private reached = false
 	private nudged = 0
+	private finished = 0
 	private nudging = 0
 	/** The server says that something changed. In a full room not everybody answers in the same instant, and not to every single call. */
 	nudge(from: string) {
@@ -384,12 +385,15 @@ export class RoomConn {
 					this.last = Math.max(this.last, ...r.messages.map((m: Message) => m.id))
 				}
 				if (this.state && r.cast !== undefined && !same(this.state.cast, r.cast)) this.state = { ...this.state, cast: r.cast }
+				if (this.state && r.tape && !same(this.state.tape, r.tape)) this.state = { ...this.state, tape: r.tape }
+				// Somebody's browser went away in the middle of a recording: what it had sent becomes a film now. The server lets only one of us do it.
+				if (r.tape?.due && this.member && Date.now() - this.finished > 60000) { this.finished = Date.now(); this.api('POST', '/tapes/due').then(() => this.soon()).catch(() => {}) }
 				this.onSessions()
 				for (const s of r.signals) this.onSignal(s.from, s.data)
 				if (r.rev !== this.rev) await this.refresh()
 			}
 			// Nothing new, nothing to draw. Only what shows the time wants a stroke now and then.
-			const as = JSON.stringify([this.sessions, this.reads, r.messages?.length ? this.last : 0, this.admitted, this.state?.cast])
+			const as = JSON.stringify([this.sessions, this.reads, r.messages?.length ? this.last : 0, this.admitted, this.state?.cast, this.state?.tape])
 			if (was || this.inCall || as !== this.seenAs || Date.now() - this.drawn > 20000) { this.seenAs = as; this.drawn = Date.now(); this.emit() }
 		} catch (e) {
 			const key = e instanceof ApiError ? e.key : 'offline'

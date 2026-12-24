@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Air, loadWorld } from './air'
 import { Board, useBoard } from './board'
+import { Lamp, Told } from './tape'
 import { ChairSpeaks, useChair } from './chair'
 import { still } from './gl'
 import { asker, canTranslate, languages, mine as tongue, prepare, useReading } from './lang'
@@ -129,7 +130,7 @@ export function Watch({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	const main = all.find((x) => x.sid === call.speaking) ?? all[0], open = cast.asks.filter((a) => a.state === 'open' || a.state === 'live').length
 	return <div class={`rtv-stage watch ${mode}${panel && !mini ? ' with-panel' : ''}`} ref={stage}>
 		{!mini && <Air world={loadWorld()} mood={{ phase: 0.35, late: 0, ring: -1 }} lamps={lamps} table={() => null} />}
-		{!mini && <header><div class="ti"><b>{s.room.name}</b><small>{all.map((x) => x.name).join(', ')}</small></div><OnAir cast={cast} now={now} /></header>}
+		{!mini && <header><div class="ti"><b>{s.room.name}</b><small>{all.map((x) => x.name).join(', ')}</small></div><OnAir cast={cast} now={now} /><Lamp s={s} all={all} /></header>}
 		<div class="room" ref={room} onClick={mini ? expand : undefined}>
 			{!board.open && screens.slice(0, 1).map((x) => <div class="rtv-tile screen" data-tile="screen" data-name={x.name} key={'s' + x.sid}><Media stream={call.transport?.remotes.get(x.sid)?.screen ?? null} muted /><span class="nm">{t('Screen of {name}', { name: x.name })}</span></div>)}
 			{board.open && !mini && <div class="sheet only"><Board x={board} conn={conn} all={all} call={call} /></div>}
@@ -175,6 +176,7 @@ export function Foyer({ conn, s, enter, seen, close }: { conn: RoomConn, s: Stat
 				: over ? <p class="soon">{t('The stream is over. Thank you for being there.')}</p>
 					: left > 0 ? <><div class="cd" aria-hidden="true">{parts.map((v, i) => (i > 0 || v > 0) && <span key={i}><b key={v} class={still() ? '' : 'flip'}>{String(v).padStart(2, '0')}</b><small>{unit[i]}</small></span>)}</div><p class="soon">{t('Begins {when}. Keep this page open, it starts by itself.', { when: when(s.room.startsAt) })}</p></>
 						: <p class="soon"><i class="dots"><u /><u /><u /></i>{t('It begins in a moment. Keep this page open, it starts by itself.')}</p>}
+			{!over && <Told s={s} />}
 			{!over && (asks ? <div class="card"><AskPanel conn={conn} cast={cast} /></div> : <button class="rtv-btn" onClick={() => setAsks(true)}><Icon name="question" />{mine.length ? n('%n question sent', '%n questions sent', mine.length) : t('Send a question ahead')}</button>)}
 		</div></main>
 }
