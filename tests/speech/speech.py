@@ -27,6 +27,9 @@ class H(http.server.BaseHTTPRequestHandler):
             import re
             old, now = text.split("Being said now:"); hit = next(((int(m[1]), m[2]) for m in re.finditer(r"^(\d+) \([\d-]+\): (.*)$", old, re.M) if "lantern" in m[2].lower() and "lantern" in now.lower()), None)
             t = json.dumps({"id": hit[0] if hit else 0, "how": ("against" if "blue" in now.lower() else "same") if hit else "none", "why": "Now the lanterns would be blue instead of gold." if hit else ""})
+        if task.startswith("You judge how close"):
+            said = text.split("Said:")[1].lower(); n = sum(w in said for w in ("date", "place", "budget"))
+            t = json.dumps({"fill": round(n * 100 / 3), "left": "" if n > 2 else "The budget is still open." if n else "Date, place and budget are open."})
         print("pen", t[:90], flush=True)
         s.out({"stop_reason": "end_turn", "content": [{"type": "text", "text": t}]} if claude else {"choices": [{"message": {"content": t}}]})
     def do_GET(s): s.ai(b"")

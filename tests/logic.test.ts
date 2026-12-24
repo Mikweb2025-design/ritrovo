@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, pack, parsePoint, seats } from '../src/logic'
+import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats } from '../src/logic'
 import type { Point } from '../src/types'
 
 const P = (o: Partial<Point>): Point => ({ id: 1, title: 'x', minutes: 10, owner: '', ownerName: '', state: 'open', startedAt: 0, spent: 0, stances: [], ...o })
@@ -12,7 +12,9 @@ describe('points typed as text', () => {
 		expect(parsePoint('Plan 2027')).toEqual({ title: 'Plan 2027', minutes: 5 })
 		expect(parsePoint('  ')).toBeNull()
 		expect(parsePoint('30')).toEqual({ title: '30', minutes: 5 })
+		expect(parsePoint('Budget', 25)).toEqual({ title: 'Budget', minutes: 25 })
 	})
+	it('steps the minutes', () => { expect([5, 12, 3, 240].map((v) => nextMinutes(v, 1))).toEqual([10, 15, 4, 240]); expect([10, 12, 5, 1].map((v) => nextMinutes(v, -1))).toEqual([5, 10, 4, 1]) })
 })
 describe('forecast', () => {
 	it('adds the rest of the running point', () => expect(forecast([P({ state: 'done' }), P({ state: 'active', startedAt: 1000 }), P({})], 1300)).toBe(1300 + 300 + 600))
@@ -29,15 +31,6 @@ describe('free to go', () => {
 	})
 })
 describe('layout', () => {
-	it('bubbles stay inside and apart', () => {
-		for (const m of [[5], [20, 15, 10], [5, 5, 5, 5, 5, 30, 10], [60, 5]]) {
-			const b = pack(m, 640, 300)
-			b.forEach((x, i) => {
-				expect(x.x - x.r).toBeGreaterThanOrEqual(-0.5); expect(x.y + x.r).toBeLessThanOrEqual(300.5)
-				b.slice(i + 1).forEach((y) => expect(Math.hypot(x.x - y.x, x.y - y.y)).toBeGreaterThan(x.r + y.r - 6))
-			})
-		}
-	})
 	it('puts me at the front', () => { const s = seats(4); expect(s[0].y).toBeGreaterThan(s[2].y); expect(s).toHaveLength(4) })
 	it('fills the stage', () => { expect(columns(1, 1600, 900)).toBe(1); expect(columns(4, 1600, 900)).toBe(2); expect(columns(2, 500, 900)).toBe(1) })
 })

@@ -45,7 +45,7 @@ class Widget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 	}
 
 	public function getIconUrl(): string {
-		return $this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg'));
+		return $this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'table-dark.svg'));
 	}
 
 	public function getUrl(): ?string {

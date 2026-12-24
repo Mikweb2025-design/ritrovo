@@ -1,13 +1,16 @@
 import type { Moment, Point } from './types'
 
-/** "Budget 20" or "Budget, 20 min" becomes a point of 20 minutes. */
-export function parsePoint(line: string): { title: string, minutes: number } | null {
+/** "Budget 20" or "Budget, 20 min" becomes a point of 20 minutes; without a number it gets the minutes that are set. */
+export function parsePoint(line: string, otherwise = 5): { title: string, minutes: number } | null {
 	const s = line.trim().replace(/^[-*•]\s*/, '')
 	const m = s.match(/^(.*?)[\s,:;–-]+(\d{1,3})\s*(?:m|min|mins|minuten|minuti|minutes|')?$/i)
-	const minutes = m ? Number(m[2]) : 5
+	const minutes = m ? Number(m[2]) : otherwise
 	const title = (m && minutes > 0 && minutes <= 240 ? m[1] : s).trim()
-	return title ? { title, minutes: m && minutes > 0 && minutes <= 240 ? minutes : 5 } : null
+	return title ? { title, minutes: m && minutes > 0 && minutes <= 240 ? minutes : otherwise } : null
 }
+
+/** One step up or down: single minutes up to five, then in fives. */
+export const nextMinutes = (v: number, dir: 1 | -1) => Math.max(1, Math.min(240, dir > 0 ? (v < 5 ? v + 1 : (Math.floor(v / 5) + 1) * 5) : (v <= 5 ? v - 1 : (Math.ceil(v / 5) - 1) * 5)))
 
 export const openMinutes = (p: { state: string, minutes: number }[]) => p.reduce((s, x) => s + (x.state === 'open' || x.state === 'active' ? x.minutes : 0), 0)
 
@@ -37,41 +40,6 @@ export function missed(points: Point[], moments: Moment[], callId: number, joine
 		done: points.filter((p) => p.state === 'done'),
 		moments: moments.filter((m) => m.callId === callId && m.at < joinedAt),
 	}
-}
-
-export interface Bubble { x: number, y: number, r: number }
-/** Packs circles whose area follows the minutes, centred in a box. Deterministic, so nothing jumps between renders. */
-export function pack(minutes: number[], w: number, h: number, minR = 34): Bubble[] {
-	const count = minutes.length
-	if (!count) return []
-	const total = minutes.reduce((a, b) => a + b, 0) || 1
-	const area = w * h * 0.5
-	const cap = Math.min(w, h) * 0.46
-	const out = minutes.map((m, i) => {
-		const r = Math.max(minR, Math.min(cap, Math.sqrt((area * m) / total / Math.PI)))
-		const a = i * 2.399963, d = Math.sqrt(i) * r * 0.9
-		return { x: w / 2 + Math.cos(a) * d * (w / h > 1.4 ? 1.5 : 1), y: h / 2 + Math.sin(a) * d, r }
-	})
-	for (let step = 0; step < 400; step++) {
-		for (let i = 0; i < count; i++) {
-			for (let j = i + 1; j < count; j++) {
-				const a = out[i], b = out[j]
-				let dx = b.x - a.x, dy = b.y - a.y
-				let d = Math.hypot(dx, dy)
-				if (d < 0.01) { dx = 1; dy = 0; d = 1 }
-				const gap = a.r + b.r + 16 - d
-				if (gap > 0) {
-					const k = gap / d / 2
-					a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k
-				}
-			}
-		}
-		for (const b of out) {
-			b.x += (w / 2 - b.x) * 0.012; b.y += (h / 2 - b.y) * 0.02
-			b.x = Math.max(b.r, Math.min(w - b.r, b.x)); b.y = Math.max(b.r, Math.min(h - b.r, b.y))
-		}
-	}
-	return out
 }
 
 /** Seats around an oval table, me at the front, evenly spread. Values in percent of the stage. */

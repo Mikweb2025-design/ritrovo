@@ -40,10 +40,11 @@ class MeetingController extends Base {
 			if ($title === '' || $this->db->count('rtv_points', ['room_id' => $room['id']]) >= 60) {
 				throw new Refused('bad_point', 400);
 			}
+			$before = $this->meetings->agenda($room);
 			$last = $this->db->one('rtv_points', ['room_id' => $room['id']], 'ord', true);
 			$this->db->insert('rtv_points', ['room_id' => $room['id'], 'ord' => ($last['ord'] ?? -1) + 1, 'title' => $title, 'minutes' => max(1, min(240, $minutes)),
 				'owner' => in_array($owner, $this->rooms->memberIds($room), true) ? $owner : '', 'state' => 'open']);
-			$this->meetings->reshape($room, $me);
+			$this->meetings->replan($room, $me, $before);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -53,6 +54,7 @@ class MeetingController extends Base {
 		return $this->answer(function () use ($token, $id): void {
 			[$room, $me] = $this->access->member($token);
 			$p = $this->access->owned('rtv_points', $id, $room);
+			$before = $this->meetings->agenda($room);
 			$in = $this->request->getParams();
 			$set = [];
 			if (isset($in['title']) && RoomService::clean((string)$in['title'], 250) !== '') {
@@ -83,7 +85,7 @@ class MeetingController extends Base {
 			if ($set) {
 				$this->db->update('rtv_points', $set, ['id' => $id]);
 			}
-			$this->meetings->reshape($room, $me);
+			$this->meetings->replan($room, $me, $before);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -93,10 +95,11 @@ class MeetingController extends Base {
 		return $this->answer(function () use ($token, $id): void {
 			[$room, $me] = $this->access->moderator($token);
 			$this->access->owned('rtv_points', $id, $room);
+			$before = $this->meetings->agenda($room);
 			$this->db->delete('rtv_stances', ['point_id' => $id]);
 			$this->db->delete('rtv_chairs', ['point_id' => $id]);
 			$this->db->delete('rtv_points', ['id' => $id]);
-			$this->meetings->reshape($room, $me);
+			$this->meetings->replan($room, $me, $before);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -134,21 +137,30 @@ class MeetingController extends Base {
 			if ($m['actor'] !== $me->id && !$me->isModerator()) {
 				throw new Refused('not_yours');
 			}
+			if ($m['sealed'] > 0 && !$me->isModerator()) {
+				throw new Refused('sealed'); // others have put their hand on it
+			}
 			$this->db->delete('rtv_moments', ['id' => $id]);
+			$this->db->delete('rtv_hands', ['room_id' => $room['id'], 'moment_id' => $id]);
+			$this->db->update('rtv_calls', ['sealing' => 0], ['room_id' => $room['id'], 'sealing' => $id]);
 			$this->db->update('rtv_moments', ['replaced_by' => 0], ['room_id' => $room['id'], 'replaced_by' => $id]); // the old decision stands again
 			$this->db->bump($room['id']);
 		});
 	}
 
 	#[NoAdminRequired]
-	public function round(string $token, string $question = ''): JSONResponse {
-		return $this->answer(function () use ($token, $question): void {
+	public function round(string $token, string $question = '', bool $sky = false): JSONResponse {
+		return $this->answer(function () use ($token, $question, $sky): void {
 			[$room, $me] = $this->access->member($token);
 			$question = RoomService::clean($question, 250);
 			if ($question === '' || $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'state' => 'open']) > 0) {
 				throw new Refused('round_running', 409);
 			}
-			$this->db->insert('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $this->meetings->call($room)['id'] ?? 0, 'question' => $question, 'state' => 'open', 'actor' => $me->id, 'created_at' => time()]);
+			$call = $this->meetings->call($room);
+			if ($sky && ($call === null || (string)($call['grps'] ?? '') !== '')) {
+				throw new Refused('not_now', 409); // lanterns need everybody at one table
+			}
+			$this->db->insert('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0, 'question' => $question, 'sky' => (int)$sky, 'state' => 'open', 'actor' => $me->id, 'created_at' => time()]);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -177,7 +189,7 @@ class MeetingController extends Base {
 		return $this->answer(function () use ($token, $id): void {
 			[$room, $me] = $this->access->member($token);
 			$r = $this->access->owned('rtv_rounds', $id, $room);
-			if ($r['actor'] !== $me->id && !$me->isModerator()) {
+			if ($r['sky'] !== 1 && $r['actor'] !== $me->id && !$me->isModerator()) {
 				throw new Refused('not_yours');
 			}
 			$this->db->update('rtv_rounds', ['state' => 'revealed'], ['id' => $id]);

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0 – 2026-12-24
+
+- New: **the grail**. Say what a meeting is for, and a golden cup stands in the call for everybody to see. While the meeting is written down it fills as you get closer, and tells you the one thing that is still missing
+- The last part is always up to the people: the grail is only full when more than half of those at the table say “For me we are there”. Then it lights up the whole screen, shows how many minutes of today are yours again, and offers to end the call
+- Without an AI service, or without a transcript, it fills by the hands of the people alone
+- New: **the seal**. Put a decision on the table and everybody holds their hand on the wax. It only sets when nobody present is missing and nobody has said no. Who can not agree yet says what is missing, and the others see it at once
+- Sealed decisions carry their seal and all the names in the meeting notes, in the saved document and in Merlin's memory. Only moderators can delete them
+- Visitors at the table have a hand too. An audience in a livestream sees neither grail nor seal
+- The meeting notes say what the meeting was for and whether it was reached
+- New: **lanterns**. End a meeting together: everybody writes one thought on a paper lantern, nobody sees any of them, and when the last one is lit they all rise over a lake at night. The words stay in the meeting notes
+- New: **your topics at a real round table**. Every topic has its place, as wide as its minutes. Agreement runs in as gold, and when everybody agrees the place closes
+- **You set the minutes of every topic**, with − and + or by typing the number: while planning, in the room and during the call. Before, a topic without a number silently got 5 minutes and could not be changed
+- The length of the meeting and the calendar entry now follow when topics get more time, not only when they get less
+- The new icon also appears in the Nextcloud menu for people whose browser had kept the old one
+- New: **the horn**. Somebody is missing? Choose who and say why. Wherever they are in Nextcloud, they hear a horn and read your reason, and answer with one click: join, in 2 minutes, in 5 minutes, or not now. The call shows a countdown until they are there
+
 ## 0.8.0 – 2026-12-24
 
 - New: **Merlin remembers**. While a meeting is written down, a crystal ball listens along. When the talk comes to something that was decided in an earlier meeting, it rises and shows the decision, the day, who was there and what was said back then in the original words

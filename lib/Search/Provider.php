@@ -48,7 +48,7 @@ class Provider implements IProvider {
 	public function search(IUser $user, ISearchQuery $query): SearchResult {
 		$term = trim($query->getTerm());
 		$out = [];
-		$icon = $this->urls->imagePath(Application::APP_ID, 'app-dark.svg');
+		$icon = $this->urls->imagePath(Application::APP_ID, 'table-dark.svg');
 		if ($term !== '') {
 			foreach ($this->rooms($user->getUID(), $term, $query->getLimit()) as $r) {
 				$out[] = new SearchResultEntry($icon, $r['name'], $r['kind'] === 'meeting' ? $this->l->t('Meeting') : $this->l->t('Room'),

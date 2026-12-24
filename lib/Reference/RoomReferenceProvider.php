@@ -41,7 +41,7 @@ class RoomReferenceProvider extends ADiscoverableReferenceProvider implements IS
 	}
 
 	public function getIconUrl(): string {
-		return $this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg'));
+		return $this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'table-dark.svg'));
 	}
 
 	public function getSupportedSearchProviderIds(): array {

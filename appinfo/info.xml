@@ -10,7 +10,7 @@
 
 **Before the meeting**
 
-* **Topics as drops.** Plan with topics and minutes; each becomes a drop of liquid. People say “Fine with me” or “Let's talk”. When everyone agrees, the drop evaporates and the calendar entry gets shorter for all.
+* **Topics at a round table.** Set the minutes of every topic; each gets a place at the table, as wide as its time. People say “Fine with me” or “Let's talk”. When everyone agrees, the place fills with gold and closes, and the calendar entry gets shorter for all.
 * **Call me when this starts.** Only one topic concerns you? Stay out. Round Table rings you, on any page of Nextcloud, when it comes up.
 * **Inside the Calendar app:** add a Round Table video call to any event, in the small window or the full editor. The room follows when the event is moved, renamed or deleted.
 * **Invitations by mail** with the link, for colleagues and for people without an account.
@@ -25,6 +25,10 @@
 * The room takes its light from the faces, and **night turns to dawn** as the time runs out.
 * **Fair hands:** whoever spoke least comes first. **Silent round:** all answers are turned over at once.
 * Decisions, tasks and open questions with one key; latecomers see what they missed; “nothing left needs you” tells you when you may go.
+* **The grail:** say what a meeting is for. A golden cup fills while you get there and names the one thing that is still missing. When most of you say that you are there, it lights up and gives you the rest of the time back.
+* **The seal:** everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
+* **Lanterns:** end together. Everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
+* **The horn:** call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
 * **Merlin remembers:** when the talk comes to something you decided in an earlier meeting, a crystal ball shows that decision, the day and the original words, and warns you when you are about to contradict it. Or ask it: “What did we decide about …?”
 * **Your chair speaks for you:** can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.
 * **Livestream:** a few people speak, everybody else watches from a foyer with a countdown. Questions reach the moderators first, who decide what everybody sees, and a raised hand can be brought on stage.
@@ -58,7 +62,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.8.0</version>
+	<version>0.9.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>Ritrovo</namespace>
@@ -69,14 +73,14 @@
 	<bugs>https://github.com/Mikweb2025-design/ritrovo/issues</bugs>
 	<repository type="git">https://github.com/Mikweb2025-design/ritrovo.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/cover.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/drops.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/grail.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/seal.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/sky.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/merlin.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/chair.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/stream.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/sword.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/front.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/follow.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/minutes.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/looks.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/calendar.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
@@ -93,7 +97,7 @@
 		<navigation>
 			<name>Round Table</name>
 			<route>ritrovo.page.index</route>
-			<icon>app.svg</icon>
+			<icon>table.svg</icon>
 			<order>6</order>
 		</navigation>
 	</navigations>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Air } from './air'
-import { Bubbles } from './bubbles'
+import { RoundTable } from './table'
 import { openMinutes } from './logic'
 import { boot, day, n, t, time, when } from './nc'
 import { call } from './room'
@@ -36,7 +36,7 @@ function Hero({ r, open }: { r: HomeRoom, open: (token: string, join?: boolean) 
 					: todo ? n('%n topic waits for your answer. Agree now and the meeting gets shorter.', '%n topics wait for your answer. Agree now and the meeting gets shorter.', todo) : t('You have answered every topic. Thank you.')}</p>
 			<div class="acts"><button class="rtv-btn go" onClick={() => open(r.token, !!soon)}>{soon ? t('Join') : t('Settle topics')}</button>{soon && <button class="rtv-btn clear" onClick={() => open(r.token)}>{t('Open')}</button>}</div>
 		</div>
-		<Bubbles points={r.points} height={360} onPick={() => open(r.token)} />
+		<RoundTable points={r.points} height={360} onPick={() => open(r.token)} />
 	</section>
 }
 
@@ -62,7 +62,7 @@ export function HomeView({ home, open, plan, reload }: { home: HomeData | null, 
 		</header>
 		{live.map((r) => <button class="rtv-livebar" key={r.token} onClick={() => open(r.token, true)}><i />{t('{room} is live', { room: r.name })}<span>{r.live!.people.join(', ')}</span><b>{t('Join')}</b></button>)}
 		{next ? <Hero r={next} open={open} /> : <section class="rtv-hero empty"><Air mood={{ phase: 0.45, late: 0, ring: -1 }} /><div class="txt"><h2>{t('Nothing planned')}</h2><p class="say">{t('Plan a meeting with topics. Whatever people settle beforehand disappears from it, and from the calendar.')}</p><div class="acts"><button class="rtv-btn go" onClick={plan}>{t('Plan a meeting')}</button></div></div>
-			<Bubbles points={[{ id: 1, title: t('Budget'), minutes: 20, state: 'open' }, { id: 2, title: t('Date'), minutes: 10, state: 'open' }, { id: 3, title: t('Name'), minutes: 6, state: 'open' }]} height={330} /></section>}
+			<RoundTable points={[{ id: 1, title: t('Budget'), minutes: 20, state: 'open' }, { id: 2, title: t('Date'), minutes: 10, state: 'open' }, { id: 3, title: t('Name'), minutes: 6, state: 'open' }]} height={330} /></section>}
 		<div class="cols">
 			<section class="rtv-day"><h3>{t('Rest of the day')}</h3>
 				{events.length === 0 && <p class="none">{t('Your calendar is free.')}</p>}

@@ -8,6 +8,8 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 | | |
 |---|---|
+| ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
+| ![A meeting that ends with lanterns](docs/store/sky.jpg) | ![Call in who is missing](docs/store/horn.jpg) |
 | ![Merlin remembers what you decided](docs/store/merlin.jpg) | ![Your chair speaks for you](docs/store/chair.jpg) |
 | ![Living places and filters](docs/store/looks.jpg) | ![Livestream with moderated questions](docs/store/stream.jpg) |
 | ![The sword goes round](docs/store/sword.jpg) | ![Stand in front of your slides](docs/store/front.jpg) |
@@ -17,6 +19,10 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![A poster of every meeting](docs/store/poster.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
 | ![Whisper to one person](docs/store/whisper.jpg) | ![Groups come back with results](docs/store/groups.jpg) |
 
+- **The grail.** Say what a meeting is for. A golden cup fills while you get there and names the one thing that is still missing. When most of you say that you are there, it lights up and gives you the rest of the time back.
+- **The seal.** Everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
+- **Lanterns.** End together: everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
+- **The horn.** Call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
 - **Merlin remembers.** When the talk comes to something you decided in an earlier meeting, a crystal ball shows that decision, the day and the original words, and warns you when you are about to contradict it. Or ask it: “What did we decide about …?”
 - **Your chair speaks for you.** Can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.
 - **Livestream.** A few speak, everybody else watches from a foyer with a countdown. Questions go to the moderators first, and they decide what everybody sees. Raise a hand and you may be brought on stage.
@@ -34,7 +40,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 - **Barometer.** Everybody puts their face between two poles; the room sees live how far it agrees.
 - **Groups.** Split the call, let each group work apart, and see what they all found when they come back.
 - **Recordings one can read, and a poster of every meeting.** A ribbon per voice, decisions as pins, translation inside the browser.
-- **Topics are drops.** Agree on one beforehand and it evaporates. The calendar entry gets shorter for everybody.
+- **The round table.** Every topic has its place at the table, as wide as its minutes, and you set the minutes of each one. Agree on a topic beforehand and its place fills with gold and closes. The calendar entry gets shorter for everybody.
 - **Call me when this starts.** Stay out until your topic comes up; Round Table rings you on any Nextcloud page.
 - **Round table** with voices placed where people sit, light taken from the faces, and a sky that turns from night to dawn as time runs out.
 - **Fair hands, silent round, catch-up for latecomers,** “nothing left needs you”.

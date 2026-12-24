@@ -45,6 +45,7 @@ class Notifier implements INotifier {
 		$call = $link . '#call';
 		[$subject, $message, $label, $target] = match ($n->getSubject()) {
 			'call' => [$l->t('%1$s is calling in %2$s', [$who, $room]), '', $l->t('Join'), $call],
+			'horn' => [$l->t('%1$s needs you in %2$s', [$who, $room]), (string)($p['why'] ?? ''), $l->t('Join now'), $call],
 			'topic' => [$l->t('Your topic is up: %s', [$p['title'] ?? '']), $l->t('You asked to be called in %s.', [$room]), $l->t('Join now'), $call],
 			'topic_soon' => [$min > 0 ? $l->n('Your topic starts in about %n minute', 'Your topic starts in about %n minutes', $min) : $l->t('Your topic is next'),
 				(string)($p['title'] ?? '') . ' · ' . $room, $l->t('Open'), $link],
@@ -57,7 +58,7 @@ class Notifier implements INotifier {
 			'cancelled' => [$l->t('%s is no longer needed', [$room]), $l->n('%n minute given back to you.', '%n minutes given back to you.', $min), $l->t('Open'), $link],
 			default => throw new UnknownNotificationException(),
 		};
-		$n->setParsedSubject($subject)->setLink($target)->setIcon($this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg')));
+		$n->setParsedSubject($subject)->setLink($target)->setIcon($this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'table-dark.svg')));
 		if ($message !== '') {
 			$n->setParsedMessage($message);
 		}
@@ -70,6 +71,11 @@ class Notifier implements INotifier {
 			$a = $n->createAction();
 			$a->setLabel('open')->setParsedLabel($label)->setPrimary(true)->setLink($target, 'WEB');
 			$n->addParsedAction($a);
+			foreach ($n->getSubject() === 'horn' ? [5 => $l->t('In 5 minutes'), 0 => $l->t('Not now')] : [] as $minutes => $text) {
+				$a = $n->createAction();
+				$a->setLabel('in' . $minutes)->setParsedLabel($text)->setPrimary(false)->setLink($this->urls->linkToRouteAbsolute('ritrovo.rite.coming', ['token' => $p['token'] ?? '', 'minutes' => $minutes]), 'POST');
+				$n->addParsedAction($a);
+			}
 		}
 		return $n;
 	}

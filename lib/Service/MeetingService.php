@@ -66,6 +66,8 @@ class MeetingService {
 		}
 		if ($actor->isMember()) {
 			$this->notifier->withdraw($room, 'room', '', $actor->uid);
+			$this->notifier->withdraw($room, 'horn', '', $actor->uid);
+			$this->db->delete('rtv_horns', ['call_id' => $call['id'], 'uid' => $actor->uid]);
 			try {
 				$this->status->setUserStatus($actor->uid, IUserStatus::MESSAGE_CALL, IUserStatus::BUSY, true);
 			} catch (\Throwable $e) {
@@ -159,6 +161,7 @@ class MeetingService {
 		$by = new Actor($call['starter'], $call['starter_name'], null, 'member');
 		$this->rooms->system($room, $by, 'call_ended', ['seconds' => $now - $call['started_at'], 'people' => count(json_decode($call['people'], true) ?: [])]);
 		$this->notifier->withdraw($room);
+		$this->notifier->withdraw($room, 'horn');
 		$file = $this->minutes->store($room, $call);
 		if ($file !== null) {
 			$this->db->update('rtv_calls', ['minutes_file' => $file['fileId']], ['id' => $call['id']]);
@@ -199,6 +202,34 @@ class MeetingService {
 	}
 
 	/** Recalculates the end of a planned meeting and tells the calendar. */
+	/** Minutes of everything on the agenda, agreed beforehand or not. */
+	public function agenda(array $room): int {
+		return array_sum(array_column($this->points($room), 'minutes'));
+	}
+
+	/**
+	 * Somebody changed the agenda itself: the planned length follows, longer as well as shorter.
+	 * Time that was booked beyond the topics stays booked.
+	 */
+	public function replan(array $room, Actor $actor, int $before): void {
+		$room = $this->db->one('rtv_rooms', ['id' => $room['id']]);
+		$sum = max(Shrink::MIN_MINUTES, $this->agenda($room));
+		if ($room['starts_at'] > time() && $room['state'] === 'open') {
+			$planned = intdiv($room['planned_end'] - $room['starts_at'], 60);
+			$new = $planned === max(Shrink::MIN_MINUTES, $before) && $this->agenda($room) > 0 ? $sum : max($planned, $sum);
+			if ($new !== $planned) {
+				$end = $room['starts_at'] + $new * 60;
+				$this->db->update('rtv_rooms', ['planned_end' => $end], ['id' => $room['id']]);
+				if ($room['auto_shrink'] !== 1) {
+					$this->db->update('rtv_rooms', ['ends_at' => $end], ['id' => $room['id']]);
+					$ok = $this->calendar->change($room, $end);
+					$this->rooms->system($room, $actor, 'reshaped', ['minutes' => $new, 'before' => intdiv($room['ends_at'] - $room['starts_at'], 60), 'calendar' => $ok]);
+				}
+			}
+		}
+		$this->reshape($room, $actor);
+	}
+
 	public function reshape(array $room, Actor $actor): void {
 		$room = $this->db->one('rtv_rooms', ['id' => $room['id']]);
 		if ($room['starts_at'] === 0 || $room['starts_at'] <= time() || $room['state'] !== 'open' || $room['auto_shrink'] !== 1) {

@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Ritrovo\Controller;
+
+use OCA\Ritrovo\AppInfo\Application;
+use OCA\Ritrovo\Exception\Refused;
+use OCA\Ritrovo\Service\Access;
+use OCA\Ritrovo\Service\HornService;
+use OCA\Ritrovo\Service\MeetingService;
+use OCA\Ritrovo\Service\RiteService;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\JSONResponse;
+use OCP\IRequest;
+
+/** The grail, the seal and the horn. Visitors at the table have a hand too; only members set the goal and call for a seal. */
+class RiteController extends Base {
+	public function __construct(
+		IRequest $request,
+		private Access $access,
+		private MeetingService $meetings,
+		private RiteService $rites,
+		private HornService $horns,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	private function call(array $room): array {
+		return $this->meetings->call($room) ?? throw new Refused('not_now', 409);
+	}
+
+	#[NoAdminRequired]
+	public function grail(string $token, string $text = ''): JSONResponse {
+		return $this->answer(function () use ($token, $text): void {
+			[$room, $me] = $this->access->member($token);
+			$this->rites->setGrail($room, $this->call($room), $me, $text);
+		});
+	}
+
+	#[PublicPage]
+	public function drink(string $token, bool $yes = true, string $goal = ''): JSONResponse {
+		return $this->answer(function () use ($token, $yes, $goal): void {
+			[$room, $me] = $this->access->enter($token);
+			$this->rites->drink($room, $this->call($room), $me, $yes, $goal);
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 40, period: 300)]
+	public function look(string $token): JSONResponse {
+		return $this->answer(function () use ($token): void {
+			[$room] = $this->access->member($token);
+			$this->rites->look($room, $this->call($room));
+		});
+	}
+
+	#[NoAdminRequired]
+	public function lay(string $token, int $id = 0): JSONResponse {
+		return $this->answer(function () use ($token, $id): void {
+			[$room, $me] = $this->access->member($token);
+			$this->rites->lay($room, $this->call($room), $me, $id);
+		});
+	}
+
+	#[PublicPage]
+	public function hand(string $token, int $id, bool $yes = true, string $why = ''): JSONResponse {
+		return $this->answer(function () use ($token, $id, $yes, $why): void {
+			[$room, $me] = $this->access->enter($token);
+			$this->rites->hand($room, $this->call($room), $me, $id, $yes, $why);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function lift(string $token): JSONResponse {
+		return $this->answer(function () use ($token): void {
+			[$room, $me] = $this->access->member($token);
+			$this->rites->takeOff($room, $this->call($room), $me);
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 300)]
+	public function horn(string $token, string $uid = '', string $why = ''): JSONResponse {
+		return $this->answer(function () use ($token, $uid, $why): void {
+			[$room, $me] = $this->access->member($token);
+			$this->horns->blow($room, $this->call($room), $me, $uid, $why);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function coming(string $token, int $minutes): JSONResponse {
+		return $this->answer(function () use ($token, $minutes): void {
+			[$room, $me] = $this->access->member($token);
+			$this->horns->answer($room, $this->call($room), (string)$me->uid, $minutes);
+		});
+	}
+}

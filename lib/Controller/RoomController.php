@@ -10,6 +10,8 @@ namespace OCA\Ritrovo\Controller;
 use OCA\Ritrovo\AppInfo\Application;
 use OCA\Ritrovo\Exception\Refused;
 use OCA\Ritrovo\Service\ProtocolService;
+use OCA\Ritrovo\Service\HornService;
+use OCA\Ritrovo\Service\RiteService;
 use OCA\Ritrovo\Service\Access;
 use OCA\Ritrovo\Service\CastService;
 use OCA\Ritrovo\Service\ChairService;
@@ -51,6 +53,8 @@ class RoomController extends Base {
 		private FileService $files,
 		private SpeechService $speech,
 		private ProtocolService $protocol,
+		private RiteService $rites,
+		private HornService $horns,
 		private GroupService $groups,
 		private CastService $cast,
 		private ChairService $chairs,
@@ -147,7 +151,10 @@ class RoomController extends Base {
 				$stances[$s['point_id']][] = ['id' => $s['uid'], 'name' => $this->rooms->name($s['uid']), 'stance' => $s['stance'], 'callMe' => $s['call_me'] === 1, 'remark' => $s['remark']];
 			}
 			$raw = $this->meetings->points($room);
+			$this->rites->settle($room, $this->meetings->call($room));
 			$call = $this->meetings->call($room);
+			$moments = array_reverse($this->db->all('rtv_moments', ['room_id' => $room['id']], 'id', true, 200));
+			$seals = RiteService::seals($this->db, $moments);
 			$answers = [];
 			foreach ($this->db->all('rtv_answers', ['room_id' => $room['id']]) as $a) {
 				$answers[$a['round_id']][] = $a;
@@ -171,21 +178,24 @@ class RoomController extends Base {
 				'startsIn' => (object)Shrink::startsIn($raw, time()),
 				'moments' => array_map(fn ($m) => ['id' => $m['id'], 'callId' => $m['call_id'], 'pointId' => $m['point_id'], 'kind' => $m['kind'], 'body' => $m['body'],
 					'assignee' => $m['assignee'], 'assigneeName' => $m['assignee'] !== '' ? $this->rooms->name($m['assignee']) : '', 'due' => $m['due'],
-					'name' => $m['actor_name'], 'actor' => $m['actor'], 'at' => $m['created_at'], 'inTasks' => $m['task_uri'] !== '', 'replaced' => $m['replaced_by'] !== 0],
-					array_reverse($this->db->all('rtv_moments', ['room_id' => $room['id']], 'id', true, 200))),
-				'rounds' => array_map(fn ($r) => ['id' => $r['id'], 'callId' => $r['call_id'], 'question' => $r['question'], 'state' => $r['state'], 'at' => $r['created_at'],
+					'name' => $m['actor_name'], 'actor' => $m['actor'], 'at' => $m['created_at'], 'inTasks' => $m['task_uri'] !== '', 'replaced' => $m['replaced_by'] !== 0, 'sealed' => $m['sealed'], 'seal' => $seals[$m['id']] ?? []], $moments),
+				'rounds' => array_map(fn ($r) => ['id' => $r['id'], 'callId' => $r['call_id'], 'question' => $r['question'], 'sky' => $r['sky'] === 1, 'state' => $r['state'], 'at' => $r['created_at'],
 					'count' => count($answers[$r['id']] ?? []),
 					'mine' => array_values(array_filter($answers[$r['id']] ?? [], fn ($a) => $a['actor'] === $me->id))[0]['body'] ?? null,
 					// Nobody, not even a moderator, sees an answer before the round is revealed.
 					'answers' => $r['state'] === 'revealed' ? array_map(fn ($a) => ['name' => $a['actor_name'], 'body' => $a['body']], $answers[$r['id']] ?? []) : []],
 					array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
-				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] : null,
+				'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call)] : null,
 				'speech' => ['can' => $this->speech->canWrite(), 'live' => $this->speech->isLive(), 'tr' => $this->speech->canTranslate(), 'ai' => $this->speech->canAsk(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
 					'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0, 'minutes' => $this->protocol->able(), 'due' => $heard !== null && $this->protocol->due($heard),
 					'lines' => $heard ? array_map(fn ($x) => ['id' => $x['id'], 'actor' => $x['actor'], 'name' => $x['actor_name'], 'at' => $x['at'], 'body' => $x['body'], 'lang' => (string)($x['lang'] ?? '')], $this->speech->lines($heard['id'], 400)) : []],
 				'messages' => $this->rooms->messages($room, 120),
 				'lastId' => $last['id'] ?? 0,
 			];
+			if (($out['cast']['seat'] ?? false) && $out['call'] !== null) {
+				$out['call'] = ['grail' => null, 'seal' => null, 'horns' => []] + $out['call']; // for those at the table
+				$out['rounds'] = array_values(array_filter($out['rounds'], fn ($r) => !$r['sky']));
+			}
 			if (($out['cast']['seat'] ?? false) && !$out['cast']['live']) {
 				$out['call'] = null; // what is said before the beginning stays behind the curtain
 				$out['speech']['lines'] = [];

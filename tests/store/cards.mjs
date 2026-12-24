@@ -3,8 +3,8 @@ import { chromium } from 'playwright-core'
 import { existsSync, readFileSync } from 'node:fs'
 const [, , from, to, ...only] = process.argv, root = new URL('../../', import.meta.url).pathname
 const data = (p, type) => `data:${type};base64,${readFileSync(p).toString('base64')}`
-const pic = (n) => { const p = `${from}/${n}.png`, j = `${root}docs/screenshots/${n}.jpg`; return existsSync(p) ? data(p, 'image/png') : data(j, 'image/jpeg') }
-const ratio = (n) => { const b = readFileSync(`${from}/${n}.png`); return b.readUInt32BE(20) / b.readUInt32BE(16) }
+const pic = (n) => { const p = `${from}/${n}.png`, j = `${root}docs/screenshots/${n}.jpg`; return existsSync(p) ? data(p, 'image/png') : existsSync(j) ? data(j, 'image/jpeg') : '' }
+const ratio = (n) => { if (!existsSync(`${from}/${n}.png`)) return 1; const b = readFileSync(`${from}/${n}.png`); return b.readUInt32BE(20) / b.readUInt32BE(16) }
 const mark = readFileSync(root + 'img/app.svg', 'utf8').replace('fill="#fff"', 'fill="currentColor"')
 const css = `
 @font-face { font-family: B; src: url(${data(root + 'css/fonts/bricolage-grotesque-latin-wght-normal.woff2', 'font/woff2')}); font-weight: 200 800; }
@@ -27,6 +27,14 @@ const cards = {
 		<div class="abs" style="left:0;right:0;bottom:62px;text-align:center"><h1 style="font-size:66px">Everybody has a seat. <em>Nobody sits too long.</em></h1><p style="margin-top:16px">Video calls, rooms and chat for Nextcloud</p></div>` },
 	sword: { html: `<img class="abs" src="${pic('sword')}" style="width:1600px;left:0;top:112px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 25%, #0c0d2200 28%, #0c0d2200 82%, #0c0d22 90%)"></div>
 		<div class="abs" style="left:80px;right:80px;top:64px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:104px">The <em>sword</em> goes round</h1><p style="font-size:28px;max-width:460px">Whoever holds it has the word and passes it on.</p></div>${logo('left:80px;bottom:44px')}` },
+	sky: { html: `<img class="abs" src="${pic('sky')}" style="width:1600px;left:0;top:112px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 34%)"></div>
+		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:88px">End a meeting<br><em>with lanterns.</em></h1><p style="font-size:28px;max-width:540px">Everybody writes one thought. When the last one is lit, they all rise together.</p></div>`, noLogo: true },
+	horn: { html: `<img class="abs" src="${pic('horn')}" style="width:1600px;left:0;top:112px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 31%)"></div>
+		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:88px">Somebody missing?<br><em>Blow the horn.</em></h1><p style="font-size:28px;max-width:540px">They read why you need them and answer: in 2 minutes. You see the countdown.</p></div>`, noLogo: true },
+	grail: { html: `<img class="abs" src="${pic('grail')}" style="width:1600px;left:0;top:112px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 31%)"></div>
+		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:88px">Say what it is for.<br><em>Watch the grail fill.</em></h1><p style="font-size:28px;max-width:540px">It fills while you get there, and names what is still missing.</p></div>`, noLogo: true },
+	seal: { html: `<img class="abs" src="${pic('seal')}" style="width:1600px;left:0;top:112px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 31%)"></div>
+		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:88px">One decision.<br><em>Every hand on it.</em></h1><p style="font-size:28px;max-width:540px">The wax only sets when nobody is missing and nobody has said no.</p></div>`, noLogo: true },
 	merlin: { html: `<img class="abs" src="${pic('merlin')}" style="width:1600px;left:0;top:100px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 25%, #0c0d2200 37%)"></div>
 		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:92px">Merlin remembers<br><em>what you decided.</em></h1><p style="font-size:28px;max-width:540px">When you are about to contradict an earlier decision, the ball rises: what, when, and in whose words.</p></div>`, noLogo: true },
 	chair: { html: `<img class="abs" src="${pic('chair')}" style="width:1600px;left:0;top:190px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 30%, #0c0d2200 88%, #0c0d22)"></div>
@@ -52,8 +60,8 @@ const cards = {
 		${crop('again', [130, 420, 1340, 330], [300, 665, 840], 'border-radius:44px')}
 		<p class="abs" style="left:0;right:0;bottom:120px;text-align:center;font-size:27px">Kept for 30 seconds in the memory of your window. Never stored, never sent.</p>`, noLogo: true },
 	drops: { html: `<div class="glow" style="width:800px;height:800px;left:900px;top:60px;background:#4a3fd0aa"></div>
-		${text(80, 150, 640, 'Agree now.<br><em>Meet less.</em>', 'Every topic is a drop. When all say “Fine with me”, it evaporates and the calendar entry gets shorter for everybody.', 100)}
-		${crop('melt', [770, 90, 900, 850], [1172, 122, 428])}${logo()}` },
+		${text(80, 150, 640, 'Agree now.<br><em>Meet less.</em>', 'Every topic has its place, as wide as its minutes. When all say “Fine with me”, it closes in gold and the meeting gets shorter.', 100)}
+		${crop('plan', [770, 90, 900, 850], [1172, 122, 428])}${logo()}` },
 	calendar: { html: `<body style="background:#eef0fb"><style>h1{color:#12142b}p{color:#4a4e78}.logo{color:#12142b}.logo svg{color:#5b4fd6}em{color:#5b4fd6}</style>
 		${crop('calendar2', [80, 330, 1440, 740], [520, 190, 1080], 'box-shadow:0 0 0 1.5px #12142b1f,0 50px 120px #12142b3d')}
 		<div class="abs" style="left:80px;top:70px;width:1440px;display:flex;justify-content:space-between;align-items:end;gap:70px"><h1 style="flex:none;font-size:88px">One click in<br><em>your calendar</em></h1><p style="font-size:28px;max-width:620px">Adds the video call to the event and mails the link to everybody invited. Move the event, and the room follows.</p></div>`, noLogo: true },

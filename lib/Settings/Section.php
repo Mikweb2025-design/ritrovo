@@ -30,6 +30,6 @@ class Section implements IIconSection {
 	}
 
 	public function getIcon(): string {
-		return $this->urls->imagePath(Application::APP_ID, 'app-dark.svg');
+		return $this->urls->imagePath(Application::APP_ID, 'table-dark.svg');
 	}
 }

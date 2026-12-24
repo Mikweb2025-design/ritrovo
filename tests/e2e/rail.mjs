@@ -7,7 +7,7 @@ try {
 	for (const p of [A, M, S]) { await p.app('/r/' + r.token); await p.page.locator('.rtv-room .acts .go, .rtv-room .acts .live').first().click(); await p.page.locator('.rtv-pre .xl').click(); await p.page.waitForSelector('.rtv-stage') }
 	ok('open topics show their minutes', /10 min/.test(await P.locator('.rtv-rail').innerText()))
 	await P.locator('.rtv-rail .q').click(); await P.locator('.rtv-agenda').waitFor(); await P.waitForTimeout(400); await P.screenshot({ path: out + '/r1-agenda.png' })
-	await P.locator('.rtv-agenda input').fill('Music 7'); await P.keyboard.press('Enter'); await P.locator('.rtv-rail li', { hasText: 'Music' }).waitFor(); ok('a topic added during the call', /7 min/.test(await P.locator('.rtv-rail').innerText()))
+	await P.locator('.rtv-agenda .rtv-addt > input').fill('Music 7'); await P.keyboard.press('Enter'); await P.locator('.rtv-rail li', { hasText: 'Music' }).waitFor(); ok('a topic added during the call', /7 min/.test(await P.locator('.rtv-rail').innerText()))
 	await P.keyboard.press('Escape'); ok('Escape closes it, the call goes on', !await P.locator('.rtv-agenda').count() && await P.locator('.rtv-stage').count() === 1)
 	await P.locator('.rtv-rail').getByRole('button', { name: 'Begin' }).click(); const t0 = Date.now(); await P.locator('.rtv-rail li.soon').waitFor(); ok('the last minute is visible', true)
 	for (const p of [A, M]) { await p.page.getByRole('button', { name: 'React' }).first().click(); await p.page.getByRole('button', { name: 'We can move on' }).click() }

@@ -69,18 +69,23 @@ class MinutesService {
 		$moments = $this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0]);
 		$points = $this->db->all('rtv_points', ['room_id' => $room['id']], 'ord');
 		$label = ['decision' => $l->t('Decision'), 'task' => $l->t('Task'), 'question' => $l->t('Open question'), 'note' => $l->t('Note')];
-		$text = function (array $m) use ($label): string {
+		$seals = RiteService::seals($this->db, $moments);
+		$text = function (array $m) use ($label, $seals, $l): string {
 			$s = $label[$m['kind']] . ': ' . $this->line($m['body']);
 			if ($m['assignee'] !== '') {
 				$s .= ' → ' . $this->rooms->name($m['assignee']);
 			}
-			return $m['due'] !== '' ? $s . ' (' . $m['due'] . ')' : $s;
+			$s .= $m['due'] !== '' ? ' (' . $m['due'] . ')' : '';
+			return $s . $this->sealed($seals[$m['id']] ?? [], $l);
 		};
 		$intro = [];
 		if ($call) {
 			$intro[] = $this->dates->formatDateTime($call['started_at'], 'long', 'short', $zone, $l) . ' · '
 				. $l->n('%n minute', '%n minutes', max(1, (int)round((($call['ended_at'] ?: time()) - $call['started_at']) / 60)));
 			$intro[] = $l->t('Present: %s', [implode(', ', array_map(fn ($n) => $this->line((string)$n), json_decode($call['people'], true) ?: []))]);
+		}
+		if ((string)($call['grail'] ?? '') !== '') {
+			$intro[] = $l->t('Goal: %s', [$this->line($call['grail'])]) . ' · ' . ($call['grail_won'] > 0 ? $l->t('reached') : $l->t('not reached yet'));
 		}
 		if ($room['saved_min'] > 0) {
 			$intro[] = $l->n('%n minute given back before the meeting', '%n minutes given back before the meeting', $room['saved_min']);
@@ -118,7 +123,7 @@ class MinutesService {
 			$sections[] = ['title' => $points ? $l->t('Also noted') : $l->t('Noted'), 'items' => $rest];
 		}
 		foreach ($this->db->all('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0, 'state' => 'revealed']) as $r) {
-			$sections[] = ['title' => $l->t('Silent round: %s', [$this->line($r['question'])]),
+			$sections[] = ['title' => ($r['sky'] === 1 ? $l->t('Lanterns: %s', [$this->line($r['question'])]) : $l->t('Silent round: %s', [$this->line($r['question'])])),
 				'items' => array_map(fn ($a) => $this->line($a['actor_name']) . ': ' . $this->line($a['body']), $this->db->all('rtv_answers', ['round_id' => $r['id']]))];
 		}
 		if (($call['summary'] ?? '') !== '') {
@@ -138,8 +143,9 @@ class MinutesService {
 				$sections[] = ['title' => $this->line($p['title']), 'items' => [$l->t('Agreed by everyone before the meeting')]];
 			}
 		}
-		$of = function (string $kind, string $sign = '') use ($moments): array {
-			return array_values(array_map(fn ($m) => $sign . $this->line($m['body']) . ($m['assignee'] !== '' ? ' → ' . $this->rooms->name($m['assignee']) : '') . ($m['due'] !== '' ? ' (' . $m['due'] . ')' : ''), array_filter($moments, fn ($m) => $m['kind'] === $kind)));
+		$seals = RiteService::seals($this->db, $moments);
+		$of = function (string $kind, string $sign = '') use ($moments, $seals, $l): array {
+			return array_values(array_map(fn ($m) => $sign . $this->line($m['body']) . ($m['assignee'] !== '' ? ' → ' . $this->rooms->name($m['assignee']) : '') . ($m['due'] !== '' ? ' (' . $m['due'] . ')' : '') . $this->sealed($seals[$m['id']] ?? [], $l), array_filter($moments, fn ($m) => $m['kind'] === $kind)));
 		};
 		if ($d = $of('decision')) {
 			$sections[] = ['title' => $l->t('Decisions'), 'items' => $d];
@@ -153,13 +159,18 @@ class MinutesService {
 			$sections[] = ['title' => $l->t('Also noted'), 'items' => $n];
 		}
 		foreach ($this->db->all('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id'], 'state' => 'revealed']) as $r) {
-			$sections[] = ['title' => $l->t('Silent round: %s', [$this->line($r['question'])]),
+			$sections[] = ['title' => ($r['sky'] === 1 ? $l->t('Lanterns: %s', [$this->line($r['question'])]) : $l->t('Silent round: %s', [$this->line($r['question'])])),
 				'items' => array_map(fn ($a) => $this->line($a['actor_name']) . ': ' . $this->line($a['body']), $this->db->all('rtv_answers', ['round_id' => $r['id']]))];
 		}
 		if (($written['next'] ?? '') !== '') {
 			$sections[] = ['title' => $l->t('What comes next'), 'items' => [$this->line($written['next'])]];
 		}
 		return $sections;
+	}
+
+	/** @param list<string> $names */
+	private function sealed(array $names, IL10N $l): string {
+		return $names ? ' · ' . $l->t('sealed by %s', [implode(', ', array_map($this->line(...), $names))]) : '';
 	}
 
 	public function markdown(array $m): string {
@@ -174,7 +185,7 @@ class MinutesService {
 	public function store(array $room, array $call): ?array {
 		$noted = $this->db->count('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']])
 			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']])
-			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']) + (($call['summary'] ?? '') !== '' ? 1 : 0);
+			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']) + (($call['summary'] ?? '') !== '' ? 1 : 0) + ((string)($call['grail'] ?? '') !== '' ? 1 : 0);
 		if ($noted === 0) {
 			return null;
 		}

@@ -25,7 +25,7 @@ class Notifier {
 			$n->setApp(Application::APP_ID)->setUser($uid)->setDateTime(new \DateTime())
 				->setObject($object, $objectId !== '' ? $objectId : $room['token'])
 				->setSubject($subject, ['token' => $room['token'], 'room' => $room['name']] + $params);
-			if (method_exists($n, 'setPriorityNotification') && in_array($subject, ['call', 'topic'], true)) {
+			if (method_exists($n, 'setPriorityNotification') && in_array($subject, ['call', 'topic', 'horn'], true)) {
 				try {
 					$n->setPriorityNotification(true);
 				} catch (\Throwable) {

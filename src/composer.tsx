@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Bubbles } from './bubbles'
-import { parsePoint } from './logic'
+import { RoundTable, enamel } from './table'
+import { AddTopic, Minutes } from './topics'
 import { n, t, when } from './nc'
 import { call } from './room'
 import type { Person } from './types'
@@ -55,7 +55,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const [name, setName] = useState('')
 	const [who, setWho] = useState<Person[]>(people)
 	const [points, setPoints] = useState<{ title: string, minutes: number }[]>([])
-	const [line, setLine] = useState(''), [own, setOwn] = useState(mineOf()), [chosen, choose] = useState('')
+	const last = useRef<{ title: string, minutes: number } | null>(null), [own, setOwn] = useState(mineOf()), [chosen, choose] = useState('')
 	const keep = (x: Own[]) => { setOwn(x); try { localStorage.setItem('ritrovo.patterns', JSON.stringify(x)) } catch { /* private window */ } }
 	const pick = (label: string, p: { title: string, minutes: number }[]) => { choose(label); setPoints(p); if (!name.trim() || name === chosen) setName(label) }
 	const [at, setAt] = useState(start ?? (Math.ceil(Date.now() / 36e5) + 1) * 3600)
@@ -67,13 +67,9 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const [shrink, setShrink] = useState(true)
 	const [cal, setCal] = useState(true)
 	const [busy, setBusy] = useState(false)
-	const lineRef = useRef<HTMLInputElement>(null)
+	const rows = useRef<HTMLUListElement>(null)
+	const change = (i: number, x: Partial<{ title: string, minutes: number }>) => setPoints((all) => all.map((p, k) => k === i ? { ...p, ...x } : p))
 	const minutes = points.reduce((s, p) => s + p.minutes, 0) || 30
-	const addLine = (text: string) => {
-		const more = text.split('\n').map(parsePoint).filter(Boolean) as { title: string, minutes: number }[]
-		if (more.length) setPoints((p) => [...p, ...more])
-		setLine('')
-	}
 	useEffect(() => {
 		if (mode !== 'meeting' || !who.length) { setSlots(null); return }
 		const i = setTimeout(() => call('POST', '/slots', { members: who.map((p) => p.id), minutes, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then(setSlots).catch(() => setSlots(null)), 500)
@@ -81,12 +77,12 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	}, [who, minutes, mode])
 	const save = async (e: Event) => {
 		e.preventDefault()
-		const last = parsePoint(line)
+		const all = [...points, ...(last.current ? [last.current] : [])].filter((p) => p.title.trim())
 		setBusy(true)
 		await attempt(async () => {
 			const r = await call('POST', '/rooms', {
-				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, cast, speakers: cast ? who.map((p) => p.id) : [], members: (cast ? [...who, ...crowd] : who).map((p) => p.id), points: mode === 'meeting' ? [...points, ...(last ? [last] : [])] : [],
-				start: mode === 'meeting' ? at : 0, minutes: points.length || last ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, calendar: cal, mail,
+				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, cast, speakers: cast ? who.map((p) => p.id) : [], members: (cast ? [...who, ...crowd] : who).map((p) => p.id), points: mode === 'meeting' ? all : [],
+				start: mode === 'meeting' ? at : 0, minutes: all.length ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, calendar: cal, mail,
 			})
 			onDone(r.token)
 		})
@@ -113,12 +109,14 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 						<input type="datetime-local" aria-label={t('When')} value={local(at)} onChange={(e) => { const d = new Date(e.currentTarget.value); if (+d) setAt(Math.floor(+d / 1000)) }} />
 						{slots && slots.length > 0 && <div class="slots"><small>{t('Everyone is free')}</small>{slots.map((s) => <button type="button" class={s.start === at ? 'on' : ''} key={s.start} onClick={() => setAt(s.start)}>{when(s.start)}</button>)}</div>}
 					</div>
-					<label class="f"><span>{t('Topics')}</span>
-						<input ref={lineRef} value={line} placeholder={t('For example: Budget 20')} onInput={(e) => setLine(e.currentTarget.value)}
-							onPaste={(e) => { const s = e.clipboardData?.getData('text') ?? ''; if (s.includes('\n')) { e.preventDefault(); addLine(s) } }}
-							onKeyDown={(e) => { if (e.key === 'Enter' && line.trim()) { e.preventDefault(); addLine(line) } }} />
-						<small>{t('Topic and minutes, then Enter. The length of the meeting follows.')}</small>
-					</label>
+					<div class="f"><span>{t('Topics and their minutes')}</span>
+						{points.length > 0 && <ul class="rtv-tlist" ref={rows}>{points.map((p, i) => <li key={i} class={'k' + enamel(i, points.length)}><i /><input value={p.title} maxLength={250} aria-label={t('Topic')} onInput={(e) => change(i, { title: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+							<Minutes name={p.title} value={p.minutes} set={(minutes) => change(i, { minutes })} />
+							<button type="button" class="rtv-ib" disabled={!i} aria-label={t('Move {title} up', { title: p.title })} onClick={() => setPoints(points.map((x, k) => k === i - 1 ? p : k === i ? points[i - 1] : x))}><Icon name="up" /></button>
+							<button type="button" class="rtv-ib" aria-label={t('Remove {title}', { title: p.title })} onClick={() => setPoints(points.filter((_, k) => k !== i))}><Icon name="trash" /></button></li>)}</ul>}
+						<AddTopic hint={t('For example: Budget')} add={(x) => setPoints((p) => [...p, ...x])} draft={(p) => { last.current = p }} />
+						<small>{t('Set the minutes with − and +. The length of the meeting follows.')}</small>
+					</div>
 				</>}
 				<label class="f"><span>{t('Invite people without an account by mail')}</span><input type="text" inputMode="email" value={emails} placeholder="name@example.org, …" onInput={(e) => { setEmails(e.currentTarget.value); if (e.currentTarget.value.includes('@')) setGuests(true) }} /></label>
 				<Switch on={guests} set={setGuests} label={t('People without an account can join by link')} />
@@ -133,10 +131,9 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 				</>}
 			</div>
 			{mode === 'meeting' && <aside>
-				<div class="len"><strong>{points.length ? minutes : 30}</strong><span>{t('minutes')}</span></div>
-				{points.length ? <Bubbles points={points.map((p, i) => ({ ...p, id: i, state: 'open' }))} height={300} onPick={(i) => { setPoints(points.filter((_, k) => k !== i)) }} />
-					: <p>{t('Every topic becomes a drop. The bigger the drop, the more time it takes.')}</p>}
-				{points.length > 0 && <small>{t('Click a drop to remove it.')}</small>}
+				{!points.length && <div class="len"><strong>30</strong><span>{t('minutes')}</span></div>}
+				{points.length ? <RoundTable points={points.map((p, i) => ({ ...p, id: i + 1, state: 'open' }))} height={330} onPick={(i) => rows.current?.querySelectorAll<HTMLInputElement>('li > input')[i - 1]?.focus()} />
+					: <><RoundTable points={[]} height={250} /><p>{t('Every topic gets a place at the round table. The more minutes, the wider it is.')}</p></>}
 				{points.length > 0 && !!name.trim() && !own.some((x) => x.name === name.trim()) && !PATTERNS.some((x) => x.name() === name.trim()) && <button type="button" class="rtv-btn s" onClick={() => { keep([{ name: name.trim(), points }, ...own].slice(0, 12)); choose(name.trim()) }}>{t('Keep as a template')}</button>}
 			</aside>}
 			<footer><button type="button" class="rtv-btn" onClick={onClose}>{t('Cancel')}</button><button class="rtv-btn go" disabled={busy}>{mode === 'meeting' ? t('Plan it') : t('Create room')}</button></footer>

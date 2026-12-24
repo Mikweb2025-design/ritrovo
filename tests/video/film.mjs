@@ -51,10 +51,10 @@ const st = await api(A, 'GET', `/r/${tk}/state`), id = (t) => st.points.find((p)
 await Promise.all([A, M, S, J].map((p) => p.app('/r/' + tk).then(() => p.page.waitForSelector('.rtv-room h1')))); await sleep(1600)
 await scene('03', A, 'Meetings that shrink', 'Who agrees melts into the drop. When all agree, it evaporates.', async () => {
 	for (const p of [M, S, J]) { await api(p, 'POST', `/r/${tk}/points/${id('Name')}/stance`, { stance: 'ok' }); await sleep(500) }
-	await tap(A, A.page.locator('.rtv-b', { hasText: 'Name' })); await sleep(1400); await tap(A, A.page.locator('.choice .ok')); await A.page.locator('.rtv-b.gone').waitFor({ timeout: 6000 }); await sleep(2900) })
+	await tap(A, A.page.locator('.rtv-b', { hasText: 'Name' }).locator('text').first()); await sleep(1400); await tap(A, A.page.locator('.choice .ok')); await A.page.locator('.rtv-b.gone').waitFor({ timeout: 6000 }); await sleep(2900) })
 await A.page.goto(URL_ + '/index.php/apps/calendar/timeGridDay/now'); await A.page.locator('.fc-event', { hasText: 'Spring festival' }).first().waitFor({ timeout: 15000 }).catch(() => {}); await sleep(900)
 await scene('04', A, 'The calendar gets shorter too', '45 minutes instead of 55, for everybody who was invited.', async () => { const b = await A.page.locator('.fc-event', { hasText: 'Spring festival' }).first().boundingBox(); await glide(A, b.x + 330, b.y + b.height / 2); await sleep(2100) })
-await scene('05', J, 'Call me when this starts', 'Only one topic is yours? Stay out until it comes up.', async () => { await tap(J, J.page.locator('.rtv-b', { hasText: 'Budget' })); await sleep(600); await tap(J, J.page.locator('.rtv-card .rtv-sw')); await sleep(1500) })
+await scene('05', J, 'Call me when this starts', 'Only one topic is yours? Stay out until it comes up.', async () => { await tap(J, J.page.locator('.rtv-b', { hasText: 'Budget' }).locator('text').first()); await sleep(600); await tap(J, J.page.locator('.rtv-card .rtv-sw')); await sleep(1500) })
 await J.page.goto(URL_ + '/index.php/apps/files')
 await A.app('/r/' + tk); await A.page.waitForSelector('.rtv-room h1'); await sleep(900)
 const enter = async (p) => { await p.page.locator('.rtv-room .acts .go, .rtv-room .acts .live').first().click(); await p.page.locator('.rtv-pre .go').click(); await p.page.waitForSelector('.rtv-stage') }

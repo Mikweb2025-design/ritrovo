@@ -55,6 +55,24 @@ const parts = {
 		await P.mouse.move(800, 896); await sleep(1200); await shot(A, 'follow')
 		await api(A, 'DELETE', '/r/' + r.token); await Promise.all(all.map((p) => p.close()))
 	},
+	async sky() {
+		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M] = all; await A.app()
+		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), R = '/r/' + r.token; for (const p of all.filter((x) => x !== M)) await enter(p, r.token)
+		await A.page.getByRole('button', { name: 'More', exact: true }).click(); await A.page.getByRole('button', { name: /Blow the horn/ }).click(); await A.page.getByLabel('Why?').fill('Five minutes for the budget, please'); await A.page.locator('.rtv-hornc .go').click(); await A.page.locator('.rtv-hornc.blown').waitFor(); await sleep(1100); await shot(A, 'horn')
+		await enter(M, r.token); await sleep(2500); await api(A, 'POST', R + '/rounds', { question: 'What do you take with you?', sky: true }); const id = (await api(A, 'GET', R + '/state')).rounds.at(-1).id; for (const p of all) await p.page.locator('.rtv-sky').waitFor()
+		for (const [i, w] of ['We are really doing this!', 'I order the lanterns tomorrow', 'Thank you, Jonas, for the boats', 'See you on the big stage'].entries()) await api(all[i], 'POST', `${R}/rounds/${id}/answer`, { body: w })
+		await A.page.locator('.rtv-sky.up').waitFor(); await A.page.mouse.move(800, 896); await sleep(8500); await shot(A, 'sky'); await api(A, 'DELETE', R); await Promise.all(all.map((p) => p.close()))
+	},
+	async rites() {
+		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A] = all; await A.app()
+		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), R = '/r/' + r.token; for (const p of all) await enter(p, r.token)
+		for (const p of all) await p.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 4 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 })
+		await api(A, 'PUT', R + '/grail', { text: 'Date, stage and budget of the concert are fixed' }); await api(A, 'POST', R + '/moments', { kind: 'decision', body: 'The concert is on 20 June, on the big stage.' })
+		const id = (await api(A, 'GET', R + '/state')).moments.at(-1).id; await api(A, 'POST', R + '/seal', { id }); for (const p of all) await p.page.locator('.rtv-seal').waitFor()
+		for (const p of all) { await sleep(300); await api(p, 'POST', `${R}/seal/${id}`, { yes: true }) } await A.page.locator('.rtv-seal.done').waitFor(); await A.page.mouse.move(800, 896); await sleep(2600); await shot(A, 'seal'); await A.page.locator('.rtv-seal.done button').click()
+		for (const p of all.slice(1)) await api(p, 'POST', R + '/grail/yes', { yes: true, goal: 'Date, stage and budget of the concert are fixed' }); await A.page.locator('.rtv-feast').waitFor(); await A.page.mouse.move(800, 896); await sleep(4200); await shot(A, 'grail')
+		await api(A, 'DELETE', R); await Promise.all(all.map((p) => p.close()))
+	},
 	async merlin() {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A] = all; await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-ritrovo', 'php', '/tmp/merlin.php', ...a])
@@ -87,7 +105,7 @@ const parts = {
 		await api(A, 'DELETE', '/r/' + tk); await A.close()
 	},
 	async plan() {
-		const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x, size))); await A.app()
+		const [A, M, S] = await Promise.all(['anna', 'marco', 'sofia'].map((x) => person(x, { ...size, sharp: 2 }))); await A.app()
 		const { token: tk } = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'meeting', start: Math.floor(Date.now() / 1000) + 5400, members: ['marco', 'sofia'], points: [['Budget for the stage', 20], ['Date', 10], ['Name', 8], ['Posters', 8], ['Music', 14]].map(([title, minutes]) => ({ title, minutes })) })
 		const st = await api(A, 'GET', `/r/${tk}/state`), id = (n) => st.points.find((p) => p.title === n).id, say = (p, n, stance) => api(p, 'POST', `/r/${tk}/points/${id(n)}/stance`, { stance })
 		await api(M, 'POST', `/r/${tk}/messages`, { body: 'I have read everything. The date works for me.' }).catch(() => {}); await say(M, 'Date', 'ok'); await say(S, 'Date', 'ok'); await say(S, 'Music', 'talk')

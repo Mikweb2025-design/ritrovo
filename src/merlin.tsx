@@ -6,7 +6,7 @@ import type { RoomConn } from './room'
 import type { State } from './types'
 import { Avatar, Icon, Switch, attempt, explain, focus, toast } from './ui'
 
-export interface Memory { id: number, body: string, at: number, room: string, token: string, how: 'same' | 'against', why: string, by: string, people: string[], words: { actor: string, name: string, body: string, at: number } | null }
+export interface Memory { id: number, body: string, at: number, room: string, token: string, how: 'same' | 'against', why: string, by: string, people: string[], seal?: string[], words: { actor: string, name: string, body: string, at: number } | null }
 /** `from` is set when somebody else put it on the table for everybody. */
 interface Hit extends Memory { from?: string }
 
@@ -120,6 +120,7 @@ export function Merlin({ x, conn, s }: { x: ReturnType<typeof useMerlin>, conn: 
 			<header><small>{m.from ? t('{name} shows a decision from an earlier meeting', { name: m.from }) : storm ? t('Merlin remembers: you decided otherwise') : t('Merlin remembers: you have decided this before')}</small><button class="rtv-ib" aria-label={t('Close')} onClick={x.close}><Icon name="x" /></button></header>
 			<p class="was" dir="auto"><Rising text={m.body} /></p>
 			{m.why && <p class="why" dir="auto"><b>{storm ? t('Now') : t('Why')}</b>{m.why}</p>}
+			{!!m.seal?.length && <p class="sealed"><i />{t('sealed by {names}', { names: m.seal.join(', ') })}</p>}
 			{m.words && <blockquote dir="auto"><Avatar id={m.words.actor} name={m.words.name} size={30} /><span><b>{m.words.name}</b> “{m.words.body}”</span></blockquote>}
 			<p class="when">{m.at > 0 && day(m.at)}{m.room && !here && <> · {m.room}</>}{m.people.length > 0 && <span class="who" title={m.people.join(', ')}>{m.people.slice(0, 5).map((p) => <Avatar key={p} id={p} name={p} size={22} />)}{m.people.length > 5 && <em>+{m.people.length - 5}</em>}</span>}</p>
 			{!m.from && (anew ? <form onSubmit={save}><input ref={focus} dir="auto" value={body} maxLength={2000} placeholder={t('What is decided now?')} aria-label={t('What is decided now?')} onInput={(e) => setBody(e.currentTarget.value)} /><button class="rtv-btn go" disabled={busy || !body.trim()}>{t('Save')}</button></form>

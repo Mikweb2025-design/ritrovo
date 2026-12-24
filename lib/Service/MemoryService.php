@@ -172,7 +172,7 @@ class MemoryService {
 	private function view(array $d, array $rooms, string $how, string $why, bool $words = true): array {
 		$room = $rooms[$d['room_id']];
 		$call = $d['call_id'] > 0 ? $this->db->one('rtv_calls', ['id' => $d['call_id']]) : null;
-		return ['id' => $d['id'], 'body' => $d['body'], 'at' => $d['created_at'], 'room' => $room['name'], 'token' => $room['token'], 'how' => $how, 'why' => $why,
+		return ['id' => $d['id'], 'body' => $d['body'], 'at' => $d['created_at'], 'room' => $room['name'], 'token' => $room['token'], 'how' => $how, 'why' => $why, 'seal' => RiteService::seals($this->db, [$d])[$d['id']] ?? [],
 			'by' => $d['actor'] === ProtocolService::WRITER ? '' : $d['actor_name'],
 			'people' => $call !== null ? array_slice(json_decode($call['people'], true) ?: [], 0, 12) : [],
 			'words' => $words && $call !== null ? $this->words($call, $d) : null];
