@@ -26,6 +26,8 @@ export async function peek(token: string) {
 	ahead.add(token)
 	try { const s = await call<State>('GET', `/r/${token}/state`); if (!kept.has(token)) keep(token, s) } catch { /* the click will tell */ } finally { ahead.delete(token) }
 }
+/** Is there a line on which the server calls by itself? */
+export const wire = { on: false }
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** Keeps what has not changed, so that nobody has to draw it again. */
 function settle(old: State | null, s: State): State {
@@ -239,13 +241,24 @@ export class RoomConn {
 
 	poke: () => void = () => {}
 	private wake = () => { if (!document.hidden) this.soon() }
+	private reached = false
+	private nudged = 0
+	private nudging = 0
+	/** The server says that something changed. In a full room not everybody answers in the same instant, and not to every single call. */
+	nudge(from: string) {
+		if (from === this.sid || this.nudging || document.hidden) return
+		const many = Math.min(60, this.sessions.length), gap = 250 + many * 40
+		this.nudging = window.setTimeout(() => { this.nudging = 0; this.nudged = Date.now(); this.soon() }, Math.max(0, this.nudged + gap - Date.now()) + (many > 4 ? Math.random() * many * 20 : 0))
+	}
 	soon() { if (this.busy) this.again = true; else this.loop() }
 
 	private delay() {
 		// Two browsers that are just finding each other pass their first letters through the server.
 		if (this.inCall) return Date.now() < this.hurry ? 300 : this.urgent ? 900 : 2500
 		if (!this.admitted) return 2500
-		return document.hidden ? 15000 : Date.now() - this.lively < 90000 ? 1300 : 3000
+		// With a line of its own the server says when there is something new; asking is only for safety then.
+		const called = wire.on && this.member && this.reached
+		return document.hidden ? 15000 : Date.now() - this.lively < 90000 ? (called ? 4000 : 1300) : called ? 8000 : 3000
 	}
 
 	private async loop() {
@@ -259,6 +272,7 @@ export class RoomConn {
 			const was = this.error
 			this.error = ''
 			if (read > this.readTo) { this.readTo = read; dispatchEvent(new Event('rtv-chats')) }
+			this.reached = !!r.called
 			if (r.admitted && !this.admitted) { this.admitted = true; await this.refresh() }
 			if (r.admitted) {
 				// Who just said goodbye may still be on the list of an answer that was already on its way.
@@ -308,7 +322,7 @@ export class RoomConn {
 		if (this.error && this.error !== 'offline') this.forget = true
 		if (this.forget) keep(this.token, null)
 		else if (this.state && this.member && !this.stale) keep(this.token, { ...this.state, messages: this.state.messages.slice(-200), me: { ...this.state.me, lastRead: Math.max(this.state.me.lastRead ?? 0, this.last) } })
-		clearTimeout(this.timer)
+		clearTimeout(this.timer); clearTimeout(this.nudging)
 		window.removeEventListener('pagehide', this.bye)
 		document.removeEventListener('visibilitychange', this.wake)
 		this.bye()

@@ -450,7 +450,7 @@ class SpeechService {
 		$this->db->update('rtv_lines', ['state' => $ok ? 'ok' : 'failed', 'body' => $text, 'file_id' => 0], ['id' => $id]);
 		$this->forget($line);
 		$this->spoken($line, $text);
-		$this->db->bump($line['room_id']);
+		$this->db->bump($line['room_id'], true);
 		$room = $this->db->one('rtv_rooms', ['id' => $line['room_id']]);
 		if ($room !== null) {
 			$this->settle($room);
@@ -469,7 +469,7 @@ class SpeechService {
 		if ($room !== null && $call !== null && $call['transcript_file'] > 0) {
 			$this->minutes->rewriteTranscript($room, $call, $this->lines($call['id']));
 		}
-		$this->db->bump($line['room_id']);
+		$this->db->bump($line['room_id'], true);
 	}
 
 	/** “Decision: we ship on Friday.” goes into the minutes as it was said. */
@@ -508,7 +508,7 @@ class SpeechService {
 	/** Everything that belongs to one past call, to walk through its recording. */
 	public function replay(array $room, int $callId): array {
 		$call = $this->db->one('rtv_calls', ['id' => $callId, 'room_id' => $room['id']]) ?? throw new Refused('not_found', 404);
-		return ['startedAt' => $call['started_at'], 'endedAt' => $call['ended_at'],
+		return ['startedAt' => $call['started_at'], 'endedAt' => $call['ended_at'], 'people' => array_values(array_filter(json_decode((string)$call['people'], true) ?: [], 'is_string')),
 			'lines' => array_map(fn ($l) => ['id' => $l['id'], 'actor' => $l['actor'], 'name' => $l['actor_name'], 'at' => $l['at'], 'seconds' => $l['seconds'], 'body' => $l['body'], 'lang' => (string)($l['lang'] ?? '')], $this->lines($callId)),
 			'moments' => array_map(fn ($m) => ['id' => $m['id'], 'kind' => $m['kind'], 'body' => $m['body'], 'name' => $m['actor_name'], 'at' => $m['created_at']], $this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $callId], 'created_at'))];
 	}

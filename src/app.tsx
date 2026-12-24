@@ -115,7 +115,7 @@ function App() {
 		const go = (e: any) => openNow.current(e.detail.token, e.detail.call, e.detail.chat), plan = (e: any) => { setMeetFor(e.detail); setPlan({ people: shown.current?.state?.members.filter((m) => m.id !== start.uid).map((m) => ({ id: m.id, name: m.name })) }) }
 		const link = (e: any) => { const u = new URL(e.detail, location.href), m = u.pathname.match(/\/apps\/roundtable\/(r|chat)\/(\w+)/); if (m) openNow.current(m[2], u.hash === '#call', m[1] === 'chat', +(u.hash.match(/^#m(\d+)$/)?.[1] ?? 0)) }
 		addEventListener('rtv-open', go); addEventListener('rtv-plan', plan); addEventListener('rtv-goto', link)
-		listen((room) => { dispatchEvent(new Event('rtv-chats')); if (shown.current?.token === room) shown.current.soon() })
+		listen((room, inside, from) => { if (!inside) dispatchEvent(new Event('rtv-chats')); for (const c of new Set([shown.current, callRef.current.conn])) if (c?.token === room) inside ? c.nudge(from) : c.soon() })
 		return () => { removeEventListener('rtv-open', go); removeEventListener('rtv-plan', plan); removeEventListener('rtv-goto', link) }
 	}, [])
 	/** The window is gone at once. The recording and the last words are finished behind it. */

@@ -180,6 +180,26 @@ class ChatService {
 		}
 	}
 
+	/** Tells the people who are in these rooms right now to look again; `from` is the window that did it and knows already. @param int[] $ids */
+	public function ripple(array $ids, string $from = ''): void {
+		if (!interface_exists('OCA\NotifyPush\Queue\IQueue')) {
+			return;
+		}
+		try {
+			$q = $this->box->get('OCA\NotifyPush\Queue\IQueue');
+			foreach ($ids as $id) {
+				$room = $this->db->one('rtv_rooms', ['id' => $id]);
+				$in = $room === null ? [] : $this->rooms->sessions($room);
+				$uids = array_unique(array_column(array_filter($in, fn ($s) => $s['admitted'] === 1 && !str_starts_with($s['actor'], 'guest:')), 'actor'));
+				foreach (count($uids) > 100 ? [] : $uids as $uid) {
+					$q->push('notify_custom', ['user' => $uid, 'message' => Application::APP_ID, 'body' => ['room' => $room['token'], 'in' => true, 'from' => $from]]);
+				}
+			}
+		} catch (\Throwable) {
+			// it only makes things faster
+		}
+	}
+
 	/** Sends what was written for a time that has come. */
 	public function due(): void {
 		foreach ($this->db->all('rtv_later', ['at' => ['<', time() + 1]], 'at', false, 50) as $l) {

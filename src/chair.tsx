@@ -1,3 +1,4 @@
+import { fit } from './media/fit'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { asker, mine as tongue } from './lang'
 import type { Call } from './media/call'
@@ -26,6 +27,7 @@ interface Take { film: Blob, voice: Blob, seconds: number, url: string }
 function Studio({ title, name, hint, call, send, close }: { title: string, name: string, hint: string, call?: Call, send: (f: FormData) => Promise<unknown>, close: () => void }) {
 	const [step, setStep] = useState<'ready' | 'count' | 'on' | 'look' | 'send'>('ready'), [count, setCount] = useState(3), [at, setAt] = useState(0), [take, setTake] = useState<Take | null>(null), [write, setWrite] = useState(true), [bad, setBad] = useState('')
 	const pic = useRef<HTMLVideoElement>(null), tracks = useRef<{ mic: MediaStreamTrack, cam: MediaStreamTrack | null, own: MediaStreamTrack[] } | null>(null), rec = useRef<(() => void) | null>(null), gone = useRef(false), box = useRef<HTMLDialogElement>(null)
+	useEffect(() => (pic.current ? fit(pic.current) : undefined), [step, take])
 	const mirror = () => { const c = tracks.current?.cam, v = pic.current; if (v) { v.srcObject = c ? new MediaStream([c]) : null; v.play().catch(() => {}) } }
 	const [blind, setBlind] = useState(false)
 	useEffect(() => {

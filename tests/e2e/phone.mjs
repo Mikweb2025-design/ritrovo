@@ -1,0 +1,22 @@
+// A call on an iPhone held upright: the picture fills its frame. node tests/e2e/phone.mjs <dir>
+import { api, person, problems, URL_ } from './lib.mjs'
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const dir = process.argv[2]; let bad = 0
+const step = async (n, f) => { try { const r = await f(); if (r === false) throw new Error('no'); console.log('ok  ', n) } catch (e) { bad++; console.log('FAIL', n, String(e.message).split('\n').slice(0, 4).join(' | ')) } }
+const A = await person('anna', { w: 393, h: 760, sharp: 2 }), P = A.page
+await P.addInitScript(() => { Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1' })
+	// The camera of a phone held upright: 720 by 1280, with a cross in its middle.
+	const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+	navigator.mediaDevices.getUserMedia = async (c) => { if (!c.video) return real(c); window.__cams = (window.__cams ?? 0) + 1; const v = document.createElement('canvas'); v.width = 720; v.height = 1280; const g = v.getContext('2d'); let i = 0
+		setInterval(() => { g.fillStyle = '#2c6e7f'; g.fillRect(0, 0, 720, 1280); g.fillStyle = '#e8b48c'; g.beginPath(); g.ellipse(360, 640, 190, 250, 0, 0, 7); g.fill(); g.fillStyle = '#222'; g.fillRect(280, 580, 30, 30); g.fillRect(410, 580, 30, 30); g.fillRect(300 + (i++ % 2), 740, 120, 12) }, 50); return v.captureStream(20) } })
+const { token } = await api(A, 'POST', '/rooms', { name: 'Family', kind: 'space', members: ['marco'] })
+const fits = (sel) => P.evaluate((q) => { const v = document.querySelector(q), b = v.parentElement.getBoundingClientRect(), r = v.getBoundingClientRect(); return { fit: v.classList.contains('fit'), x: Math.round(r.left + r.width / 2 - b.left - b.width / 2), y: Math.round(r.top + r.height / 2 - b.top - b.height / 2), full: r.width >= b.width - 1 && r.height >= b.height - 1, shape: Math.abs(r.width / r.height - v.videoWidth / v.videoHeight) < 0.02, w: Math.round(b.width), h: Math.round(b.height) } }, sel)
+const right = (f) => { if (!f.fit || Math.abs(f.x) > 1 || Math.abs(f.y) > 1 || !f.full || !f.shape) throw new Error(JSON.stringify(f)); return true }
+await step('before joining', async () => { await P.goto(URL_ + '/index.php/apps/roundtable/r/' + token); await P.locator('.rtv-hall button, .rtv-room button').filter({ hasText: /Start|Join|call/i }).first().click(); await P.waitForSelector('.rtv-pre video.fit'); await wait(500); await P.screenshot({ path: dir + '/ph-pre.png' }); return right(await fits('.rtv-pre video')) })
+await step('alone in the call, the picture uses the height', async () => { await P.locator('.rtv-pre button.go').last().click(); await P.waitForSelector('.rtv-tile video.fit'); await wait(900); await P.screenshot({ path: dir + '/ph-one.png' }); const f = await fits('.rtv-tile video'); if (f.h < 480) throw new Error(JSON.stringify(f)); return right(f) })
+await step('the view button sits at the edge', async () => (await P.locator('.rtv-viewb').boundingBox()).x > 320)
+await step('a second person comes', async () => { globalThis.M = await person('marco'); await M.page.goto(P.url()); await M.page.locator('.rtv-hall button, .rtv-room button').filter({ hasText: /Start|Join|call/i }).first().click(); await M.page.locator('.rtv-pre button.go').last().click(); await P.waitForFunction(() => document.querySelectorAll('.rtv-tile video.fit').length === 2); await wait(1200); await P.screenshot({ path: dir + '/ph-two.png' }); right(await fits('.slot:nth-child(1) video')); return right(await fits('.slot:nth-child(2) video')) })
+await step('turned to the side', async () => { await P.setViewportSize({ width: 760, height: 393 }); await wait(900); await P.screenshot({ path: dir + '/ph-wide.png' }); right(await fits('.slot:nth-child(1) video')); return right(await fits('.slot:nth-child(2) video')) })
+await step('the camera comes back after another app', async () => { const n = await P.evaluate(() => { const n = window.__cams; window.__rtvCall.cam.stop(); document.dispatchEvent(new Event('visibilitychange')); return n }); await P.waitForFunction((n) => window.__cams === n + 1 && window.__rtvCall.cam?.readyState === 'live', n); return true })
+await api(A, 'DELETE', '/r/' + token)
+console.log('problems', [...new Set(problems)], 'FAILED', bad); await Promise.all([A, globalThis.M].filter(Boolean).map((p) => p.close()))

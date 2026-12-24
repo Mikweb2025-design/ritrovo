@@ -223,6 +223,14 @@ export class Call {
 		this.push(); this.prefs.cam = on; savePrefs(this.prefs); this.flags()
 	}
 
+	/** A phone takes the camera away while another app is in front, and does not always give it back. */
+	async wakeCam() {
+		const x = this.cam, raw = x && (dresser(x)?.raw ?? x)
+		if (!x?.enabled || !raw || this.ending) return
+		if (raw.readyState === 'live' && raw.muted) await new Promise((r) => setTimeout(r, 1500))
+		if (this.cam === x && !document.hidden && (raw.readyState === 'ended' || raw.muted)) await this.setCam(true)
+	}
+
 	/** Changes the background or filter while the picture runs. */
 	setLook(l: Look) {
 		saveLook(l)
@@ -391,7 +399,7 @@ export class Call {
 			const v = muted ? 0 : m.level()
 			this.levels.set(sid, v)
 			// Silence is written once and then left alone.
-			document.querySelectorAll<HTMLElement>(`[data-voice="${sid}"]`).forEach((el) => { const to = v < 0.03 ? '0' : v.toFixed(2); if (el.style.getPropertyValue('--v') !== to) el.style.setProperty('--v', to) })
+			document.querySelectorAll<HTMLElement>(`[data-voice="${sid}"]`).forEach((el) => { const to = v < 0.05 ? '0' : v.toFixed(1); if (el.style.getPropertyValue('--v') !== to) el.style.setProperty('--v', to) })
 			if (v > max) { max = v; top = sid }
 		}
 		this.scribe?.tick(this.mic, this.levels.get(this.conn.sid) ?? 0)

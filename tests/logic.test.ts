@@ -60,4 +60,10 @@ describe('words under a picture', () => {
 		const p = pieces(said)
 		expect(p.join(' ')).toBe(said); expect(Math.max(...p.map((x) => x.length))).toBeLessThanOrEqual(84); expect(pieces('')).toEqual([])
 	})
+
+	it('a camera picture fills its frame and stays in the middle', async () => {
+		const { cover } = await import('../src/media/fit')
+		expect(cover(720, 1280, 373, 210)).toEqual({ left: 0, top: -227, width: 373, height: 664 })
+		expect(cover(1280, 720, 300, 400)).toEqual({ left: -206, top: 0, width: 712, height: 400 })
+	})
 })

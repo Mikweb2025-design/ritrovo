@@ -131,7 +131,14 @@ class Db {
 	}
 
 	/** Tells every open client that something besides plain chat changed. */
-	public function bump(int $roomId): void {
+	/** @var array<int,true> Rooms in which something changed during this request. */
+	public static array $moved = [];
+
+	/** `quiet`: the people in the room see it with their next question, nobody is called for it. */
+	public function bump(int $roomId, bool $quiet = false): void {
+		if (!$quiet) {
+			self::$moved[$roomId] = true;
+		}
 		$q = $this->db->getQueryBuilder();
 		$q->update('rtv_rooms')->set('rev', $q->createFunction($q->getColumnName('rev') . ' + 1'))
 			->set('active_at', $q->createNamedParameter(time(), IQueryBuilder::PARAM_INT))

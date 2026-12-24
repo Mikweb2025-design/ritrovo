@@ -227,12 +227,14 @@ function Protocol({ conn, s }: { conn: RoomConn, s: State }) {
 export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 	const [kind, setKind] = useState<Moment['kind'] | ''>('')
 	const groups = useMemo(() => { const g = new Map<number, Moment[]>(); [...s.moments].reverse().forEach((m) => g.set(m.callId, [...(g.get(m.callId) ?? []), m])); return [...g] }, [s.moments])
-	const [ask, setAsk] = useState(false), [map, setMap] = useState(false), [poster, setPoster] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
+	const [ask, setAsk] = useState(false), [map, setMap] = useState(false), [poster, setPoster] = useState(0), [tap, setTap] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
 	return <div class="rtv-minutes">
 		{poster > 0 && <Later get={() => import('./poster').then((m) => m.Poster)} conn={conn} s={s} call={poster} onClose={() => setPoster(0)} />}
+		{tap > 0 && <Later get={() => import('./tapestry').then((m) => m.Tapestry)} conn={conn} s={s} call={tap} onClose={() => setTap(0)} />}
 		<Marker conn={conn} s={s} kind={kind} setKind={setKind} />
 		{conn.member && <button class="rtv-merl" onClick={() => setAsk(true)}><i /><span><b>{t('What did we decide about …?')}</b><small>{t('Merlin knows every decision from your rooms.')}</small></span></button>}{ask && <AskMerlin conn={conn} close={() => setAsk(false)} />}
 		<Protocol conn={conn} s={s} />
+		{last > 0 && !s.call && <button class="rtv-merl tap" onClick={() => setTap(last)}><i /><span><b>{t('The tapestry of the meeting')}</b><small>{t('What you decided, embroidered as a film for everybody who was not there.')}</small></span></button>}
 		{s.rounds.filter((r) => r.state === 'revealed').slice(-3).reverse().map((r) => <div class="rtv-card" key={'r' + r.id}><small>{t('Silent round')}</small><h3>{r.question}</h3><ul class="answers">{r.answers.map((a, i) => <li key={i}><b>{a.name}</b> {a.body}</li>)}</ul></div>)}
 		{groups.length === 0 && <p class="none">{t('What you decide, what has to be done and what stays open collects here. After the call it becomes the meeting notes, mailed to everybody.')}</p>}
 		{groups.map(([id, list]) => <section key={id}><h4>{list[0] && when(list[list.length - 1].at)}</h4><ul>{list.map((m) => <MomentRow key={m.id} m={m} conn={conn} me={s.me.id} />)}</ul></section>)}

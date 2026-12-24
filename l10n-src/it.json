@@ -808,7 +808,6 @@
  "Captions as they were said": "Sottotitoli come è stato detto",
  "Translated": "Tradotto",
  "Only captions, in your language": "Solo sottotitoli, nella tua lingua",
- "Read aloud": "A voce",
  "Captions in your language, and a voice that reads them to you": "Sottotitoli nella tua lingua e una voce che te li legge",
  "into": "in",
  "Headphones are best, so that your microphone does not hear the voice.": "Meglio con le cuffie, così il microfono non sente la voce.",
@@ -1398,5 +1397,20 @@
  "The banners are still hanging.": "Gli stendardi sono ancora appesi.",
  "The black knight is still waiting for answers.": "Il Cavaliere Nero aspetta ancora risposte.",
  "Back to him": "Torna da lui",
- "OK": "OK"
+ "OK": "OK",
+ "The tapestry of the meeting": "L’arazzo della riunione",
+ "What you decided, embroidered as a film for everybody who was not there.": "Quello che avete deciso, ricamato in un film per chi non c’era.",
+ "Tapestry": "Arazzo",
+ "The film is in the chat.": "Il film è nella chat.",
+ "The film is ready.": "Il film è pronto.",
+ "What you decided is embroidered here, stitch by stitch. While it plays, it also becomes a film to keep.": "Quello che avete deciso viene ricamato qui, punto per punto. Mentre lo guardi diventa anche un film da conservare.",
+ "Go on": "Continua",
+ "Play": "Riproduci",
+ "_One minute at the round table_::_%n minutes at the round table_": [
+  "Un minuto alla tavola rotonda",
+  "%n minuti alla tavola rotonda"
+ ],
+ "Read aloud while watching": "Leggi ad alta voce mentre guardi",
+ "This browser cannot keep it as a film.": "Questo browser non può farne un film.",
+ "Read aloud": "A voce"
 }

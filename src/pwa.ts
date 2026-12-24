@@ -1,5 +1,5 @@
 import { asset, root, token, url } from './nc'
-import { call } from './room'
+import { call, wire } from './room'
 
 /** The chat as an app of its own: installing it, and being told about messages while it is closed. */
 let ask: any = null
@@ -65,11 +65,10 @@ export async function setPush(on: boolean): Promise<PushState> {
 }
 export const badge = (n: number) => { const x = navigator as any; try { (n ? x.setAppBadge?.(n) : x.clearAppBadge?.())?.catch?.(() => {}) } catch { /* not everywhere */ } }
 
-let line = false
 /** New messages come by themselves; nobody has to ask for them. */
-export const pushed = () => line
+export const pushed = () => wire.on
 /** Where the Nextcloud has its push helper, a new message arrives at once instead of with the next question. */
-export function listen(heard: (room: string) => void) {
+export function listen(heard: (room: string, inside: boolean, from: string) => void) {
 	let push: any
 	try { push = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob((document.getElementById('initial-state-core-capabilities') as HTMLInputElement).value), (c) => c.charCodeAt(0)))).notify_push?.endpoints } catch { return }
 	if (!push?.websocket) return
@@ -81,10 +80,10 @@ export function listen(heard: (room: string) => void) {
 		w.onopen = () => { w.send(''); w.send(pre) }
 		w.onmessage = (e) => {
 			const x = String(e.data)
-			if (x === 'authenticated') { wait = 2000; line = true; dispatchEvent(new Event('rtv-chats')); return }
-			if (x.startsWith('roundtable')) { try { heard(JSON.parse(x.slice(10)).room) } catch { /* not for us */ } }
+			if (x === 'authenticated') { wait = 2000; wire.on = true; dispatchEvent(new Event('rtv-chats')); return }
+			if (x.startsWith('roundtable')) { try { const d = JSON.parse(x.slice(10)); heard(d.room, !!d.in, d.from ?? '') } catch { /* not for us */ } }
 		}
-		w.onclose = () => { line = false; again() }
+		w.onclose = () => { wire.on = false; again() }
 	}
 	const again = () => { setTimeout(go, wait); wait = Math.min(120000, wait * 2) }
 	go()

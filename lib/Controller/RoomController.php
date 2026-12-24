@@ -133,6 +133,9 @@ class RoomController extends Base {
 			if (!$admitted) {
 				$this->db->bump($room['id']);
 			}
+			if ($admitted && ($member || !$this->cast->on($room))) {
+				Db::$moved[$room['id']] = true;
+			}
 			$in = ['sid' => $sid, 'key' => $key, 'admitted' => $admitted];
 			// Members get everything at once instead of asking three times.
 			return $known && $member ? $in + ['member' => true, 'state' => $this->view($token, $room, new Actor($user->getUID(), $name, $user->getUID(), $role, $this->db->one('rtv_sessions', ['sid' => $sid])))] : $in;
@@ -149,6 +152,9 @@ class RoomController extends Base {
 			if ($s !== null) {
 				$this->db->delete('rtv_sessions', ['id' => $s['id']]);
 				$this->db->delete('rtv_signals', ['to_sid' => $s['sid']]);
+				if ($this->cast->onStage($room, $s['actor'], $s)) {
+					Db::$moved[$room['id']] = true;
+				}
 				if ($s['in_call'] === 1) {
 					$this->meetings->leftCall($room, $s['actor']);
 				}
@@ -274,6 +280,10 @@ class RoomController extends Base {
 			$clean = ['mic' => !empty($live['mic']), 'cam' => !empty($live['cam']), 'screen' => !empty($live['screen']), 'rec' => !empty($live['rec']), 'direct' => !empty($live['direct']), 'here' => !empty($live['here']), 'typing' => max(0, (int)($live['typing'] ?? 0)),
 				'hand' => max(0, (int)($live['hand'] ?? 0)), 'talk' => max(0, min(86400, (int)($live['talk'] ?? 0)))];
 			$this->db->update('rtv_sessions', ['seen_at' => time(), 'in_call' => (int)$inCall, 'live' => json_encode($clean)], ['id' => $s['id']]);
+			$was = json_decode($s['live'], true) ?: [];
+			if (!$seat && ((int)$inCall !== $s['in_call'] || ($was['typing'] ?? 0) !== $clean['typing'] || ($was['hand'] ?? 0) !== $clean['hand'])) {
+				Db::$moved[$room['id']] = true;
+			}
 			if ($seat) {
 				// Comes and goes quietly.
 			} elseif ($inCall && $s['in_call'] !== 1) {
@@ -289,6 +299,9 @@ class RoomController extends Base {
 			if ($read > 0 && $me->isMember()) {
 				if ($this->db->update('rtv_members', ['last_read' => $read], ['room_id' => $room['id'], 'uid' => $me->uid, 'last_read' => ['<', $read]]) > 0) {
 					$this->notifier->withdraw($room, 'chat', '', $me->uid);
+					if ($room['kind'] === 'direct') {
+						Db::$moved[$room['id']] = true; // the other one sees that it was read
+					}
 				}
 			}
 			$signals = $this->db->all('rtv_signals', ['to_sid' => $s['sid']], 'id', false, 200);
@@ -307,7 +320,9 @@ class RoomController extends Base {
 			$place = array_flip(array_keys($queue));
 			$fresh = $this->access->room($token);
 			$readers = $me->isMember() ? $this->db->all('rtv_members', ['room_id' => $room['id']], 'id', false, 61) : [];
-			return ['now' => time(), 'admitted' => true, 'rev' => $fresh['rev'],
+			// In rooms this large nobody is called; there every window has to ask by itself.
+			$called = count($every) <= 100 && (count($readers) < 61 || $this->db->count('rtv_members', ['room_id' => $room['id']]) <= 200);
+			return ['now' => time(), 'admitted' => true, 'rev' => $fresh['rev'], 'called' => $called,
 				// Who has read how far. Among many people nobody needs to know.
 				'reads' => (object)(count($readers) > 60 ? [] : array_column($readers, 'last_read', 'uid')), 'cast' => $this->cast->view($room, $me, $every, $this->cast->on($room) ? $this->meetings->call($room) : null),
 				'messages' => $after >= 0 && !($seat && !$me->isMember()) ? $this->rooms->messages($room, 100, $after) : [],

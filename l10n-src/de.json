@@ -808,7 +808,6 @@
  "Captions as they were said": "Untertitel, wie es gesagt wurde",
  "Translated": "Übersetzt",
  "Only captions, in your language": "Nur Untertitel, in deiner Sprache",
- "Read aloud": "Vorgelesen",
  "Captions in your language, and a voice that reads them to you": "Untertitel in deiner Sprache und eine Stimme, die sie dir vorliest",
  "into": "auf",
  "Headphones are best, so that your microphone does not hear the voice.": "Am besten mit Kopfhörern, damit dein Mikrofon die Stimme nicht hört.",
@@ -1398,5 +1397,20 @@
  "The banners are still hanging.": "Die Banner hängen noch.",
  "The black knight is still waiting for answers.": "Der Schwarze Ritter wartet noch auf Antworten.",
  "Back to him": "Zurück zu ihm",
- "OK": "OK"
+ "OK": "OK",
+ "The tapestry of the meeting": "Der Wandteppich der Besprechung",
+ "What you decided, embroidered as a film for everybody who was not there.": "Was ihr beschlossen habt, gestickt als Film für alle, die nicht dabei waren.",
+ "Tapestry": "Wandteppich",
+ "The film is in the chat.": "Der Film ist im Chat.",
+ "The film is ready.": "Der Film ist fertig.",
+ "What you decided is embroidered here, stitch by stitch. While it plays, it also becomes a film to keep.": "Was ihr beschlossen habt, wird hier Stich für Stich gestickt. Beim Abspielen entsteht daraus auch ein Film zum Behalten.",
+ "Go on": "Weiter",
+ "Play": "Abspielen",
+ "_One minute at the round table_::_%n minutes at the round table_": [
+  "Eine Minute an der Tafelrunde",
+  "%n Minuten an der Tafelrunde"
+ ],
+ "Read aloud while watching": "Beim Ansehen vorlesen",
+ "This browser cannot keep it as a film.": "Dieser Browser kann daraus keinen Film machen.",
+ "Read aloud": "Vorgelesen"
 }

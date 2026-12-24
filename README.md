@@ -8,6 +8,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 | | |
 |---|---|
+| ![A film of your meeting, embroidered](docs/store/tapestry.jpg) | ![A poster of every meeting](docs/store/poster.jpg) |
 | ![The black knight challenges a decision](docs/store/knight.jpg) | ![The promises of earlier meetings](docs/store/quests.jpg) |
 | ![The map of what you talk about](docs/store/realm.jpg) | ![Two proposals, one winner](docs/store/joust.jpg) |
 | ![A chat on every device](docs/store/chat.jpg) | ![Rooms behind you](docs/store/rooms.jpg) |
@@ -20,12 +21,13 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![Agree now, meet less](docs/store/drops.jpg) | ![A board for everybody](docs/store/board.jpg) |
 | ![Read it or hear it in your language](docs/store/follow.jpg) | ![See who answers whom](docs/store/stars.jpg) |
 | ![One click in your calendar](docs/store/calendar.jpg) | ![The meeting notes write themselves](docs/store/minutes.jpg) |
-| ![A poster of every meeting](docs/store/poster.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
-| ![Whisper to one person](docs/store/whisper.jpg) | ![Groups come back with results](docs/store/groups.jpg) |
+| ![What was that? Hear the last seconds again](docs/store/again.jpg) | ![Whisper to one person](docs/store/whisper.jpg) |
+| ![Groups come back with results](docs/store/groups.jpg) | |
 
 - **A chat that is an app on your phone.** Private conversations, groups and threads, files, voice messages, send later, messages that disappear, search across everything, and a call or a meeting link with one click. Install it on iPhone, Android or a computer straight from the page; new messages arrive even when it is closed.
 - **A real round table.** Every room is a hall in three dimensions, with coloured windows and candle light: the topics lie on the table, as wide as their minutes, and everybody has a throne around it.
-- **The black knight.** before a decision counts, call him. He names its three weakest points, and the table answers. When all three are parried he burns away and your decision holds; what nobody can answer is kept as an open question.
+- **The tapestry of the meeting.** What you decided is embroidered stitch by stitch like the tapestries of old: who raised the sword, who rode off with a task, what stayed open. With your names, a lute and a needle that never rests. While you watch, it becomes a film of less than a minute for everybody who was not there. Made in your own browser; nothing is sent anywhere.
+- **The black knight.** Before a decision counts, call him. He names its three weakest points, and the table answers. When all three are parried he burns away and your decision holds; what nobody can answer is kept as an open question.
 - **What became of it?** Every meeting can begin with the promises of earlier ones, each on a banner in the hall. One click, and it is fulfilled, put off or no longer needed, in your own task list too.
 - **The map of the realm.** What you talk about rises out of the sea as a landscape: castles for what is settled, villages for ideas, tents for open questions, volcanoes for dangers. Click on a place to read the words it came from.
 - **The joust.** Two proposals ride against each other. Everybody takes a side in secret and says why, all read the reasons without names and choose once more. The losing shield bursts, and you see how many were convinced.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 – 2026-12-24
+
+- New: **the tapestry of the meeting**. After a call, what you decided is embroidered stitch by stitch before your eyes: who raised the sword for a decision, who rode off with a task, which question stayed open, with your names and a small tune that is written anew for every meeting. While it plays it becomes a film of less than a minute, to download or to share in the room. Everything happens in your own browser
+- Faster: with Nextcloud's push service, a new topic, a raised hand, somebody writing, joining or leaving reaches everybody in the room at once instead of after one to three seconds, and the server is asked far less often
+- Fixed: on an iPhone the camera picture could sit in a corner of its frame or be cut off. It now fills the frame with your face in the middle, one or two people get the whole height of the screen, and the camera is started again when you come back from another app
+- Lighter: a call asks less of your computer, because the light around whoever speaks is now turned by the graphics card alone
+
 ## 0.15.0 – 2026-12-24
 
 Everything reacts faster, above all the chat:

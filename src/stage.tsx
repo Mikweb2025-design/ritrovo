@@ -29,6 +29,7 @@ import { dress, dresser, loadLook, saveLook, type Look } from './media/look'
 import { audio, capture, ears, loudness, speaker, loadPrefs, meter, placed, savePrefs, type Call } from './media/call'
 import { clock, n, t, time } from './nc'
 import type { RoomConn } from './room'
+import { fit } from './media/fit'
 import { Chat } from './talk'
 import { kindOf, Marker, Minutes, MomentRow, People, Transcript } from './roomview'
 import type { Moment, Session, State } from './types'
@@ -40,6 +41,7 @@ export function Media({ stream, muted, pan, audioOnly, mirror, hidden }: { strea
 	const v = useRef<HTMLVideoElement>(null)
 	const tracks = stream?.getTracks().map((x) => x.id).join() ?? ''
 	useEffect(() => { const el = v.current!; el.srcObject = stream; el.volume = loudness(); if (stream) el.play().catch(() => {}) }, [stream, tracks])
+	useEffect(() => fit(v.current!), [])
 	const chain = useRef<{ p: StereoPannerNode, s: MediaStreamAudioSourceNode } | null>(null)
 	const spatial = pan !== undefined && !muted && placed()
 	useEffect(() => {
@@ -81,6 +83,7 @@ export function Tile({ s, call, me, pan, style, big }: { s: Session, call: Call,
 	const mic = me ? !!call.mic?.enabled : !!s.mic
 	const fly = call.flyers.filter((f) => f.sid === s.sid)
 	return <div class={`rtv-tile${call.speaking === s.sid ? ' speaks' : ''}${big ? ' big' : ''}`} data-tile="cam" data-name={s.name} data-voice={s.sid} style={style}>
+		{call.speaking === s.sid && <i class="ring"><i /></i>}
 		<Media stream={me ? own : r?.cam ?? null} muted={me} pan={me ? undefined : pan} mirror={me} hidden={!cam} />
 		{!cam && <Avatar id={s.actor} name={s.name} size={big ? 150 : 92} />}
 		{call.away.has(s.sid) && cam && <span class="link aw">{me ? t('The others see that you are away') : t('Back in a moment')}</span>}
@@ -307,10 +310,13 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	}
 	useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); document.addEventListener('keydown', f); document.addEventListener('keyup', f); return () => { document.removeEventListener('keydown', f); document.removeEventListener('keyup', f) } }, [])
 
+	useEffect(() => { const f = () => { if (!document.hidden) call.wakeCam() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [call])
 	const talked = useRef({ at: 0, sids: '', v: [] as number[] })
 	const main = screens.length ? null : all.find((x) => x.sid === (pin || call.speaking)) ?? all[1] ?? all[0]
 	const mode = mini ? 'mini' : screens.length || board.open ? 'share' : all.length === 1 && layout !== 'table' && layout !== 'wall' && layout !== 'stars' ? 'grid' : layout
-	const ratio = box.w < 600 && all.length > 1 ? 4 / 5 : 16 / 9
+	// Held upright, a phone gives one or two people all the room there is.
+	const upright = box.w < 600 && box.h > box.w, between = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x))
+	const ratio = upright && all.length === 1 ? between(box.w / box.h, 9 / 16, 1) : upright && all.length === 2 ? between(box.w / ((box.h - 12) / 2), 3 / 4, 16 / 9) : box.w < 600 && all.length > 1 ? 4 / 5 : 16 / 9
 	const cols = columns(all.length, box.w, box.h, ratio)
 	const rows = Math.ceil(all.length / cols)
 	const tw = Math.floor(Math.min((box.w - (cols - 1) * 12) / cols, ((box.h - (rows - 1) * 12) / rows) * ratio))
