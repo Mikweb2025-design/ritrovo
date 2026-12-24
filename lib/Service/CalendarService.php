@@ -16,11 +16,14 @@ use OCP\Calendar\ICalendarIsWritable;
 use OCP\Calendar\ICreateFromString;
 use OCP\Calendar\IManager;
 use OCP\IConfig;
+use OCP\IDBConnection;
 use OCP\IUserManager;
 use OCP\L10N\IFactory;
 use OCP\Server;
 use Psr\Log\LoggerInterface;
 use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\ITip\Broker;
+use Sabre\VObject\ITip\Message;
 use Sabre\VObject\Reader;
 
 /** Everything that touches calendars: events with invitations, their changes, free slots and tasks. */
@@ -199,6 +202,54 @@ class CalendarService {
 		} finally {
 			self::$writing = false;
 		}
+	}
+
+	/** Writes the answer from an invitation mail into the event of the room it belongs to. The token is the secret from that mail. */
+	public function answer(string $token, string $answer): bool {
+		$db = Server::get(IDBConnection::class);
+		$q = $db->getQueryBuilder();
+		$q->select('*')->from('calendar_invitations')->where($q->expr()->eq('token', $q->createNamedParameter($token)));
+		$r = $q->executeQuery();
+		$row = $r->fetch();
+		$r->closeCursor();
+		if (!$row || (int)$row['expiration'] < time()) {
+			return false;
+		}
+		$backend = Server::get(CalDavBackend::class);
+		$rooms = Server::get(Db::class);
+		foreach ($this->users->getByEmail((string)preg_replace('/^mailto:/i', '', $row['organizer'])) as $user) {
+			$path = $backend->getCalendarObjectByUID($this->principal($user->getUID()), $row['uid']);
+			[$uri, $object] = explode('/', (string)$path, 2) + ['', ''];
+			if ($object === '' || $rooms->one('rtv_rooms', ['owner' => $user->getUID(), 'cal_object' => $object]) === null) {
+				continue;
+			}
+			$cal = $backend->getCalendarByUri($this->principal($user->getUID()), $uri);
+			$old = $cal ? $backend->getCalendarObject($cal['id'], $object) : null;
+			if (!$old) {
+				continue;
+			}
+			$m = new Message();
+			$m->uid = $row['uid'];
+			$m->component = 'VEVENT';
+			$m->method = 'REPLY';
+			$m->sequence = (int)$row['sequence'];
+			$m->sender = $row['attendee'];
+			$m->recipient = $row['organizer'];
+			$m->message = Reader::read("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nATTENDEE;PARTSTAT=$answer:{$row['attendee']}\r\nORGANIZER:{$row['organizer']}\r\nUID:{$row['uid']}\r\n"
+				. "SEQUENCE:{$row['sequence']}\r\nREQUEST-STATUS:2.0;Success\r\n" . rtrim((string)($row['recurrenceid'] ?? '')) . (empty($row['recurrenceid']) ? '' : "\r\n") . "END:VEVENT\r\nEND:VCALENDAR\r\n");
+			$new = (new Broker())->processMessage($m, Reader::read($old['calendardata']));
+			if (!$new) {
+				continue;
+			}
+			self::$writing = true;
+			try {
+				$backend->updateCalendarObject($cal['id'], $object, $new->serialize());
+			} finally {
+				self::$writing = false;
+			}
+			return true;
+		}
+		return false;
 	}
 
 	/** @return list<array{title:string,start:int,end:int,location:string,token:string,allDay:bool}> */

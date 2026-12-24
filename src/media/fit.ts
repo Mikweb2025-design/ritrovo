@@ -8,18 +8,38 @@ export function cover(pw: number, ph: number, w: number, h: number) {
 }
 
 /**
- * Safari puts a turned camera picture in the wrong place as soon as it has to crop it by itself (`object-fit: cover`).
- * So the element gets the shape of the picture, and the frame around it does the cropping.
+ * Safari misplaces a turned camera picture when it crops it (`object-fit: cover`) and squeezes it when it is stretched to the right shape.
+ * So the video only delivers, and every frame is drawn onto a canvas above it, where the picture is upright and keeps its proportions.
  */
 export function fit(el: HTMLVideoElement): () => void {
 	const box = el.parentElement
 	if (!apple() || !box || box.matches('.screen, .sc')) return () => {}
-	const place = () => {
-		if (!el.videoWidth || !box.clientWidth) return
-		for (const [k, v] of Object.entries(cover(el.videoWidth, el.videoHeight, box.clientWidth, box.clientHeight))) el.style.setProperty(k, v + 'px')
-		el.classList.add('fit')
+	const c = document.createElement('canvas'), g = c.getContext('2d', { alpha: false })!
+	c.className = 'fit' + (el.classList.contains('mirror') ? ' mirror' : ''); c.setAttribute('aria-hidden', 'true')
+	el.after(c)
+	let on = true, w = 0, h = 0, wait = 0
+	const each = typeof el.requestVideoFrameCallback === 'function'
+	const size = () => {
+		const k = Math.min(window.devicePixelRatio || 1, 2, 1100 / Math.max(1, box.clientWidth, box.clientHeight))
+		w = Math.round(box.clientWidth * k); h = Math.round(box.clientHeight * k)
+		if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h }
+		draw()
 	}
-	const seen = new ResizeObserver(place), wake = () => { if (!document.hidden && el.srcObject) { el.play().catch(() => {}); place() } }
-	seen.observe(box); el.addEventListener('loadedmetadata', place); el.addEventListener('resize', place); document.addEventListener('visibilitychange', wake); place()
-	return () => { seen.disconnect(); el.removeEventListener('loadedmetadata', place); el.removeEventListener('resize', place); document.removeEventListener('visibilitychange', wake) }
+	const draw = () => {
+		if (!w || !h || el.hidden || !el.videoWidth || el.readyState < 2) return
+		const p = cover(el.videoWidth, el.videoHeight, w, h)
+		g.drawImage(el, p.left, p.top, p.width, p.height)
+		if (!el.classList.contains('drawn')) el.classList.add('drawn') // from now on the canvas is what one sees
+	}
+	const next = () => { if (on) wait = each ? el.requestVideoFrameCallback(tick) : requestAnimationFrame(tick) }
+	const tick = () => { draw(); next() }
+	// A camera that is switched off must not leave its last picture behind.
+	const off = new MutationObserver(() => { if (el.hidden) { el.classList.remove('drawn'); g.fillRect(0, 0, w, h) } })
+	off.observe(el, { attributes: true, attributeFilter: ['hidden'] })
+	const seen = new ResizeObserver(size), wake = () => { if (!document.hidden && el.srcObject) { el.play().catch(() => {}); size() } }
+	seen.observe(box); el.addEventListener('loadedmetadata', size); el.addEventListener('resize', size); document.addEventListener('visibilitychange', wake); size(); next()
+	return () => {
+		on = false; if (each) el.cancelVideoFrameCallback(wait); else cancelAnimationFrame(wait)
+		seen.disconnect(); off.disconnect(); el.removeEventListener('loadedmetadata', size); el.removeEventListener('resize', size); document.removeEventListener('visibilitychange', wake); c.remove(); el.classList.remove('drawn')
+	}
 }

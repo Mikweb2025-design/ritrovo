@@ -33,6 +33,7 @@
 * **Fair hands:** whoever spoke least comes first. **Silent round:** all answers are turned over at once.
 * Decisions, tasks and open questions with one key; latecomers see what they missed; “nothing left needs you” tells you when you may go.
 * **The grail:** say what a meeting is for. A golden cup fills while you get there and names the one thing that is still missing. When most of you say that you are there, it lights up and gives you the rest of the time back.
+* **The bridge of languages:** one phone on the table, two people, two languages. Each speaks into their half, the other one reads and hears it in their own.
 * **The tapestry of the meeting:** what you decided is embroidered stitch by stitch like the tapestries of old, with your names, music and a needle that never rests. It becomes a film of less than a minute for everybody who was not there.
 * **The black knight:** before a decision counts, call him. He names its three weakest points, and the table answers. When all three are parried he burns away and your decision holds; what nobody can answer is kept as an open question.
 * **What became of it?** Every meeting can begin with the promises of earlier ones, each on a banner in the hall. One click, and it is fulfilled, put off or no longer needed, in your own task list too.
@@ -74,7 +75,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.16.0</version>
+	<version>0.17.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>RoundTable</namespace>
@@ -93,7 +94,7 @@
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/hall.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chat.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/merlin.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/stream.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/bridge.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>

@@ -12,6 +12,8 @@ import { Board, useBoard } from './board'
 import { PollAsk, PollView, Questions, usePoll, useQuestions } from './votes'
 import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
+import { Babel, loadPair, type Pair } from './babel'
+import { Rune, wordAt, type Asked } from './rune'
 import { canSpeak, useInterpreter } from './voice'
 import { Vow } from './vow'
 import { HornCall, Horns } from './horn'
@@ -278,7 +280,13 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	const mine: Session = conn.sessions.find((x) => x.sid === conn.sid) ?? { sid: conn.sid, actor: s.me.id, name: s.me.name, inCall: true, admitted: true, queue: 0, joinedAt: 0 }
 	const all = [{ ...mine, hand: conn.live.hand, rec: conn.live.rec }, ...conn.sessions.filter((x) => x.inCall && x.sid !== conn.sid && (x.group ?? 0) === (mine.group ?? 0))]
 	const inside = conn.sessions.filter((x) => x.inCall), group = mine.group ?? 0, split = s.call?.groups
-	const sword = useSword(call, all, group), interpreter = useInterpreter(call), float = useFloat()
+	const sword = useSword(call, all, group), [bridge, setBridge] = useState<Pair | null>(null), [facing, setFacing] = useState(() => matchMedia('(pointer: coarse)').matches), [rune, setRune] = useState<Asked | null>(null), float = useFloat()
+	// Alone in the call one hears one's own words translated: to try it out, or to talk with somebody in the same room.
+	const lone = all.length === 1, interpreter = useInterpreter(call, (c) => { const own = c.sid === conn.sid; return bridge ? (own ? (c.lang === bridge.me ? bridge.you : bridge.me) : '') : !own || lone ? tongue.read : '' }, s.speech.ai, asker(conn, s.speech))
+	const openBridge = () => { const p = loadPair(); setBridge(p); prepare(p.me, p.you).catch(() => {}); prepare(p.you, p.me).catch(() => {}); if (!writing) turn(true); if (!call.mic?.enabled) call.setMic(true); if (canSpeak()) interpreter.start(p.you) }
+	call.brisk = interpreter.on && (!!bridge || lone)
+	const closeBridge = () => { setBridge(null); interpreter.stop() }
+	useEffect(() => { if (bridge && (mini || group)) closeBridge() }, [mini, group])
 	const board = useBoard(call, group), poll = usePoll(call, group), qs = useQuestions(call, group), [polling, setPolling] = useState(false)
 	const screens = all.filter((x) => (x.sid === conn.sid ? !!call.screen : x.screen && (call.transport?.remotes.get(x.sid)?.screen.getTracks().length ?? 0) > 0))
 	const [ownScreen, setOwnScreen] = useState<MediaStream | null>(null)
@@ -374,9 +382,13 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		if (k !== 'voice') interpreter.stop()
 		readIn(k ? tongue.last : '')
 		if (k !== 'voice' || interpreter.on) return
-		interpreter.start(); toast(t('Headphones are best, so that your microphone does not hear the voice.')); setTimeout(() => { if (!interpreter.possible()) toast(t('This computer has no voice for your language. The translated captions still work.')) }, 1500)
+		interpreter.start(); if (!lone) toast(t('Headphones are best, so that your microphone does not hear the voice.')); setTimeout(() => { if (!interpreter.possible()) toast(t('This computer has no voice for your language. The translated captions still work.')) }, 1500)
 	}
 
+	const latest = said[said.length - 1]
+	const hint = interpreter.on && interpreter.mute ? t('The voice is silent. Turn up the volume and choose “Read aloud” once more.')
+		: latest?.lang && latest.lang === tongue.read ? t('This is already your language, so there is nothing to translate. Choose another one below “into”.')
+		: interpreter.on && lone ? t('You are alone: you hear your own words translated.') : ''
 	const moments = s.moments.filter((m) => m.callId === s.call?.id)
 	const [map, setMap] = useState(false), [mapFrom, setMapFrom] = useState(''), [joustAsk, setJoustAsk] = useState(false), [knightAsk, setKnightAsk] = useState(false), [toldQ, setToldQ] = useState(0), [awayQ, setAwayQ] = useState(false), [awayK, setAwayK] = useState(0), names = useRef(all); names.current = all
 	useEffect(() => call.on('rm', (from) => { const x = names.current.find((p) => p.sid === from); if (x) setMapFrom(x.name) }), [call])
@@ -437,8 +449,9 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			{gauge.g && !asking && <GaugeView x={gauge} conn={conn} all={all} />}
 			<SilentRound conn={conn} s={s} open={ask} close={() => setAsk(false)} />
 			{writing && caps && panel !== 'said' && <section class="rtv-caps" aria-label={t('Captions')}>
-				<div class="lines" aria-live="polite">{said.slice(-2).map((l) => { const x = reading(l), who = all.find((p) => ('sid' in l ? p.sid === l.sid : p.name === l.name)); return <p key={l.key} class={(l.end ? '' : 'now') + (who && interpreter.speaks === who.sid ? ' aloud' : '')}><Avatar id={who?.actor ?? ''} name={l.name} size={34} /><b>{l.name}</b><span dir="auto">{tail(x || l.body).split(' ').map((w, i) => <i key={i} style={{ '--i': i % 6 } as any}>{w} </i>)}</span>{x && <small dir="auto">{tail(l.body)}</small>}</p> })}
+				<div class="lines" aria-live="polite">{said.slice(-2).map((l) => { const x = reading(l), who = all.find((p) => ('sid' in l ? p.sid === l.sid : p.name === l.name)); return <p key={l.key} class={(l.end ? '' : 'now') + (who && interpreter.speaks === who.sid ? ' aloud' : '')}><Avatar id={who?.actor ?? ''} name={l.name} size={34} /><b>{l.name}</b><span dir="auto" class={s.speech.ai ? 'ask' : ''} title={s.speech.ai ? t('Touch a word to have it explained') : undefined} onClick={(e) => { const word = s.speech.ai ? wordAt(e) : ''; if (word) setRune({ word, body: x || l.body }) }}>{tail(x || l.body).split(' ').map((w, i) => <i key={i} style={{ '--i': i % 6 } as any}>{w} </i>)}</span>{x && <small dir="auto">{tail(l.body)}</small>}</p> })}
 					{said.length === 0 && (call.writeMe && mic ? <p class="ear" data-voice={conn.sid}><em /><em /><em /><em /><em />{s.speech.waiting ? t('Being written down …') : t('Listening')}</p> : <p class="ear">{t('What is said appears here.')}</p>)}</div>
+				{follow && hint && <small class="hint">{hint}</small>}
 				<div class="how"><div class="pick">{canTranslate(s.speech) && <div class="rtv-seg dark" role="radiogroup" aria-label={t('How do you want to follow?')}>{([['', 'quote', t('Original'), t('Captions as they were said')], ['read', 'lang', t('Translated'), t('Only captions, in your language')], ...(canSpeak() ? [['voice', 'ear', t('Read aloud'), t('Captions in your language, and a voice that reads them to you')]] : [])] as string[][]).map(([k, ic, l, tip]) => <button key={k} role="radio" aria-checked={follow === k} title={tip} onClick={() => choose(k)}><Icon name={ic} />{l}</button>)}</div>}
 					<button class="rtv-ib" aria-label={t('Close the captions')} title={t('Close the captions')} onClick={() => setCaps(false)}><Icon name="x" /></button></div>
 					{follow && <label><span>{t('into')}</span><select aria-label={t('I read')} value={tongue.read} onChange={(e) => readIn(e.currentTarget.value)}>{languages().map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>}</div></section>}
@@ -449,6 +462,8 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				{ icon: 'focus', label: t('Full screen'), hint: '', run: () => { document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen().catch(() => {}) } },
 				canFloat() && { icon: 'float', label: t('Small window above everything'), hint: '', run: () => float.open() },
 				{ icon: 'small', label: t('Make it small'), hint: '', run: expand }]} />}
+			{rune && <Rune conn={conn} ask={rune} close={() => setRune(null)} />}
+			{bridge && <Babel call={call} conn={conn} s={s} voice={interpreter} pair={bridge} setPair={setBridge} close={closeBridge} facing={facing} setFacing={setFacing} />}
 			{more && <Tools tab={tab} setTab={setTab} close={() => setMore(false)} pages={{
 				group: [
 					{ icon: 'board', label: t('Board'), hint: t('Draw and stick notes together.'), run: () => board.show() },
@@ -465,6 +480,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				you: [
 					{ icon: 'look', label: t('Background and filters'), hint: t('Another place, better light, a filter. Key B.'), run: () => setPanel('look') },
 					!group && (writing || (conn.member && s.speech.can)) && { icon: 'lang', label: t('Captions and translation'), hint: t('To read only, or read aloud to you as well.'), run: () => { setCaps(true); if (panel === 'said') setPanel(''); if (!writing) turn(true) } },
+					!group && !cast && (writing || (conn.member && s.speech.can)) && canTranslate(s.speech) && { icon: 'bridge', label: t('Bridge of languages'), hint: t('Two people, two languages, one phone between you.'), run: openBridge },
 					{ icon: 'again', label: t('What was that?'), hint: t('Hear the last seconds again. Key R.'), run: () => setAgain(true) },
 					!!s.speech.ai && conn.member && { icon: 'spark', label: t('Ask the AI'), hint: t('What did I miss, what was agreed, who said what.'), run: () => setPanel('said') },
 					conn.member && { icon: 'orb', label: t('Ask Merlin'), hint: t('What was decided in earlier meetings.'), run: () => merlin.open() },

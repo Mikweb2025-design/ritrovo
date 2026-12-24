@@ -96,8 +96,8 @@ class SpeechController extends Base {
 	}
 
 	#[PublicPage]
-	#[UserRateLimit(limit: 120, period: 60)]
-	#[AnonRateLimit(limit: 60, period: 60)]
+	#[UserRateLimit(limit: 240, period: 60)]
+	#[AnonRateLimit(limit: 120, period: 60)]
 	public function words(string $token, string $body = '', string $from = '', string $to = ''): JSONResponse {
 		return $this->answer(function () use ($token, $body, $from, $to): array {
 			[$room, $me] = $this->access->enter($token, false, true);
@@ -105,6 +105,22 @@ class SpeechController extends Base {
 				throw new Refused('join_first', 401);
 			}
 			return ['body' => $this->speech->words($room, $me, $body, $from, $to)];
+		});
+	}
+
+	#[PublicPage]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[AnonRateLimit(limit: 10, period: 60)]
+	public function explain(string $token, string $word = '', string $body = '', string $to = ''): JSONResponse {
+		return $this->answer(function () use ($token, $word, $body, $to): array {
+			[$room, $me] = $this->access->enter($token, false, true);
+			if ($me->session === null) {
+				throw new Refused('join_first', 401);
+			}
+			if (!$me->isMember() && !$this->cast->onStage($room, $me->id, $me->session)) {
+				throw new Refused('audience', 403);
+			}
+			return ['body' => $this->speech->explain($room, $word, $body, $to)];
 		});
 	}
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats } from '../src/logic'
+import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats, clause, joined, resume, wordsOf } from '../src/logic'
 import type { Point } from '../src/types'
 
 const P = (o: Partial<Point>): Point => ({ id: 1, title: 'x', minutes: 10, owner: '', ownerName: '', state: 'open', startedAt: 0, spent: 0, stances: [], ...o })
@@ -66,4 +66,24 @@ describe('words under a picture', () => {
 		expect(cover(720, 1280, 373, 210)).toEqual({ left: 0, top: -227, width: 373, height: 664 })
 		expect(cover(1280, 720, 300, 400)).toEqual({ left: -206, top: 0, width: 712, height: 400 })
 	})
+})
+
+describe('clause', () => {
+	it('waits until two looks agree and a clause is whole', () => {
+		expect(clause('Wir treffen uns morgen, und dann', '', 0, false)).toBe(0)
+		expect(clause('Wir treffen uns morgen, und dann gehen', 'Wir treffen uns morgen, und dann', 0, false)).toBe(4)
+		expect(clause('Wir treffen uns morgen.', 'Wir treffen uns morgen.', 0, false)).toBe(0) // its full stop is a guess
+	})
+	it('takes a long breath without commas, and the rest at the end', () => {
+		const w = 'a b c d e f g h i j k l m n'
+		expect(clause(w, w, 0, false)).toBe(12)
+		expect(clause(w, '', 12, true)).toBe(14)
+		expect(clause('a b', '', 12, true)).toBe(12)
+	})
+	it('finds its place again when earlier words were understood anew', () => {
+		expect(resume(wordsOf('Es sind 25 Leute, und dann'), wordsOf('Es sind fünf und zwanzig Leute,'))).toBe(4)
+		expect(resume(wordsOf('Ja, wir treffen uns morgen, und'), wordsOf('Wir treffen uns morgen,'))).toBe(5)
+		expect(wordsOf('Wir fahren nach 東京 im Mai')).toHaveLength(6)
+	})
+	it('knows languages without spaces', () => { expect(joined(wordsOf('今日は、いい天気です').slice(0, 4))).toBe('今日は、') })
 })

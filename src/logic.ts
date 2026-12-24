@@ -148,3 +148,33 @@ export const pieces = (body: string, size = 84) => {
 	for (const w of body.split(/\s+/)) { const l = out[out.length - 1]; if (l === undefined || l.length + w.length + 1 > size || (/[.!?…]$/.test(l) && l.length > size * 0.45)) out.push(w); else out[out.length - 1] = l + ' ' + w }
 	return out.filter(Boolean)
 }
+
+/** Mostly written without spaces; a single foreign name in between does not count. */
+const SOLID = { test: (s: string) => (s.match(/[\u3040-\u30ff\u4e00-\u9fff\u0e00-\u0e7f]/g)?.length ?? 0) * 3 > s.replace(/\s/g, '').length }
+/** The words of a sentence; languages without spaces are cut into signs. */
+export const wordsOf = (s: string): string[] => (SOLID.test(s) ? [...s.replace(/\s+/g, '')] : s.trim().split(/\s+/).filter(Boolean))
+export const joined = (w: string[]) => w.join(w.length && SOLID.test(w.join('')) ? '' : ' ')
+const plain = (x = '') => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** Where to go on in a sentence that was understood anew: after the last words that are out already, even when there are more or fewer before them now. */
+export function resume(now: string[], gone: string[]): number {
+	if (!gone.length) return 0
+	for (const size of [3, 2, 1]) {
+		const tail = gone.slice(-size).map(plain)
+		if (tail.length < size) continue
+		for (let d = 0; d <= 5; d++) for (const at of [gone.length + d, gone.length - d]) if (at >= size && at <= now.length && tail.every((w, i) => w === plain(now[at - size + i]))) return at
+	}
+	return Math.min(gone.length, now.length)
+}
+/**
+ * How many words of a sentence that is still being spoken can be passed on already. Only what two looks in a row agree on counts,
+ * and it goes out in whole clauses, or in a long breath when no comma comes. `done` words are out already.
+ */
+export function clause(now: string, before: string, done: number, end: boolean): number {
+	const a = wordsOf(now), b = wordsOf(before), solid = SOLID.test(now), bare = plain
+	if (end) return Math.max(done, a.length)
+	let same = 0
+	while (same < a.length && same < b.length && bare(a[same]) === bare(b[same])) same++
+	same = Math.min(same, a.length - 1) // the last word may still grow, and its full stop is a guess
+	for (let i = same; i >= done + (solid ? 5 : 3); i--) if (/[,.;:!?…、。！？，；：]$/.test(a[i - 1])) return i
+	return same - done >= (solid ? 22 : 10) ? same - 1 : done
+}

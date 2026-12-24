@@ -11,6 +11,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![A film of your meeting, embroidered](docs/store/tapestry.jpg) | ![A poster of every meeting](docs/store/poster.jpg) |
 | ![The black knight challenges a decision](docs/store/knight.jpg) | ![The promises of earlier meetings](docs/store/quests.jpg) |
 | ![The map of what you talk about](docs/store/realm.jpg) | ![Two proposals, one winner](docs/store/joust.jpg) |
+| ![Two languages, one phone](docs/store/bridge.jpg) | ![Captions in your language](docs/store/follow.jpg) |
 | ![A chat on every device](docs/store/chat.jpg) | ![Rooms behind you](docs/store/rooms.jpg) |
 | ![A round table for every room](docs/store/hall.jpg) | ![Your rooms at a glance](docs/store/home.jpg) |
 | ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
@@ -26,6 +27,8 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 - **A chat that is an app on your phone.** Private conversations, groups and threads, files, voice messages, send later, messages that disappear, search across everything, and a call or a meeting link with one click. Install it on iPhone, Android or a computer straight from the page; new messages arrive even when it is closed.
 - **A real round table.** Every room is a hall in three dimensions, with coloured windows and candle light: the topics lie on the table, as wide as their minutes, and everybody has a throne around it.
+- **The bridge of languages.** One phone on the table, two people, two languages. Each speaks into their half; the other one reads and hears it in their own language. The voice belongs to the phone itself.
+- **Runes.** Touch a word in the captions you do not know, and only you get it explained, in your language.
 - **The tapestry of the meeting.** What you decided is embroidered stitch by stitch like the tapestries of old: who raised the sword, who rode off with a task, what stayed open. With your names, a lute and a needle that never rests. While you watch, it becomes a film of less than a minute for everybody who was not there. Made in your own browser; nothing is sent anywhere.
 - **The black knight.** Before a decision counts, call him. He names its three weakest points, and the table answers. When all three are parried he burns away and your decision holds; what nobody can answer is kept as an open question.
 - **What became of it?** Every meeting can begin with the promises of earlier ones, each on a banner in the hall. One click, and it is fulfilled, put off or no longer needed, in your own task list too.

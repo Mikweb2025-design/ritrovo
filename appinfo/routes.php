@@ -97,6 +97,7 @@ return ['routes' => [
 	['name' => 'chair#film', 'url' => $r . '/chairs/{id}', 'verb' => 'GET'],
 	['name' => 'chair#remove', 'url' => $r . '/chairs/{id}', 'verb' => 'DELETE'],
 	['name' => 'speech#translate', 'url' => $r . '/lines/{id}/translate', 'verb' => 'POST'],
+	['name' => 'speech#explain', 'url' => $r . '/explain', 'verb' => 'POST'],
 	['name' => 'speech#words', 'url' => $r . '/translate', 'verb' => 'POST'],
 	['name' => 'speech#ask', 'url' => $r . '/ask', 'verb' => 'POST'],
 	['name' => 'speech#correct', 'url' => $r . '/lines/{id}', 'verb' => 'PUT'],

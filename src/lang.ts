@@ -29,6 +29,13 @@ export async function prepare(from: string, to: string, clicked = true): Promise
 	try { return p.ready = await p.coming } catch (e) { p.no = Date.now(); throw e } finally { p.coming = undefined }
 }
 
+/** Translated by the browser itself, if it has this pair of languages at hand. */
+export const prepared = async (from: string, to: string, text: string): Promise<string> => {
+	if (pair(from, to).coming) throw new Error('none') // still being fetched, which can take minutes
+	return (await prepare(from, to, false)).translate(text)
+}
+export const atHand = (from: string, to: string) => !!pair(from, to).ready
+
 const done = new Map<string, string>(), missed = new Map<string, number>(), asking = new Set<string>()
 let line: Promise<unknown> = Promise.resolve()
 export interface Readable { key: string, id: number, body: string, lang?: string, end?: boolean }
@@ -72,5 +79,15 @@ export function useReading(lines: Readable[], to: string, ask?: (l: Readable, to
 /** The translation of exactly these words, once it is there. */
 export const translated = (l: { lang?: string, body: string }, to: string) => done.get(`${l.lang}>${to}>${l.body}`) ?? ''
 
+/** Under way right now: whoever reads and whoever listens share one question. */
+const asked = new Map<string, Promise<any>>()
 /** How a line or a sentence that is still being spoken is translated by the Nextcloud, if it can. */
-export const asker = (conn: { api: (m: string, p: string, b: unknown) => Promise<any> }, s: { tr: boolean }) => (s.tr ? (l: Readable, to: string) => (l.id ? conn.api('POST', `/lines/${l.id}/translate`, { to }) : conn.api('POST', '/translate', { body: l.body, from: l.lang, to })) : undefined)
+export const asker = (conn: { api: (m: string, p: string, b: unknown) => Promise<any> }, s: { tr: boolean }) => (s.tr ? (l: Readable, to: string): Promise<any> => {
+	const key = `${l.id || ''}>${l.lang}>${to}>${l.body}`, now = asked.get(key)
+	if (now) return now
+	const p = l.id ? conn.api('POST', `/lines/${l.id}/translate`, { to }) : conn.api('POST', '/translate', { body: l.body, from: l.lang, to })
+	asked.set(key, p)
+	const end = () => setTimeout(() => asked.delete(key), 5000)
+	p.then(end, () => asked.delete(key))
+	return p
+} : undefined)

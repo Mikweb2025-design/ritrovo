@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.17.0 – 2026-12-24
+
+- New: **the bridge of languages**. Two people, two languages, one phone on the table between them. Each speaks into their half, the letters fly across, and the other one reads and hears it in their own language. The upper half can be turned round for whoever sits opposite. It works alone in a call and together with others
+- New: **runes**. Touch a word in the captions that you do not know, an abbreviation for example, and it is explained in your language. Only you see it (needs an AI service)
+- Better: the interpreter reads others aloud **while they are still speaking**, clause by clause, instead of waiting for the end of the sentence
+- Better: alone in a call you hear your own words translated, to try it out. Before, nothing at all was read and nobody said why
+- Fixed: on an iPhone the voice could stay silent. It now introduces itself with the name of the language as soon as you choose it, and you are told when it can not be heard
+- Fixed: on an iPhone held upright, faces were squeezed. The picture is now drawn upright and in its real proportions
+- Fixed: the plan at the top of a call was unreadable on a phone. The current topic now has its whole name
+- Fixed: "Accept" and "Decline" in an invitation mail ended in an error when two accounts share the organiser's mail address
+- Fixed: invented lines that recognition writes into silence, such as the names of subtitle authors, no longer appear
+- Faster: a sentence that is shown and read aloud is translated once instead of twice
+- Faster: during a call every window asked the server two to three times a second; now it is once in two to three seconds
+
 ## 0.16.0 – 2026-12-24
 
 - New: **the tapestry of the meeting**. After a call, what you decided is embroidered stitch by stitch before your eyes: who raised the sword for a decision, who rode off with a task, which question stayed open, with your names and a small tune that is written anew for every meeting. While it plays it becomes a film of less than a minute, to download or to share in the room. Everything happens in your own browser

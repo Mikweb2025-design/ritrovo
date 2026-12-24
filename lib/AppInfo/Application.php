@@ -13,6 +13,7 @@ use OCA\RoundTable\Listener\CalendarListener;
 use OCA\RoundTable\Listener\SignOutListener;
 use OCA\RoundTable\Listener\TaskListener;
 use OCA\RoundTable\Listener\UserDeletedListener;
+use OCA\RoundTable\Middleware\AnswerMiddleware;
 use OCA\RoundTable\Notification\Notifier;
 use OCA\RoundTable\Reference\RoomReferenceProvider;
 use OCA\RoundTable\Search\Provider;
@@ -41,6 +42,7 @@ class Application extends App implements IBootstrap {
 	}
 
 	public function register(IRegistrationContext $context): void {
+		$context->registerMiddleware(AnswerMiddleware::class, true);
 		$context->registerNotifierService(Notifier::class);
 		$context->registerDashboardWidget(Widget::class);
 		$context->registerSearchProvider(Provider::class);

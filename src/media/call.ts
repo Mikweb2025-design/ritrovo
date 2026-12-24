@@ -69,6 +69,14 @@ export class Call {
 	private scribe: Scribe | null = null
 	/** An absent person is being played: what the loudspeaker says is not what I say. */
 	chair = false
+	/** This device reads something aloud that belongs to its own words: the microphone must not write that down again. */
+	hold = false
+	/** Somebody waits for the translation of what I say: a short pause ends the sentence. */
+	brisk = false
+	/** I am speaking right now. */
+	talking() { return !!this.scribe && this.scribe.silent() < 0.7 }
+	/** Two people share this device: the language of the one whose turn it is. */
+	tongue = ''
 	/** Sentences are numbered through, also when writing down was off for a while. */
 	private saidUpTo = 0
 	private meters = new Map<string, { track: MediaStreamTrack, level: () => number, stop: () => void, dead: () => boolean }>()
@@ -177,7 +185,8 @@ export class Call {
 		const here = this.conn.sessions.filter((s) => s.inCall && (s.group ?? 0) === own).map((s) => s.sid)
 		// Browser to browser, everybody who watches needs a line of their own.
 		if (this.transport?.kind === 'direct' && !seat && this.conn.cast?.live) here.push(...(this.conn.cast.seats ?? []).map((x) => x.sid))
-		const fresh = here.some((s) => !this.transport?.remotes.has(s))
+		// Oneself is never among the others. Counting that as new made every window ask the server three times a second for the whole call.
+		const fresh = here.some((s) => s !== this.conn.sid && !this.transport?.remotes.has(s))
 		this.transport?.update(here)
 		if (fresh) this.conn.hurry = Date.now() + 5000
 		if (fresh && this.transport instanceof Sfu) { const sfu = this.transport; window.setTimeout(() => { if (this.transport === sfu) sfu.announce() }, 1500) }
@@ -380,17 +389,17 @@ export class Call {
 		const write = !!this.conn.state?.call?.transcript && this.writeMe && !this.group && !this.chair
 		if (write && !this.scribe && this.conn.callId) {
 			const id = this.conn.callId, base = this.saidUpTo + 1
-			this.scribe = new Scribe(({ sound, at, seconds, draft }) => {
+			this.scribe = new Scribe(({ sound, at, seconds, draft, lang }) => {
 				const d = new FormData()
 				d.append('file', sound, 'speech')
-				for (const [k, v] of Object.entries({ callId: id, lang: mine.speak, home: home(), at, seconds })) d.append(k, String(v))
+				for (const [k, v] of Object.entries({ callId: id, lang, home: home(), at, seconds })) d.append(k, String(v))
 				return this.conn.api<Heard>('POST', draft ? '/speech/draft' : '/speech', d)
 			}, (k, h, end) => {
 				const n = base + k; this.saidUpTo = Math.max(this.saidUpTo, n)
 				const c = { n, id: h.id ?? 0, body: h.body.slice(0, 900), lang: h.lang, end }
 				this.caption(this.conn.sid, c); this.transport?.send({ k: 'cap', ...c })
 				if (end) this.conn.soon()
-			}, () => this.conn.now(), () => this.conn.state?.speech.waiting ?? 0, () => !!this.conn.state?.speech.live)
+			}, () => this.conn.now(), () => this.conn.state?.speech.waiting ?? 0, () => !!this.conn.state?.speech.live, () => this.tongue || mine.speak, () => this.brisk)
 		}
 		if (!write && this.scribe) { this.scribe.stop(); this.scribe = null }
 		let top = '', max = 0.09
@@ -402,7 +411,7 @@ export class Call {
 			document.querySelectorAll<HTMLElement>(`[data-voice="${sid}"]`).forEach((el) => { const to = v < 0.05 ? '0' : v.toFixed(1); if (el.style.getPropertyValue('--v') !== to) el.style.setProperty('--v', to) })
 			if (v > max) { max = v; top = sid }
 		}
-		this.scribe?.tick(this.mic, this.levels.get(this.conn.sid) ?? 0)
+		this.scribe?.tick(this.hold ? null : this.mic, this.levels.get(this.conn.sid) ?? 0)
 		if ((this.levels.get(this.conn.sid) ?? 0) > 0.09) { this.lastTalk += 0.1; this.conn.live.talk = Math.round(this.lastTalk) }
 		if (top && top !== this.speaking) { if (++this.quiet > 3) { this.follow(top); this.speaking = top; this.quiet = 0; this.conn.emit() } } else this.quiet = 0
 		if (top) { this.spokeAt = Date.now(); this.flow.talk.set(top, (this.flow.talk.get(top) ?? 0) + 0.1) }
