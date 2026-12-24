@@ -16,7 +16,7 @@ use OCP\Security\ISecureRandom;
 
 class RoomService {
 	public const SESSION_TTL = 40;
-	private const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+	public const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
 
 	/** @var array<string,string> */
 	private array $names = [];
@@ -31,6 +31,7 @@ class RoomService {
 		private CalendarService $calendar,
 		private InviteService $invites,
 		private Notifier $notifier,
+		private \OCP\IConfig $settings,
 	) {
 	}
 
@@ -50,6 +51,8 @@ class RoomService {
 	/** @param list<string> $ids user ids or "group:<id>" @return string[] existing user ids */
 	public function expand(array $ids, string $self): array {
 		$out = [];
+		// Where people may only share inside their groups, they only invite from there, too.
+		$within = $this->settings->getAppValue('core', 'shareapi_only_share_with_group_members', 'no') === 'yes' && $this->users->get($self) !== null ? $this->groups->getUserGroupIds($this->users->get($self)) : null;
 		foreach (array_slice($ids, 0, 200) as $id) {
 			$id = (string)$id;
 			if (str_starts_with($id, 'group:')) {
@@ -61,7 +64,9 @@ class RoomService {
 					}
 				}
 			} elseif ($this->users->userExists($id)) {
-				$out[$this->users->get($id)->getUID()] = true;
+				if ($within === null || array_intersect($within, $this->groups->getUserGroupIds($this->users->get($id)))) {
+					$out[$this->users->get($id)->getUID()] = true;
+				}
 			}
 		}
 		unset($out[$self]);
@@ -105,6 +110,9 @@ class RoomService {
 			}
 			return $id;
 		});
+		if (!empty($in['chat'])) { // a group made for talking: everybody hears everything until they say otherwise
+			$this->db->update('rtv_members', ['notify' => 'all'], ['room_id' => $room['id']]);
+		}
 		$to = $this->addresses($uid, $members, $emails);
 		$told = false;
 		if ($start && !empty($in['calendar'])) {
@@ -120,7 +128,9 @@ class RoomService {
 			$this->invites->send($room, $this->link($room), $uid, empty($in['mail']) ? $this->addresses($uid, [], $emails) : $to);
 		}
 		$this->system($room, new Actor($uid, $this->name($uid), $uid, 'owner'), 'created');
-		$this->notifier->send($members, $kind === 'meeting' ? 'invited' : 'added', $room, ['by' => $uid, 'points' => count($points)], 'invite');
+		if (empty($in['quiet'])) {
+			$this->notifier->send($members, $kind === 'meeting' ? 'invited' : 'added', $room, ['by' => $uid, 'points' => count($points), 'chat' => !empty($in['chat'])], 'invite');
+		}
 		return $room;
 	}
 
@@ -162,11 +172,21 @@ class RoomService {
 		$this->post($room, $by, 'system', $key, $meta);
 	}
 
-	public function post(array $room, Actor $by, string $kind, string $body, array $meta = [], int $replyTo = 0): int {
+	public function post(array $room, Actor $by, string $kind, string $body, array $meta = [], int $replyTo = 0, int $thread = 0): int {
 		$id = $this->db->insert('rtv_messages', ['room_id' => $room['id'], 'actor' => $by->id, 'actor_name' => $by->name, 'kind' => $kind,
-			'body' => $body, 'meta' => $meta ? json_encode($meta, JSON_THROW_ON_ERROR) : '', 'reply_to' => $replyTo, 'created_at' => time()]);
+			'body' => $body, 'meta' => $meta ? json_encode($meta, JSON_THROW_ON_ERROR) : '', 'reply_to' => $replyTo, 'thread_id' => $thread, 'expires_at' => $kind !== 'system' && ($room['expire'] ?? 0) > 0 ? time() + $room['expire'] : 0, 'created_at' => time()]);
 		$this->db->update('rtv_rooms', ['active_at' => time()], ['id' => $room['id']]);
 		return $id;
+	}
+
+	/** Two people see each other's name; everybody else sees the name of the room. */
+	public function nameFor(array $room, ?string $uid): string {
+		if ($room['kind'] !== 'direct' || $uid === null) {
+			return $room['name'];
+		}
+		$ids = $this->memberIds($room);
+		$other = array_values(array_diff($ids, [$uid]))[0] ?? null;
+		return $other !== null ? $this->name($other) : (count($ids) === 1 && !str_contains($room['name'], ' & ') ? $this->name($uid) : $room['name']);
 	}
 
 	/** @return string[] */
@@ -182,7 +202,8 @@ class RoomService {
 	public function messageView(array $m, array $reacts = []): array {
 		return ['id' => $m['id'], 'actor' => $m['actor'], 'name' => str_starts_with($m['actor'], 'guest:') ? $m['actor_name'] : $this->name($m['actor']),
 			'kind' => $m['kind'], 'body' => $m['deleted'] ? '' : $m['body'], 'meta' => $m['meta'] !== '' && !$m['deleted'] ? $this->publicMeta($m) : null,
-			'replyTo' => $m['reply_to'], 'at' => $m['created_at'], 'edited' => $m['edited_at'] > 0, 'deleted' => $m['deleted'] === 1, 'reacts' => $reacts];
+			'replyTo' => $m['reply_to'], 'at' => $m['created_at'], 'edited' => $m['edited_at'] > 0, 'deleted' => $m['deleted'] === 1, 'reacts' => $reacts,
+			'thread' => $m['thread_id'], 'pinned' => $m['pinned'] > 0, 'ends' => $m['expires_at']];
 	}
 
 	private function publicMeta(array $m): array {
@@ -191,23 +212,51 @@ class RoomService {
 		return $meta;
 	}
 
-	/** @return list<array> newest messages in reading order */
-	public function messages(array $room, int $limit = 100, int $after = 0): array {
+	/**
+	 * Newest messages in reading order. Answers inside a thread stay in their thread, except in what is new since $after.
+	 * @return list<array>
+	 */
+	public function messages(array $room, int $limit = 100, int $after = 0, int $before = 0, ?int $thread = 0): array {
 		$where = ['room_id' => $room['id']];
 		if ($after > 0) {
 			$where['id'] = ['>', $after];
+		} else {
+			if ($thread !== null) {
+				$where['thread_id'] = $thread;
+			}
+			if ($before > 0) {
+				$where['id'] = ['<', $before];
+			}
 		}
-		$rows = array_reverse($this->db->all('rtv_messages', $where, 'id', true, $limit));
+		return $this->views(array_reverse($this->db->all('rtv_messages', $where, 'id', true, $limit)));
+	}
+
+	/** @param list<array> $rows @return list<array> */
+	public function views(array $rows): array {
+		$rows = array_values(array_filter($rows, fn ($m) => $m['expires_at'] === 0 || $m['expires_at'] > time()));
+		$ids = array_column($rows, 'id');
 		$by = [];
-		foreach ($this->db->all('rtv_reacts', ['message_id' => array_column($rows, 'id')]) as $r) {
+		foreach ($this->db->all('rtv_reacts', ['message_id' => $ids]) as $r) {
 			$by[$r['message_id']][$r['emoji']][] = $r['actor'];
 		}
-		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])), $rows);
+		$threads = $this->db->threads($ids);
+		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])) + ['replies' => $threads[$m['id']] ?? null], $rows);
+	}
+
+	/** What a room keeps for somebody who is no longer in it. */
+	public function forget(array $room, string $uid): void {
+		foreach (['rtv_later', 'rtv_stars', 'rtv_stances'] as $t) {
+			$this->db->delete($t, ['room_id' => $room['id'], 'uid' => $uid]);
+		}
+		foreach (['room', 'invite', 'chat'] as $o) {
+			$this->notifier->withdraw($room, $o, '', $uid);
+		}
 	}
 
 	public function delete(array $room): void {
 		$this->notifier->withdraw($room);
 		$this->notifier->withdraw($room, 'invite');
+		$this->notifier->withdraw($room, 'chat');
 		$this->db->transaction(function () use ($room): void {
 			foreach (Db::ROOM_TABLES as $t) {
 				$this->db->delete($t, ['room_id' => $room['id']]);

@@ -47,7 +47,7 @@ function Hero({ r, open }: { r: HomeRoom, open: (token: string, join?: boolean) 
 	</section>
 }
 
-export function HomeView({ home, open, plan, reload }: { home: HomeData | null, open: (token: string, join?: boolean) => void, plan: () => void, reload: () => void }) {
+export function HomeView({ home, open, plan, reload, chat, unread }: { home: HomeData | null, open: (token: string, join?: boolean) => void, plan: () => void, reload: () => void, chat: () => void, unread: number }) {
 	const now = useNow(20000), [q, setQ] = useState('')
 	const first = (boot().name ?? '').split(' ')[0]
 	const h = new Date().getHours()
@@ -65,7 +65,7 @@ export function HomeView({ home, open, plan, reload }: { home: HomeData | null, 
 	return <main class="rtv-home">
 		<header>
 			<div><h1>{hello}</h1><p>{day(now)}</p></div>
-			<div class="acts"><button class="rtv-btn" onClick={start}><Icon name="cam" />{t('Start now')}</button><button class="rtv-btn go" onClick={plan}><Icon name="plus" />{t('Plan a meeting')}</button></div>
+			<div class="acts"><button class="rtv-btn tochat" onClick={chat}><Icon name="chat" />{t('Chat')}{unread > 0 && <em>{unread}</em>}</button><button class="rtv-btn" onClick={start}><Icon name="cam" />{t('Start now')}</button><button class="rtv-btn go" onClick={plan}><Icon name="plus" />{t('Plan a meeting')}</button></div>
 		</header>
 		{live.map((r) => <button class="rtv-livebar" key={r.token} onClick={() => open(r.token, true)}><i />{t('{room} is live', { room: r.name })}<span>{r.live!.people.join(', ')}</span><b>{t('Join')}</b></button>)}
 		{next ? <Hero r={next} open={open} /> : <section class="rtv-hero empty"><Air mood={{ phase: 0.45, late: 0, ring: -1 }} /><div class="txt"><h2>{t('Nothing planned')}</h2><p class="say">{t('Plan a meeting with topics. Whatever people settle beforehand disappears from it, and from the calendar.')}</p></div>

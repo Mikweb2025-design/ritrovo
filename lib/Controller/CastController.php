@@ -65,6 +65,7 @@ class CastController extends Base {
 
 	#[PublicPage]
 	#[AnonRateLimit(limit: 60, period: 60)]
+	#[UserRateLimit(limit: 60, period: 60)]
 	public function stage(string $token, string $sid = '', bool $on = true): JSONResponse {
 		return $this->answer(function () use ($token, $sid, $on): void {
 			[$room, $me] = $this->access->enter($token, false, true);
@@ -104,6 +105,7 @@ class CastController extends Base {
 
 	#[PublicPage]
 	#[AnonRateLimit(limit: 240, period: 60)]
+	#[UserRateLimit(limit: 240, period: 60)]
 	public function vote(string $token, int $id): JSONResponse {
 		return $this->answer(function () use ($token, $id): void {
 			[$room, $me] = $this->access->enter($token, false, true);

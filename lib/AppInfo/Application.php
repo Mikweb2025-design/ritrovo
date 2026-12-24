@@ -10,6 +10,7 @@ namespace OCA\RoundTable\AppInfo;
 use OCA\RoundTable\Dashboard\Widget;
 use OCA\RoundTable\Listener\BootListener;
 use OCA\RoundTable\Listener\CalendarListener;
+use OCA\RoundTable\Listener\SignOutListener;
 use OCA\RoundTable\Listener\TaskListener;
 use OCA\RoundTable\Listener\UserDeletedListener;
 use OCA\RoundTable\Notification\Notifier;
@@ -28,6 +29,8 @@ use OCP\Calendar\Events\CalendarObjectRestoredEvent;
 use OCP\Calendar\Events\CalendarObjectUpdatedEvent;
 use OCP\TaskProcessing\Events\TaskFailedEvent;
 use OCP\TaskProcessing\Events\TaskSuccessfulEvent;
+use OCP\User\Events\BeforeUserLoggedOutEvent;
+use OCP\User\Events\PasswordUpdatedEvent;
 use OCP\User\Events\UserDeletedEvent;
 
 class Application extends App implements IBootstrap {
@@ -48,6 +51,8 @@ class Application extends App implements IBootstrap {
 			$context->registerEventListener($e, CalendarListener::class);
 		}
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+		$context->registerEventListener(BeforeUserLoggedOutEvent::class, SignOutListener::class);
+		$context->registerEventListener(PasswordUpdatedEvent::class, SignOutListener::class);
 		$context->registerEventListener(TaskSuccessfulEvent::class, TaskListener::class);
 		$context->registerEventListener(TaskFailedEvent::class, TaskListener::class);
 	}

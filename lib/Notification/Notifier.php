@@ -42,6 +42,7 @@ class Notifier implements INotifier {
 		$by = (string)($p['by'] ?? '');
 		$who = $by !== '' ? ($this->users->getDisplayName($by) ?? $by) : (string)($p['byName'] ?? '');
 		$min = (int)($p['minutes'] ?? 0);
+		$chat = $this->urls->linkToRouteAbsolute('roundtable.page.chatRoom', ['token' => $p['token'] ?? '']) . (empty($p['message']) ? '' : '#m' . (int)$p['message']);
 		$call = $link . '#call';
 		[$subject, $message, $label, $target] = match ($n->getSubject()) {
 			'call' => [$l->t('%1$s is calling in %2$s', [$who, $room]), '', $l->t('Join'), $call],
@@ -51,8 +52,9 @@ class Notifier implements INotifier {
 				(string)($p['title'] ?? '') . ' · ' . $room, $l->t('Open'), $link],
 			'invited' => [$l->t('%1$s planned %2$s', [$who, $room]), ($p['points'] ?? 0) > 0 ? $l->t('Settle topics now and the meeting gets shorter.') : '', $l->t('Look at the topics'), $link],
 			'answered' => [$l->t('%1$s answered you', [$who]), (string)($p['title'] ?? '') . ' · ' . $room, $l->t('Watch'), $link],
-			'added' => [$l->t('%1$s added you to %2$s', [$who, $room]), '', $l->t('Open'), $link],
-			'mention' => [$l->t('%1$s mentioned you in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Reply'), $link],
+			'added' => [$l->t('%1$s added you to %2$s', [$who, $room]), '', $l->t('Open'), empty($p['chat']) ? $link : $chat],
+			'message' => [empty($p['direct']) ? $l->t('%1$s in %2$s', [$who, $room]) : $who, (string)($p['text'] ?? ''), $l->t('Reply'), $chat],
+			'mention' => [$l->t('%1$s mentioned you in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Reply'), $chat],
 			'task' => [$l->t('%1$s gave you a task in %2$s', [$who, $room]), (string)($p['title'] ?? ''), $l->t('Open'), $link],
 			'dissolved' => [$l->t('%s has nothing left to discuss', [$room]), $l->t('Everything is settled. You can call it off and give everyone the time back.'), $l->t('Decide'), $link],
 			'cancelled' => [$l->t('%s is no longer needed', [$room]), $l->n('%n minute given back to you.', '%n minutes given back to you.', $min), $l->t('Open'), $link],

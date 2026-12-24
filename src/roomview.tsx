@@ -13,9 +13,9 @@ import type { Line, Message, Moment, Person, Point, State } from './types'
 import { Avatar, Icon, Later, Modal, Switch, attempt, toast, useNow } from './ui'
 import { canTranslate, home, languages, mine, prepare, asker, useReading, type Readable } from './lang'
 import { AskMerlin } from './merlin'
+import { Chat } from './talk'
 import { Viewer, save, viewable } from './viewer'
 
-const REACTS = ['👍', '❤️', '😂', '🎉', '👏', '🤔']
 const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`)
 
 export function systemText(m: Message): string {
@@ -37,14 +37,7 @@ export function systemText(m: Message): string {
 	return m.body
 }
 
-/** Links become links; everything else stays plain text. */
-function Rich({ text, names }: { text: string, names: string[] }) {
-	const esc = names.filter(Boolean).sort((a, b) => b.length - a.length).map((x) => '@' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-	const re = new RegExp(`(https?:\\/\\/[^\\s<>"]+[^\\s<>".,;:!?)]${esc.length ? '|' + esc.join('|') : ''})`, 'gi')
-	return <>{text.split(re).map((p, i) => (i % 2 ? (p.startsWith('@') ? <mark key={i}>{p}</mark> : <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a>) : p))}</>
-}
-
-function FileCard({ m, conn }: { m: Message, conn: RoomConn }) {
+export function FileCard({ m, conn }: { m: Message, conn: RoomConn }) {
 	const [src, setSrc] = useState('')
 	const image = String(m.meta?.mime ?? '').startsWith('image/')
 	useEffect(() => {
@@ -73,81 +66,6 @@ export function FilePicker({ onPick, onClose }: { onPick: (id: number) => void, 
 				<ul>{items.map((f) => <li key={f.id}><button disabled={!f.ok} onClick={() => (f.dir ? setPath((path === '/' ? '' : path) + '/' + f.name) : onPick(f.id))}><Icon name={f.dir ? 'folder' : 'doc'} /><span>{f.name}</span><small>{f.dir ? '' : f.ok ? size(f.size) : t('may not be shared')}</small></button></li>)}</ul>}
 		</div>
 	</Modal>
-}
-
-/** While the minutes are being set the length changes many times. Only the last of such a run is worth a line. */
-function lengthAgain(all: Message[], i: number) {
-	if (all[i].kind !== 'system' || all[i].body !== 'reshaped') return false
-	for (let k = i + 1; k < all.length && all[k].kind === 'system'; k++) if (all[k].body === 'reshaped') return true
-	return false
-}
-
-export function Chat({ conn, s }: { conn: RoomConn, s: State }) {
-	const [text, setText] = useState('')
-	const [reply, setReply] = useState<Message | null>(null)
-	const [edit, setEdit] = useState<Message | null>(null)
-	const [picker, setPicker] = useState(false)
-	const [drag, setDrag] = useState(false)
-	const list = useRef<HTMLDivElement>(null), ta = useRef<HTMLTextAreaElement>(null), up = useRef<HTMLInputElement>(null)
-	const stick = useRef(true)
-	const names = s.members.map((m) => m.name)
-	const at = text.match(/(?:^|\s)@([^\s@]*)$/)
-	const hints = at ? s.members.filter((m) => m.id !== s.me.id && m.name.toLowerCase().includes(at[1].toLowerCase())).slice(0, 5) : []
-	useLayoutEffect(() => { const l = list.current!; if (stick.current) l.scrollTop = l.scrollHeight }, [s.messages.length, s.messages[s.messages.length - 1]?.reacts.length])
-	useEffect(() => { const m = location.hash.match(/^#m(\d+)$/); if (m) { stick.current = false; document.getElementById('m' + m[1])?.scrollIntoView({ block: 'center' }) } }, [])
-	const send = async () => {
-		const body = text.trim()
-		if (!body) return
-		stick.current = true
-		if (edit) { if (await attempt(() => conn.act('PUT', `/messages/${edit.id}`, { body }))) { setEdit(null); setText('') } return }
-		setText('')
-		if (await attempt(() => conn.api('POST', '/messages', { body, replyTo: reply?.id ?? 0 }))) { setReply(null); conn.soon(); conn.poke() } else setText(body)
-	}
-	const upload = (files: FileList | null) => attempt(async () => {
-		for (const f of [...(files ?? [])]) { const d = new FormData(); d.append('file', f); await conn.act('POST', '/upload', d) }
-	})
-	const mention = (name: string) => { setText(text.replace(/@([^\s@]*)$/, '@' + name + ' ')); ta.current?.focus() }
-	let lastDay = '', lastWho = '', lastAt = 0
-	return <div class={'rtv-chat' + (drag ? ' drag' : '')} onDragOver={(e) => { if (conn.member) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); if (conn.member) upload(e.dataTransfer?.files ?? null) }}>
-		<div class="log" ref={list} onScroll={(e) => { const l = e.currentTarget; stick.current = l.scrollHeight - l.scrollTop - l.clientHeight < 60 }} role="log" aria-label={t('Messages')}>
-			{s.messages.filter((m, i) => !lengthAgain(s.messages, i)).map((m) => {
-				const d = day(m.at), newDay = d !== lastDay
-				lastDay = d
-				if (m.kind === 'system') { lastWho = ''; return <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}<p class="sys" key={m.id}>{systemText(m)}<time>{time(m.at)}</time></p></> }
-				const first = newDay || m.actor !== lastWho || m.at - lastAt > 420
-				lastWho = m.actor; lastAt = m.at
-				const mine = m.actor === s.me.id
-				const q = m.replyTo ? s.messages.find((x) => x.id === m.replyTo) : null
-				return <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}
-					<article id={'m' + m.id} key={m.id} class={(first ? 'first' : '') + (mine ? ' mine' : '')}>
-						{first ? <Avatar id={m.actor} name={m.name} size={34} /> : <span class="gap" />}
-						<div class="b">
-							{first && <header><b>{m.name}</b><time>{time(m.at)}</time></header>}
-							{q && <a class="q" href={'#m' + q.id} onClick={(e) => { e.preventDefault(); document.getElementById('m' + q.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}><b>{q.name}</b> {q.deleted ? t('Deleted message') : q.body.slice(0, 120)}</a>}
-							{m.deleted ? <p class="del">{t('Deleted message')}</p> : m.kind === 'file' ? <FileCard m={m} conn={conn} /> : <p class="txt" dir="auto"><Rich text={m.body} names={names} />{m.edited && <small> {t('edited')}</small>}</p>}
-							{m.reacts.length > 0 && <div class="reacts">{m.reacts.map((r) => <button key={r.e} class={r.by.includes(s.me.id) ? 'on' : ''} onClick={() => attempt(() => conn.act('POST', `/messages/${m.id}/react`, { emoji: r.e }))}>{r.e} {r.by.length}</button>)}</div>}
-						</div>
-						{!m.deleted && <div class="tools">
-							{REACTS.slice(0, 4).map((e) => <button key={e} onClick={() => attempt(() => conn.act('POST', `/messages/${m.id}/react`, { emoji: e }))}>{e}</button>)}
-							<button aria-label={t('Reply')} title={t('Reply')} onClick={() => { setReply(m); ta.current?.focus() }}><Icon name="reply" /></button>
-							{mine && m.kind === 'text' && <button aria-label={t('Edit')} title={t('Edit')} onClick={() => { setEdit(m); setText(m.body); ta.current?.focus() }}><Icon name="edit" /></button>}
-							{(mine || conn.moderator) && <button aria-label={t('Delete')} title={t('Delete')} onClick={() => attempt(() => conn.act('DELETE', `/messages/${m.id}`))}><Icon name="trash" /></button>}
-						</div>}
-					</article></>
-			})}
-		</div>
-		<form onSubmit={(e) => { e.preventDefault(); send() }}>
-			{(reply || edit) && <p class="ctx">{edit ? t('Editing your message') : t('Reply to {name}', { name: reply!.name })}<button type="button" class="rtv-ib" aria-label={t('Cancel')} onClick={() => { setReply(null); if (edit) setText(''); setEdit(null) }}><Icon name="x" /></button></p>}
-			{hints.length > 0 && <ul class="hints">{hints.map((m) => <li key={m.id}><button type="button" onMouseDown={(e) => { e.preventDefault(); mention(m.name) }}><Avatar id={m.id} name={m.name} size={24} />{m.name}</button></li>)}</ul>}
-			{conn.member && <><button type="button" class="rtv-ib" aria-label={t('Share a file from Nextcloud')} title={t('Share a file from Nextcloud')} onClick={() => setPicker(true)}><Icon name="folder" /></button>
-				<button type="button" class="rtv-ib" aria-label={t('Upload a file')} title={t('Upload a file')} onClick={() => up.current?.click()}><Icon name="clip" /></button>
-				<input ref={up} type="file" multiple hidden onChange={(e) => { upload(e.currentTarget.files); e.currentTarget.value = '' }} /></>}
-			<textarea ref={ta} rows={1} value={text} placeholder={t('Write a message')} aria-label={t('Write a message')} onInput={(e) => { setText(e.currentTarget.value); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = Math.min(160, e.currentTarget.scrollHeight) + 'px' }}
-				onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (hints.length) mention(hints[0].name); else send() } }} />
-			<button class="rtv-ib send" aria-label={t('Send')} disabled={!text.trim()}><Icon name="send" /></button>
-		</form>
-		{picker && <FilePicker onClose={() => setPicker(false)} onPick={(fileId) => { setPicker(false); attempt(() => conn.act('POST', '/files', { fileId })) }} />}
-	</div>
 }
 
 function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
@@ -361,7 +279,7 @@ function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, on
 
 export type Tab = 'points' | 'minutes' | 'people'
 type View = Tab | 'chat'
-export function RoomView({ conn, s, join, inCall, back, gone, rooms }: { conn: RoomConn, s: State, join: () => void, inCall: boolean, back?: () => void, gone: () => void, rooms?: (close: () => void) => ComponentChildren }) {
+export function RoomView({ conn, s, join, inCall, back, gone, rooms, chat }: { chat?: () => void, conn: RoomConn, s: State, join: () => void, inCall: boolean, back?: () => void, gone: () => void, rooms?: (close: () => void) => ComponentChildren }) {
 	const now = useNow(5000)
 	const waiting = conn.sessions.filter((x) => !x.admitted).length
 	const [tab, setTab] = useState<View>(location.hash === '#minutes' ? 'minutes' : /^#m\d/.test(location.hash) ? 'chat' : s.room.kind === 'meeting' || s.points.length || s.call ? 'points' : 'chat')
@@ -381,6 +299,7 @@ export function RoomView({ conn, s, join, inCall, back, gone, rooms }: { conn: R
 				{others && rooms!(() => setOthers(false))}</div>
 			<div class="rtv-tabs" role="tablist" onKeyDown={step}>{views.map(([k, ic, l, b]) => <button role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} key={k} onClick={() => setTab(k)}><Icon name={ic} /><span>{l}</span>{b > 0 && <i class="dot">{b}</i>}</button>)}</div>
 			<div class="acts">
+				{chat && tab === 'chat' && <button class="rtv-ib" aria-label={t('Open in the chat')} title={t('Open in the chat')} onClick={chat}><Icon name="forward" /></button>}
 				<button class="rtv-ib" aria-label={t('Copy link')} title={t('Copy link')} onClick={copy}><Icon name="link" /></button>
 				{conn.member && <button class="rtv-ib" aria-label={t('Room settings')} title={t('Room settings')} onClick={() => setSettings(true)}><Icon name="gear" /></button>}
 				{!inCall && r.state === 'open' && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name={s.cast ? 'cast' : 'cam'} />{s.cast?.seat ? s.cast.live ? t('Watch now') : t('Take a seat') : s.cast && !s.call ? t('Go backstage') : s.call ? t('Join') : t('Start call')}{s.call && !s.cast?.seat && <small>{n('%n inside', '%n inside', Math.max(1, conn.sessions.filter((x) => x.inCall).length))}</small>}</button>}

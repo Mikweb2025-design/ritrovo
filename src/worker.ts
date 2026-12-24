@@ -1,0 +1,29 @@
+/// <reference lib="webworker" />
+export {}
+const me = self as unknown as ServiceWorkerGlobalScope
+me.addEventListener('install', () => { me.skipWaiting() })
+me.addEventListener('activate', (e) => e.waitUntil(me.clients.claim()))
+
+const gone = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Round Table</title><style>body{margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;background:#12142b;color:#fff;font:600 20px system-ui}button{font:inherit;font-size:16px;padding:12px 26px;border:0;border-radius:24px;background:#ffc65c;color:#2a1c00}</style><svg viewBox="0 0 20 20" width="90" fill="#ffc65c"><path d="M13.3 3.700a8 8 0 1 1-6.600 0" fill="none" stroke="#ffc65c" stroke-width="1.900" stroke-linecap="round"/><circle cx="10" cy="1.600" r="1.300"/><path d="M9.300 2.500h1.400v2.700H9.300ZM6.700 5.100h6.600a.8.8 0 0 1 0 1.600H6.700a.8.8 0 0 1 0-1.600ZM8.800 6.900h2.400v7.600L10 16.700l-1.200-2.200Z"/></svg>Offline<button onclick="location.reload()">↻</button>`
+// Nothing is kept: messages belong on the server. Only a page that can not be reached gets a kinder answer.
+me.addEventListener('fetch', (e) => { if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => new Response(gone, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }))) })
+
+me.addEventListener('push', (e) => {
+	let d: any = {}
+	try { d = e.data?.json() ?? {} } catch { /* an empty call */ }
+	e.waitUntil((async () => {
+		const room = String(d.url ?? '').match(/\/(?:r|chat)\/(\w+)/)?.[1]
+		const all = await me.clients.matchAll({ type: 'window', includeUncontrolled: true })
+		if (all.some((c) => c.focused && room && c.url.includes(room))) return // it is being read right now
+		await me.registration.showNotification(d.title || 'Round Table', { body: d.body ?? '', tag: d.tag, renotify: !!d.tag, icon: d.icon, requireInteraction: !!d.call, data: { url: d.url } } as NotificationOptions)
+	})())
+})
+me.addEventListener('notificationclick', (e) => {
+	e.notification.close()
+	const to = e.notification.data?.url
+	if (!to || new URL(to, me.location.href).origin !== me.location.origin) return
+	e.waitUntil((async () => {
+		const c = (await me.clients.matchAll({ type: 'window' }))[0]
+		if (c) { await c.focus().catch(() => {}); c.postMessage({ open: to }) } else await me.clients.openWindow(to)
+	})())
+})

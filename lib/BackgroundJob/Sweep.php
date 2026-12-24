@@ -25,6 +25,7 @@ class Sweep extends TimedJob {
 		private SpeechService $speech,
 		private ProtocolService $protocol,
 		private RoomService $rooms,
+		private \OCA\RoundTable\Service\ChatService $chat,
 	) {
 		parent::__construct($time);
 		$this->setInterval(300);
@@ -43,6 +44,8 @@ class Sweep extends TimedJob {
 				$this->speech->settle($room);
 			}
 		}
+		$this->chat->due();
+		$this->chat->expire();
 		$this->protocol->sweep();
 		$this->speech->tidy();
 		// Rooms made in the calendar's editor whose event was never saved. One that people used stays.

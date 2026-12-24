@@ -5,7 +5,7 @@ import { asset } from '../nc'
  * What the camera shows: another place behind the person, softer light, a filter. All of it happens in this browser,
  * before the picture leaves it. Until the outline of the person is known, only the background is sent, never the real room.
  */
-export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'forest', 'beach', 'skyline', 'orbit', 'own'] as const
+export const BACKS = ['none', 'soft', 'blur', 'studio', 'shelves', 'loft', 'winter', 'dusk', 'aurora', 'sea', 'cosmos', 'rain', 'forest', 'beach', 'skyline', 'orbit', 'office', 'meeting', 'lounge', 'stage', 'hall', 'chamber', 'own'] as const
 export type Back = typeof BACKS[number]
 export const FILTERS = ['none', 'warm', 'cool', 'mono', 'film', 'dream', 'comic', 'neon', 'vintage', 'sketch', 'paint', 'pop', 'pixel', 'vhs', 'holo', 'heat'] as const
 export type Filter = typeof FILTERS[number]
@@ -16,7 +16,12 @@ export type Airy = typeof AIRS[number]
 export interface Look { back: Back, filter: Filter, light: boolean, aura: boolean, air: Airy, power: number }
 const PLAIN: Look = { back: 'none', filter: 'none', light: false, aura: false, air: 'none', power: 1 }
 const PLACES: Back[] = ['dusk', 'aurora', 'sea', 'cosmos', 'rain', 'studio', 'shelves', 'winter', 'loft', 'forest', 'beach', 'skyline', 'orbit']
-export const isPlace = (b: unknown): b is Back => PLACES.includes(b as Back)
+/** Rooms that stand still, built and rendered for this app (tests/store/places.py). */
+export const WORK: Back[] = ['office', 'meeting', 'lounge', 'stage'], KNIGHTS: Back[] = ['hall', 'chamber'], NATURE = PLACES
+const isRoom = (b: Back) => WORK.includes(b) || KNIGHTS.includes(b)
+export const roomPicture = (b: Back, small = false) => asset(`img/places/${b}${small ? '-s' : ''}.jpg`)
+const moves = (b: Back) => PLACES.includes(b)
+export const isPlace = (b: unknown): b is Back => moves(b as Back) || isRoom(b as Back)
 
 /** What was chosen last holds even where nothing can be stored: a background must never quietly turn into the real room. */
 let current: Look | null = null
@@ -168,7 +173,7 @@ void main() {
 
 const FINAL = `#version 300 es
 precision highp float;
-uniform sampler2D cam, mask, back, soft; uniform vec2 size; uniform float gain, time, voice, power; uniform int cut, filt, light, airy; out vec4 o;
+uniform sampler2D cam, mask, back, soft; uniform vec2 size; uniform float gain, time, voice, power, fire; uniform int cut, filt, light, airy; out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float lum(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 vec3 lit(vec3 c) { return light == 1 ? mix(vec3(lum(pow(c, vec3(1. / gain)))), pow(c, vec3(1. / gain)), 1.06) * vec3(1.02, 1., .975) : c; }
@@ -203,6 +208,8 @@ void main() {
 		for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 u = uv + vec2(x, y) * st; vec3 d = texture(cam, u).rgb - raw; float w = exp(-dot(d, d) * 26.) + .02; m += texture(mask, u).a * w; n += w; }
 		m = smoothstep(.36, .74, m / n); seen = smoothstep(.6, 1., m);
 		vec3 b = texture(back, uv).rgb;
+		// candles and the fire in the hearth never stand quite still
+		if (fire > 0.) { float f = sin(time * 9.1 + sin(time * 4.7) * 2.3) * .6 + sin(time * 17.3 + uv.x * 40.) * .4; b *= 1. + fire * f * (.025 + .16 * smoothstep(.55, .95, b.r) * smoothstep(.12, .4, b.r - b.b)); }
 		if (airy > 0) { b = fill(b, drift(q, 13., .045, 3., .5)); b = fill(b, drift(q, 8., .07, 17., .5)); }
 		if (voice > .01) { float g = 0.; for (int i = 0; i < 12; i++) { float a = float(i) * .5236; g += texture(mask, uv + vec2(cos(a), sin(a) * 1.7) * (i % 2 == 0 ? .055 : .026)).a; } b += vec3(1., .74, .34) * pow(g / 12., 1.4) * voice * 1.5; }
 		c = mix(b, c + b * m * (1. - m) * .5, m);
@@ -360,9 +367,9 @@ export class Dresser {
 
 	set(l: Look) {
 		const was = this.look; this.look = l; this.sceneAt = -1
-		if (l.back === 'own') {
-			const i = new Image(); i.onload = () => { if (this.over) return; const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.tex.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i) }
-			i.src = ownPicture()
+		if (l.back === 'own' || isRoom(l.back)) {
+			const i = new Image(); i.onload = () => { if (this.over || this.look.back !== l.back) return; const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.tex.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i) }
+			i.src = l.back === 'own' ? ownPicture() : roomPicture(l.back)
 		}
 		if (l.back === 'none') { this.setAway(false); this.mask.getContext('2d')!.clearRect(0, 0, 256, 144); this.fresh = true } else if (was.back === 'none' || !this.stats.masks) { this.told = false; this.maskAt = performance.now(); segmenter().catch((e) => { console.error('roundtable: background', e); this.told = true; this.onFail() }) }
 	}
@@ -425,12 +432,12 @@ export class Dresser {
 		if (this.fresh) { this.fresh = false; gl.bindTexture(gl.TEXTURE_2D, this.tex.mask); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.mask) }
 		this.glow += (this.voice - this.glow) * (this.voice > this.glow ? 0.4 : 0.1)
 		const back = this.behind()
-		if (isPlace(l.back)) {
+		if (moves(l.back)) {
 			if (time - this.sceneAt > 0.09 || this.sceneAt < 0) { // slow places need no thirty pictures a second
 				this.sceneAt = time
 				this.paint('scene', this.fbo.scene, {}, (u) => { gl.uniform3f(u('res'), 640, 360, 1); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('phase'), 0.6); gl.uniform1f(u('late'), 0); gl.uniform1f(u('loud'), 0.25 + Math.min(0.75, this.glow)); gl.uniform1f(u('shift'), this.shift); gl.uniform1i(u('world'), PLACES.indexOf(l.back)) })
 			}
-		} else if (l.back !== 'none' && l.back !== 'own') for (let i = 0; i < (l.back === 'blur' ? 3 : 1); i++) {
+		} else if (l.back === 'soft' || l.back === 'blur') for (let i = 0; i < (l.back === 'blur' ? 3 : 1); i++) {
 			this.paint('blur', this.fbo.b1, { a: i ? 'b2' : 'cam', mask: 'mask' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 1 + i * 0.5, 0); gl.uniform1i(u('first'), i ? 0 : 1) })
 			this.paint('blur', this.fbo.b2, { a: 'b1', mask: 'mask' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 0, 1 + i * 0.5); gl.uniform1i(u('first'), 0) })
 		}
@@ -444,7 +451,7 @@ export class Dresser {
 	private finish(to: { f: WebGLFramebuffer, w: number, h: number } | null, W: number, H: number, l: Look, back: string, time: number) {
 		const gl = this.gl
 		this.paint('final', to, { cam: 'cam', mask: 'mask', back }, (u) => {
-			gl.uniform2f(u('size'), W, H); gl.uniform1f(u('gain'), this.gain); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('voice'), l.aura ? Math.min(1, this.glow * 1.6) : 0); gl.uniform1f(u('power'), l.power)
+			gl.uniform2f(u('size'), W, H); gl.uniform1f(u('gain'), this.gain); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('voice'), l.aura ? Math.min(1, this.glow * 1.6) : 0); gl.uniform1f(u('power'), l.power); gl.uniform1f(u('fire'), KNIGHTS.includes(l.back) ? 1 : 0)
 			gl.uniform1i(u('cut'), l.back === 'none' ? 0 : 1); gl.uniform1i(u('filt'), FILTERS.indexOf(l.filter)); gl.uniform1i(u('light'), l.light ? 1 : 0); gl.uniform1i(u('airy'), AIRS.indexOf(l.air))
 		})
 	}
@@ -461,7 +468,7 @@ export class Dresser {
 		to.width = 160; to.height = 90; to.getContext('2d')!.putImageData(img, 0, 0)
 		return true
 	}
-	private behind() { return this.look.back === 'own' ? 'own' : isPlace(this.look.back) ? 'scene' : 'b2' }
+	private behind() { return this.look.back === 'own' || isRoom(this.look.back) ? 'own' : moves(this.look.back) ? 'scene' : 'b2' }
 
 	private bytes: Uint8Array[] = []
 	private lent = false

@@ -489,7 +489,7 @@ export class Call {
 		const line = this.transport; this.transport = null
 		window.setTimeout(() => line?.close(), 120) // the farewell still has to get out
 		this.conn.inCall = this.conn.entering = false; this.conn.callId = 0
-		this.conn.live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0, direct: false }
+		this.conn.live = { mic: false, cam: false, screen: false, rec: false, hand: 0, talk: 0, direct: false, here: true, typing: 0 }
 		this.conn.onSignal = () => {}; this.conn.onSessions = () => {}; this.conn.poke = () => {}
 		this.conn.soon()
 		return this.ending = Promise.all([rec, last]).then(() => {})

@@ -42,7 +42,8 @@ class HomeController extends Base {
 			$from = $from ?: $now - 3600;
 			$to = min($to ?: $now + 86400, $from + 8 * 86400);
 			$mine = array_column($this->db->all('rtv_members', ['uid' => $this->userId]), null, 'room_id');
-			$rows = $this->db->all('rtv_rooms', ['id' => array_keys($mine)], 'active_at', true, 200);
+			// Conversations between two people live in the chat, not among the tables.
+			$rows = $this->db->all('rtv_rooms', ['id' => array_keys($mine), 'kind' => ['space', 'meeting']], 'active_at', true, 200);
 			$ids = array_column($rows, 'id');
 			$unread = $this->db->unread($this->userId, $ids);
 			$calls = array_column($this->db->all('rtv_calls', ['room_id' => $ids, 'ended_at' => 0]), null, 'room_id');

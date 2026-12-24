@@ -12,12 +12,12 @@ use OCP\IDBConnection;
 
 /** Small typed wrapper around the query builder. Table and column names always come from code, never from input. */
 class Db {
-	public const ROOM_TABLES = ['rtv_horns', 'rtv_hands', 'rtv_chairs', 'rtv_votes', 'rtv_asks', 'rtv_lines', 'rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
+	public const ROOM_TABLES = ['rtv_stars', 'rtv_later', 'rtv_horns', 'rtv_hands', 'rtv_chairs', 'rtv_votes', 'rtv_asks', 'rtv_lines', 'rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
 		'rtv_sessions', 'rtv_reacts', 'rtv_messages', 'rtv_members'];
 	private const INTS = ['id', 'hue', 'grp', 'guests', 'lobby', 'starts_at', 'ends_at', 'planned_end', 'auto_shrink', 'saved_min', 'rev', 'created_at',
 		'active_at', 'room_id', 'last_read', 'added_at', 'reply_to', 'edited_at', 'deleted', 'message_id', 'in_call', 'admitted', 'joined_at',
 		'seen_at', 'started_at', 'ended_at', 'minutes_file', 'ord', 'minutes', 'spent', 'rung', 'point_id', 'call_me', 'updated_at', 'call_id', 'round_id',
-		'transcript', 'transcript_file', 'summary_state', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at'];
+		'transcript', 'transcript_file', 'summary_state', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at', 'expire', 'fav', 'hidden', 'thread_id', 'pinned', 'expires_at'];
 
 	public function __construct(
 		private IDBConnection $db,
@@ -149,6 +149,7 @@ class Db {
 			->andWhere($q->expr()->neq('m.actor', $q->createNamedParameter($uid)))
 			->andWhere($q->expr()->neq('m.kind', $q->createNamedParameter('system')))
 			->groupBy('m.room_id');
+		$this->alive($q, 'm.expires_at');
 		$r = $q->executeQuery();
 		$out = [];
 		while ($row = $r->fetch()) {
@@ -158,8 +159,66 @@ class Db {
 		return $out;
 	}
 
+	/** @param int[] $roomIds @return array<int,array> room id => the newest message somebody wrote */
+	public function latest(array $roomIds): array {
+		if (!$roomIds) {
+			return [];
+		}
+		$q = $this->db->getQueryBuilder();
+		$q->selectAlias($q->func()->max('id'), 'top')->from('rtv_messages')
+			->where($q->expr()->in('room_id', $q->createNamedParameter($roomIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($q->expr()->neq('kind', $q->createNamedParameter('system')))
+			->andWhere($q->expr()->eq('deleted', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
+			->groupBy('room_id');
+		$this->alive($q);
+		$r = $q->executeQuery();
+		$ids = [];
+		while ($row = $r->fetch()) {
+			$ids[] = (int)$row['top'];
+		}
+		$r->closeCursor();
+		return array_column($this->all('rtv_messages', ['id' => $ids]), null, 'room_id');
+	}
+
+	/** @param int[] $roots @return array<int,array{n:int,at:int,who:string[]}> how a thread went on */
+	public function threads(array $roots): array {
+		if (!$roots) {
+			return [];
+		}
+		$q = $this->db->getQueryBuilder();
+		$q->select('thread_id', 'actor')->selectAlias($q->func()->count('id'), 'n')->selectAlias($q->func()->max('created_at'), 'top')->from('rtv_messages')
+			->where($q->expr()->in('thread_id', $q->createNamedParameter($roots, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($q->expr()->eq('deleted', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
+			->groupBy('thread_id', 'actor');
+		$this->alive($q);
+		$r = $q->executeQuery();
+		$out = [];
+		while ($row = $r->fetch()) {
+			$x = $out[(int)$row['thread_id']] ?? ['n' => 0, 'at' => 0, 'who' => []];
+			$out[(int)$row['thread_id']] = ['n' => $x['n'] + (int)$row['n'], 'at' => max($x['at'], (int)$row['top']), 'who' => array_slice([...$x['who'], $row['actor']], 0, 4)];
+		}
+		$r->closeCursor();
+		return $out;
+	}
+
+	/** @return list<array> messages whose time is over */
+	public function expired(int $now): array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('*')->from('rtv_messages')->where($q->expr()->gt('expires_at', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
+			->andWhere($q->expr()->lte('expires_at', $q->createNamedParameter($now, IQueryBuilder::PARAM_INT)))->setMaxResults(1000);
+		$r = $q->executeQuery();
+		$rows = array_map(fn ($x) => $this->cast($x), $r->fetchAll());
+		$r->closeCursor();
+		return $rows;
+	}
+
+	/** Leaves out messages whose time is over, also before the sweep has removed them. */
+	private function alive(IQueryBuilder $q, string $col = 'expires_at'): void {
+		$q->andWhere($q->expr()->orX($q->expr()->eq($col, $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)), $q->expr()->gt($col, $q->createNamedParameter(time(), IQueryBuilder::PARAM_INT))));
+	}
+
 	/** Full text search over the rooms a user belongs to. */
-	public function searchMessages(string $uid, string $term, int $limit): array {
+	public function searchMessages(string $uid, string $term, int $limit, int $room = 0): array {
 		$q = $this->db->getQueryBuilder();
 		$q->select('m.*')->selectAlias('r.name', 'room_name')->selectAlias('r.token', 'room_token')->from('rtv_messages', 'm')
 			->innerJoin('m', 'rtv_members', 'b', $q->expr()->andX(
@@ -169,6 +228,10 @@ class Db {
 			->andWhere($q->expr()->eq('m.deleted', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
 			->andWhere($q->expr()->neq('m.kind', $q->createNamedParameter('system')))
 			->orderBy('m.id', 'DESC')->setMaxResults($limit);
+		$this->alive($q, 'm.expires_at');
+		if ($room > 0) {
+			$q->andWhere($q->expr()->eq('m.room_id', $q->createNamedParameter($room, IQueryBuilder::PARAM_INT)));
+		}
 		$r = $q->executeQuery();
 		$rows = $r->fetchAll();
 		$r->closeCursor();

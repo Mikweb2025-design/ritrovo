@@ -14,6 +14,10 @@ use OCP\Notification\IManager;
 class Notifier {
 	public function __construct(
 		private IManager $manager,
+		private Db $db,
+		private PushService $pusher,
+		private \OCP\L10N\IFactory $l10n,
+		private \OCP\IUserManager $users,
 	) {
 	}
 
@@ -21,6 +25,7 @@ class Notifier {
 	public function send(array $uids, string $subject, array $room, array $params = [], string $object = 'room', string $objectId = ''): void {
 		$defer = $this->manager->defer();
 		foreach (array_unique($uids) as $uid) {
+			$uid = (string)$uid;
 			$n = $this->manager->createNotification();
 			$n->setApp(Application::APP_ID)->setUser($uid)->setDateTime(new \DateTime())
 				->setObject($object, $objectId !== '' ? $objectId : $room['token'])
@@ -33,9 +38,24 @@ class Notifier {
 				}
 			}
 			$this->manager->notify($n);
+			$this->push($n, $uid, $subject, $room);
 		}
 		if ($defer) {
 			$this->manager->flush();
+		}
+	}
+
+	/** The same words for the installed app, in the language of whoever gets them. */
+	private function push(\OCP\Notification\INotification $n, string $uid, string $subject, array $room): void {
+		if ($this->db->one('rtv_push', ['uid' => $uid]) === null) {
+			return;
+		}
+		try {
+			$p = $this->manager->prepare($n, $this->l10n->getUserLanguage($this->users->get($uid)));
+			$call = in_array($subject, ['call', 'horn', 'topic'], true);
+			$this->pusher->later($uid, ['title' => $p->getParsedSubject(), 'body' => $p->getParsedMessage(), 'url' => $p->getLink(), 'tag' => ($call ? 'call-' : 'chat-') . $room['token'], 'call' => $call]);
+		} catch (\Throwable) {
+			// the notification itself is there
 		}
 	}
 

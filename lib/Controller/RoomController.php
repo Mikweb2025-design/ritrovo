@@ -15,6 +15,7 @@ use OCA\RoundTable\Service\RiteService;
 use OCA\RoundTable\Service\Access;
 use OCA\RoundTable\Service\CastService;
 use OCA\RoundTable\Service\ChairService;
+use OCA\RoundTable\Service\ChatService;
 use OCA\RoundTable\Service\Actor;
 use OCA\RoundTable\Service\Db;
 use OCA\RoundTable\Service\FileService;
@@ -63,6 +64,7 @@ class RoomController extends Base {
 		private IHasher $hasher,
 		private ISecureRandom $random,
 		private IPreview $previews,
+		private ChatService $chat,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -87,6 +89,7 @@ class RoomController extends Base {
 
 	#[PublicPage]
 	#[AnonRateLimit(limit: 30, period: 60)]
+	#[UserRateLimit(limit: 30, period: 60)]
 	#[BruteForceProtection(action: 'roundtable')]
 	public function join(string $token, string $name = '', string $password = ''): JSONResponse {
 		return $this->answer(function () use ($token, $name, $password): array {
@@ -165,11 +168,12 @@ class RoomController extends Base {
 			$out = [
 				'now' => time(),
 				'cast' => $this->cast->view($room, $me, $this->cast->on($room) ? $this->rooms->sessions($room) : [], $call),
-				'room' => ['token' => $room['token'], 'name' => $room['name'], 'about' => $room['about'], 'kind' => $room['kind'], 'hue' => $room['hue'],
+				'room' => ['token' => $room['token'], 'name' => $this->rooms->nameFor($room, $me->uid), 'expire' => $room['expire'], 'about' => $room['about'], 'kind' => $room['kind'], 'hue' => $room['hue'],
 					'guests' => $room['guests'] === 1, 'lobby' => $room['lobby'] === 1, 'hasPassword' => $room['pass_hash'] !== '', 'startsAt' => $room['starts_at'],
 					'endsAt' => $room['ends_at'], 'plannedEnd' => $room['planned_end'], 'autoShrink' => $room['auto_shrink'] === 1, 'state' => $room['state'],
 					'savedMin' => $room['saved_min'], 'hasCalendar' => $room['cal_object'] !== '', 'rev' => $room['rev'], 'link' => $this->rooms->link($room), 'owner' => $room['owner']],
-				'me' => ['id' => $me->id, 'name' => $me->name, 'role' => $me->role],
+				'me' => ['id' => $me->id, 'name' => $me->name, 'role' => $me->role] + $this->mine($room, $me),
+				'pins' => $this->rooms->views($this->db->all('rtv_messages', ['room_id' => $room['id'], 'pinned' => 1], 'id', true, 30)),
 				'members' => $members,
 				'points' => array_map(fn ($p) => ['id' => $p['id'], 'title' => $p['title'], 'minutes' => $p['minutes'], 'owner' => $p['owner'],
 					'ownerName' => $p['owner'] !== '' ? $this->rooms->name($p['owner']) : '', 'state' => $p['state'], 'startedAt' => $p['started_at'],
@@ -202,7 +206,7 @@ class RoomController extends Base {
 			}
 			if (($out['cast']['seat'] ?? false) && !$me->isMember()) {
 				// An audience sees the stage, not what is written behind it.
-				$out = ['chairs' => [], 'messages' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
+				$out = ['chairs' => [], 'messages' => [], 'pins' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
 				$out['points'] = array_map(fn ($p) => ['stances' => []] + $p, $out['points']);
 				$out['speech']['summary'] = '';
 				// Nor what was said in earlier calls, or before the curtain went up.
@@ -213,9 +217,17 @@ class RoomController extends Base {
 		});
 	}
 
+	/** What only this member decides about the room. */
+	private function mine(array $room, Actor $me): array {
+		$m = $me->isMember() ? $this->db->one('rtv_members', ['room_id' => $room['id'], 'uid' => $me->uid]) : null;
+		return $m === null ? [] : ['notify' => $this->chat->level($room, $m), 'fav' => $m['fav'] > 0, 'lastRead' => $m['last_read'],
+			'stars' => array_column($this->db->all('rtv_stars', ['room_id' => $room['id'], 'uid' => $me->uid]), 'message_id'),
+			'later' => array_map(fn ($l) => ['id' => $l['id'], 'body' => $l['body'], 'at' => $l['at'], 'thread' => $l['thread_id']], $this->db->all('rtv_later', ['room_id' => $room['id'], 'uid' => $me->uid], 'at'))];
+	}
+
 	/** The heartbeat: presence, new messages and connection signals in one request. */
 	#[PublicPage]
-	public function sync(string $token, int $after = 0, bool $inCall = false, array $live = [], int $read = 0, int $callId = 0): JSONResponse {
+	public function sync(string $token, int $after = -1, bool $inCall = false, array $live = [], int $read = 0, int $callId = 0): JSONResponse {
 		return $this->answer(function () use ($token, $after, $inCall, $live, $read, $callId): array {
 			[$room, $me] = $this->access->enter($token, true, true);
 			$s = $me->session ?? throw new Refused('join_first', 401);
@@ -233,9 +245,9 @@ class RoomController extends Base {
 				$inCall = false;
 			}
 			if ($seat) {
-				$live = ['hand' => $live['hand'] ?? 0];
+				$live = ['hand' => $live['hand'] ?? 0, 'here' => $live['here'] ?? false];
 			}
-			$clean = ['mic' => !empty($live['mic']), 'cam' => !empty($live['cam']), 'screen' => !empty($live['screen']), 'rec' => !empty($live['rec']), 'direct' => !empty($live['direct']),
+			$clean = ['mic' => !empty($live['mic']), 'cam' => !empty($live['cam']), 'screen' => !empty($live['screen']), 'rec' => !empty($live['rec']), 'direct' => !empty($live['direct']), 'here' => !empty($live['here']), 'typing' => max(0, (int)($live['typing'] ?? 0)),
 				'hand' => max(0, (int)($live['hand'] ?? 0)), 'talk' => max(0, min(86400, (int)($live['talk'] ?? 0)))];
 			$this->db->update('rtv_sessions', ['seen_at' => time(), 'in_call' => (int)$inCall, 'live' => json_encode($clean)], ['id' => $s['id']]);
 			if ($seat) {
@@ -251,7 +263,9 @@ class RoomController extends Base {
 			$this->groups->tick($room, $this->meetings->call($room));
 			$this->speech->settle($room);
 			if ($read > 0 && $me->isMember()) {
-				$this->db->update('rtv_members', ['last_read' => $read], ['room_id' => $room['id'], 'uid' => $me->uid, 'last_read' => ['<', $read]]);
+				if ($this->db->update('rtv_members', ['last_read' => $read], ['room_id' => $room['id'], 'uid' => $me->uid, 'last_read' => ['<', $read]]) > 0) {
+					$this->notifier->withdraw($room, 'chat', '', $me->uid);
+				}
 			}
 			$signals = $this->db->all('rtv_signals', ['to_sid' => $s['sid']], 'id', false, 200);
 			$this->db->delete('rtv_signals', ['id' => array_column($signals, 'id')]);
@@ -268,8 +282,11 @@ class RoomController extends Base {
 			uasort($queue, fn ($a, $b) => $a <=> $b);
 			$place = array_flip(array_keys($queue));
 			$fresh = $this->access->room($token);
-			return ['now' => time(), 'admitted' => true, 'rev' => $fresh['rev'], 'cast' => $this->cast->view($room, $me, $every, $this->cast->on($room) ? $this->meetings->call($room) : null),
-				'messages' => $after > 0 && !($seat && !$me->isMember()) ? $this->rooms->messages($room, 100, $after) : [],
+			$readers = $me->isMember() ? $this->db->all('rtv_members', ['room_id' => $room['id']], 'id', false, 61) : [];
+			return ['now' => time(), 'admitted' => true, 'rev' => $fresh['rev'],
+				// Who has read how far. Among many people nobody needs to know.
+				'reads' => (object)(count($readers) > 60 ? [] : array_column($readers, 'last_read', 'uid')), 'cast' => $this->cast->view($room, $me, $every, $this->cast->on($room) ? $this->meetings->call($room) : null),
+				'messages' => $after >= 0 && !($seat && !$me->isMember()) ? $this->rooms->messages($room, 100, $after) : [],
 				'signals' => array_map(fn ($g) => ['from' => $g['from_sid'], 'data' => json_decode($g['payload'], true)], $signals),
 				'sessions' => array_map(function ($x) use ($place, $me): array {
 					$l = json_decode($x['live'], true) ?: [];
@@ -300,8 +317,9 @@ class RoomController extends Base {
 
 	#[PublicPage]
 	#[AnonRateLimit(limit: 60, period: 60)]
-	public function message(string $token, string $body = '', int $replyTo = 0): JSONResponse {
-		return $this->answer(function () use ($token, $body, $replyTo): array {
+	#[UserRateLimit(limit: 120, period: 60)]
+	public function message(string $token, string $body = '', int $replyTo = 0, int $thread = 0): JSONResponse {
+		return $this->answer(function () use ($token, $body, $replyTo, $thread): array {
 			[$room, $me] = $this->access->enter($token);
 			$body = RoomService::clean($body, 8000);
 			if ($body === '') {
@@ -310,24 +328,9 @@ class RoomController extends Base {
 			if ($replyTo > 0) {
 				$this->access->owned('rtv_messages', $replyTo, $room);
 			}
-			$id = $this->rooms->post($room, $me, 'text', $body, [], $replyTo);
-			$this->mention($room, $me, $body);
-			return $this->rooms->messageView($this->db->one('rtv_messages', ['id' => $id]));
+			$id = $this->chat->say($room, $me, 'text', $body, [], $replyTo, $thread);
+			return $this->rooms->views([$this->db->one('rtv_messages', ['id' => $id])])[0];
 		});
-	}
-
-	private function mention(array $room, Actor $me, string $body): void {
-		if (!str_contains($body, '@')) {
-			return;
-		}
-		$hit = [];
-		$here = array_column($this->rooms->sessions($room), 'actor');
-		foreach ($this->rooms->memberIds($room) as $uid) {
-			if ($uid !== $me->id && !in_array($uid, $here, true) && (mb_stripos($body, '@' . $this->rooms->name($uid)) !== false || preg_match('/@' . preg_quote($uid, '/') . '\b/iu', $body))) {
-				$hit[] = $uid;
-			}
-		}
-		$this->notifier->send($hit, 'mention', $room, ['by' => $me->uid ?? '', 'byName' => $me->name, 'text' => mb_substr($body, 0, 200)], 'chat');
 	}
 
 	#[PublicPage]
@@ -349,11 +352,15 @@ class RoomController extends Base {
 		return $this->answer(function () use ($token, $id): void {
 			[$room, $me] = $this->access->enter($token);
 			$m = $this->access->owned('rtv_messages', $id, $room);
-			if (($m['actor'] !== $me->id && !$me->isModerator()) || $m['kind'] === 'system') {
+			// Between two people nobody is in charge of the other's words.
+			if (($m['actor'] !== $me->id && (!$me->isModerator() || $room['kind'] === 'direct')) || $m['kind'] === 'system') {
 				throw new Refused('not_yours');
 			}
 			$this->db->update('rtv_messages', ['body' => '', 'meta' => '', 'deleted' => 1], ['id' => $id]);
+			$this->db->update('rtv_messages', ['pinned' => 0], ['id' => $id]);
 			$this->db->delete('rtv_reacts', ['message_id' => $id]);
+			$this->db->delete('rtv_stars', ['message_id' => $id]);
+			$this->notifier->withdraw($room, 'chat');
 			$this->db->bump($room['id']);
 		});
 	}
@@ -375,22 +382,24 @@ class RoomController extends Base {
 	}
 
 	#[NoAdminRequired]
-	public function shareFile(string $token, int $fileId = 0, int $callId = 0, int $from = 0): JSONResponse {
-		return $this->answer(function () use ($token, $fileId, $callId, $from): void {
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function shareFile(string $token, int $fileId = 0, int $callId = 0, int $from = 0, int $thread = 0): JSONResponse {
+		return $this->answer(function () use ($token, $fileId, $callId, $from, $thread): void {
 			[$room, $me] = $this->access->member($token);
 			$f = $this->files->find($me->uid, $fileId);
 			// A recording knows its call and its first second, so that words and pictures find each other again.
 			$rec = $callId > 0 && $this->db->one('rtv_calls', ['id' => $callId, 'room_id' => $room['id']]) !== null ? ['call' => $callId, 'from' => $from] : [];
-			$this->rooms->post($room, $me, 'file', $f->getName(), $this->files->meta($me->uid, $f) + $rec);
+			$this->chat->say($room, $me, 'file', $f->getName(), $this->files->meta($me->uid, $f) + $rec, 0, $thread);
 		});
 	}
 
 	#[NoAdminRequired]
-	public function upload(string $token): JSONResponse {
-		return $this->answer(function () use ($token): void {
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function upload(string $token, int $thread = 0, int $voice = 0): JSONResponse {
+		return $this->answer(function () use ($token, $thread, $voice): void {
 			[$room, $me] = $this->access->member($token);
 			$meta = $this->files->upload($me->uid, $room, $this->request->getUploadedFile('file') ?? []);
-			$this->rooms->post($room, $me, 'file', $meta['name'], $meta);
+			$this->chat->say($room, $me, 'file', $meta['name'], $meta + ($voice > 0 ? ['voice' => min(3600, $voice)] : []), 0, $thread);
 		});
 	}
 
@@ -445,6 +454,12 @@ class RoomController extends Base {
 			[$room] = $this->access->moderator($token);
 			$in = $this->request->getParams();
 			$set = [];
+			if (isset($in['expire']) && in_array((int)$in['expire'], [0, 86400, 604800, 2592000], true)) {
+				$set['expire'] = (int)$in['expire'];
+			}
+			if ($room['kind'] === 'direct') {
+				$in = array_intersect_key($in, ['about' => 1]); // it stays between the two
+			}
 			if (isset($in['name']) && RoomService::clean((string)$in['name'], 200) !== '') {
 				$set['name'] = RoomService::clean((string)$in['name'], 200);
 			}
@@ -470,6 +485,9 @@ class RoomController extends Base {
 	public function destroy(string $token): JSONResponse {
 		return $this->answer(function () use ($token): void {
 			[$room, $me] = $this->access->member($token);
+			if ($room['kind'] === 'direct') {
+				throw new Refused('between_two');
+			}
 			if ($me->role === 'owner') {
 				if ($room['cal_object'] !== '' && $room['starts_at'] > time() && $room['state'] === 'open') {
 					$this->meetings->cancel($room, $me);
@@ -480,6 +498,7 @@ class RoomController extends Base {
 			}
 			$this->db->delete('rtv_members', ['room_id' => $room['id'], 'uid' => $me->uid]);
 			$this->db->delete('rtv_sessions', ['room_id' => $room['id'], 'actor' => $me->uid]);
+			$this->rooms->forget($room, (string)$me->uid);
 			$this->rooms->system($room, $me, 'left');
 			$this->db->bump($room['id']);
 		});
@@ -490,6 +509,9 @@ class RoomController extends Base {
 	public function addMembers(string $token, array $members = []): JSONResponse {
 		return $this->answer(function () use ($token, $members): void {
 			[$room, $me] = $this->access->moderator($token);
+			if ($room['kind'] === 'direct') {
+				throw new Refused('between_two');
+			}
 			$new = array_values(array_diff($this->rooms->expand($members, $me->uid), $this->rooms->memberIds($room)));
 			foreach ($new as $uid) {
 				$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
@@ -509,6 +531,9 @@ class RoomController extends Base {
 	public function invite(string $token, array $emails = []): JSONResponse {
 		return $this->answer(function () use ($token, $emails): array {
 			[$room, $me] = $this->access->moderator($token);
+			if ($room['kind'] === 'direct') {
+				throw new Refused('between_two');
+			}
 			$list = RoomService::emails($emails);
 			if (!$list) {
 				throw new Refused('bad_mail', 400);
@@ -525,12 +550,15 @@ class RoomController extends Base {
 	public function removeMember(string $token, string $uid): JSONResponse {
 		return $this->answer(function () use ($token, $uid): void {
 			[$room] = $this->access->moderator($token);
+			if ($room['kind'] === 'direct') {
+				throw new Refused('between_two');
+			}
 			if ($uid === $room['owner']) {
 				throw new Refused('owner_stays');
 			}
 			$this->db->delete('rtv_members', ['room_id' => $room['id'], 'uid' => $uid]);
 			$this->db->delete('rtv_sessions', ['room_id' => $room['id'], 'actor' => $uid]);
-			$this->db->delete('rtv_stances', ['room_id' => $room['id'], 'uid' => $uid]);
+			$this->rooms->forget($room, $uid);
 			$this->db->bump($room['id']);
 		});
 	}

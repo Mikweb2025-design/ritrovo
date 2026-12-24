@@ -26,8 +26,13 @@ class UserDeletedListener implements IEventListener {
 			return;
 		}
 		$uid = $event->getUser()->getUID();
+		// Who gets this account name later must not find the old private conversations.
+		$this->db->update('rtv_rooms', ['pair' => null], ['kind' => 'direct', 'id' => array_column($this->db->all('rtv_members', ['uid' => $uid]), 'room_id') ?: [0]]);
 		$this->db->delete('rtv_members', ['uid' => $uid]);
 		$this->db->delete('rtv_stances', ['uid' => $uid]);
+		$this->db->delete('rtv_stars', ['uid' => $uid]);
+		$this->db->delete('rtv_later', ['uid' => $uid]);
+		$this->db->delete('rtv_push', ['uid' => $uid]);
 		$this->db->delete('rtv_chairs', ['uid' => $uid]);
 		$this->db->delete('rtv_sessions', ['actor' => $uid]);
 		$this->db->update('rtv_points', ['owner' => ''], ['owner' => $uid]);

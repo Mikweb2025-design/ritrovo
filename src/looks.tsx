@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { t } from './nc'
-import { AIRS, BACKS, Dresser, dresser, FILTERS, isPlace, keepPicture, ownPicture, type Airy, type Back, type Filter, type Look } from './media/look'
+import { AIRS, Dresser, dresser, FILTERS, isPlace, keepPicture, KNIGHTS, NATURE, ownPicture, roomPicture, WORK, type Airy, type Back, type Filter, type Look } from './media/look'
 import { Icon, attempt } from './ui'
 
 export const backName: Record<Back, () => string> = {
 	none: () => t('My room'), soft: () => t('Slightly blurred'), blur: () => t('Blurred'), studio: () => t('Studio'), shelves: () => t('Library'), loft: () => t('Sunny loft'), winter: () => t('Winter night'),
 	dusk: () => t('Dusk'), aurora: () => t('Northern lights'), sea: () => t('Under the sea'), cosmos: () => t('Among the stars'), rain: () => t('Rain on the window'), own: () => t('Own picture'),
 	forest: () => t('Morning forest'), beach: () => t('Beach at sunset'), skyline: () => t('City at night'), orbit: () => t('In orbit'),
+	office: () => t('Bright office'), meeting: () => t('Conference room'), lounge: () => t('Quiet study'), stage: () => t('Conference stage'), hall: () => t('Hall of the round table'), chamber: () => t('Knight’s chamber'),
 }
 const filterName: Record<Filter, () => string> = { none: () => t('Natural'), warm: () => t('Warm'), cool: () => t('Cool'), mono: () => t('Black and white'), film: () => t('Film'), dream: () => t('Dream'), comic: () => t('Comic'), neon: () => t('Neon'),
 	vintage: () => t('Old photo'), sketch: () => t('Pencil'), paint: () => t('Painting'), pop: () => t('Screen print'), pixel: () => t('Pixels'), vhs: () => t('Video tape'), holo: () => t('Hologram'), heat: () => t('Heat') }
@@ -33,7 +34,8 @@ export function Looks({ look, set, invite, cam }: { cam?: MediaStreamTrack | nul
 	}, [cam])
 	return <div class="rtv-looks">
 		<h3 id="rtv-lb">{t('Background')}</h3>
-		<div class="backs" role="radiogroup" aria-labelledby="rtv-lb">{BACKS.map((b) => <button key={b} type="button" role="radio" aria-checked={look.back === b} class={b} style={b === 'own' && pic ? { backgroundImage: `url(${pic})` } : undefined} onClick={() => back(b)}>{b === 'own' && !pic && <Icon name="plus" />}<span>{backName[b]()}</span></button>)}</div>
+		<div role="radiogroup" aria-labelledby="rtv-lb">{([['', ['none', 'soft', 'blur', 'own']], [t('For work'), WORK], [t('At the round table'), KNIGHTS], [t('Living places'), NATURE]] as [string, Back[]][]).map(([name, l]) => <>{name && <h4>{name}</h4>}<div class={'backs' + (l === WORK || l === KNIGHTS ? ' two' : '')}>{l.map((b) => <button key={b} type="button" role="radio" aria-checked={look.back === b} class={b}
+			style={b === 'own' ? (pic ? { backgroundImage: `url(${pic})` } : undefined) : WORK.includes(b) || KNIGHTS.includes(b) ? { backgroundImage: `url(${roomPicture(b, true)})` } : undefined} onClick={() => back(b)}>{b === 'own' && !pic && <Icon name="plus" />}<span>{backName[b]()}</span></button>)}</div></>)}</div>
 		<input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const el = e.currentTarget, f = el.files?.[0]; el.value = ''; if (f) attempt(async () => { await keepPicture(f); setPic(ownPicture()); set({ ...look, back: 'own' }) }) }} />
 		{look.back === 'own' && <button type="button" class="ln" onClick={() => file.current?.click()}>{t('Choose another picture')}</button>}
 		{invite && isPlace(look.back) && <button type="button" class="ln" onClick={() => invite(look.back)}><Icon name="people" />{t('Invite everyone to this place')}</button>}

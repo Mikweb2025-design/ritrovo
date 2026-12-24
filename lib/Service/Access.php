@@ -93,6 +93,10 @@ class Access {
 
 	/** A row that must belong to the room, whatever id the client sent. */
 	public function owned(string $table, int $id, array $room): array {
-		return $this->db->one($table, ['id' => $id, 'room_id' => $room['id']]) ?? throw new Refused('not_found', 404);
+		$row = $this->db->one($table, ['id' => $id, 'room_id' => $room['id']]);
+		if ($row === null || (($row['expires_at'] ?? 0) > 0 && $table === 'rtv_messages' && $row['expires_at'] <= time())) {
+			throw new Refused('not_found', 404);
+		}
+		return $row;
 	}
 }

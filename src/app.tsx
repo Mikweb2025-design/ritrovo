@@ -8,8 +8,9 @@ import type { Call } from './media/call'
 import { boot, t, url, when } from './nc'
 import { ApiError, RoomConn, call as api } from './room'
 import { RoomView } from './roomview'
-import type { HomeRoom, Person } from './types'
-import { Icon, Toasts, attempt, explain, focus, stale, toast } from './ui'
+import { badge, listen, ready } from './pwa'
+import type { HomeRoom, Person, Talk } from './types'
+import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui'
 
 const start = boot()
 type Kit = typeof import('./incall')
@@ -17,6 +18,8 @@ let kit: Kit | null = null, coming: Promise<Kit> | null = null
 /** Fetched once, tried again if the line was down. */
 const fetchKit = () => coming ??= import('./incall').then((k) => (kit = k), (e) => { coming = null; throw e })
 // The call covers the whole page, so it lives outside the content area of Nextcloud.
+const chatPart = () => import('./chat').then((m) => m.ChatView)
+if (start.uid) ready()
 const layer = document.createElement('div')
 layer.className = 'rtv rtv-top'
 
@@ -49,8 +52,19 @@ function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string)
 		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : info.cast ? t('Take a seat') : t('Come in')}</button></form></div>
 }
 
+/** The conversations and how many of them wait to be read. */
+function useChats(shown: boolean) {
+	const [list, set] = useState<Talk[] | null>(null), at = useRef(0), late = useRef(0)
+	const load = () => { if (!start.uid) return; at.current = Date.now(); api<{ chats: Talk[], unread: number }>('GET', '/chats').then((r) => { set(r.chats); badge(r.unread) }).catch(() => {}) }
+	const soon = () => { clearTimeout(late.current); late.current = window.setTimeout(load, 150) }
+	useEffect(() => { load(); const i = setInterval(() => { if (Date.now() - at.current > (document.hidden ? 60000 : shown ? 5000 : 30000)) load() }, 1000), v = () => { if (!document.hidden) soon() }; document.addEventListener('visibilitychange', v); addEventListener('rtv-chats', soon); return () => { clearInterval(i); document.removeEventListener('visibilitychange', v); removeEventListener('rtv-chats', soon) } }, [shown])
+	return { list, soon }
+}
+const place = () => ({ chat: /\/apps\/roundtable\/chat(\/|$)/.test(location.pathname), token: location.pathname.match(/\/apps\/roundtable\/(?:r|chat)\/(\w+)/)?.[1] ?? '' })
+
 function App() {
-	const [token, setToken] = useState(start.token)
+	const [token, setToken] = useState(start.token), [chat, setChat] = useState(!!start.chat && !!start.uid), [meetFor, setMeetFor] = useState('')
+	const { list: chats, soon: chatsSoon } = useChats(chat), waiting = (chats ?? []).filter((c) => c.unread > 0 && c.notify !== 'none').length
 	const [conn, setConn] = useState<RoomConn | null>(null)
 	const [callConn, setCallConn] = useState<RoomConn | null>(null)
 	const [call, setCall] = useState<Call | null>(null)
@@ -61,7 +75,7 @@ function App() {
 	const here = !!conn?.state
 	useEffect(() => { if (here || pre) fetchKit().then(() => draw((x) => x + 1), () => { if (pre) { setPre(false); toast(stale()) } }) }, [here, pre])
 	const wantCall = useRef(location.hash === '#call')
-	const { home, load } = start.uid ? useHome(!token) : { home: null, load: () => {} }
+	const { home, load } = start.uid ? useHome(!token && !chat) : { home: null, load: () => {} }
 	const callRef = useRef<{ call: Call | null, conn: RoomConn | null }>({ call: null, conn: null })
 	callRef.current = { call, conn: callConn }
 	/** The livestream this window has already been in; it does not pull anybody back in. */
@@ -82,7 +96,7 @@ function App() {
 	}, [token])
 
 	useEffect(() => {
-		const pop = () => setToken(location.pathname.match(/\/apps\/roundtable\/r\/(\w+)/)?.[1] ?? '')
+		const pop = () => { const p = place(); setToken(p.token); setChat(p.chat && !!start.uid) }
 		addEventListener('popstate', pop)
 		const h = location.hash.match(/^#with=(.+)$/)
 		if (h) api<Person[]>('GET', '/people?q=' + h[1]).then((l) => setPlan({ people: l.filter((p) => p.id === decodeURIComponent(h[1])) })).catch(() => setPlan({}))
@@ -90,7 +104,16 @@ function App() {
 		return () => removeEventListener('popstate', pop)
 	}, [])
 
-	const open = (tk: string, join = false) => { wantCall.current = join; if (tk !== token) { history.pushState(null, '', url(tk ? `/r/${tk}` : '/')); setToken(tk) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
+	const open = (tk: string, join = false, inChat = false, id = 0) => { wantCall.current = join; if (tk !== token || inChat !== chat || id) { history.pushState(null, '', url(inChat ? (tk ? `/chat/${tk}` : '/chat') : tk ? `/r/${tk}` : '/') + (id ? '#m' + id : '')); setChat(inChat); setToken(tk); if (id && tk === token) dispatchEvent(new Event('hashchange')); if (join && tk === token) setPre(true) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
+	const openNow = useRef(open); openNow.current = open
+	useEffect(() => {
+		if (!start.uid) return
+		const go = (e: any) => openNow.current(e.detail.token, e.detail.call, e.detail.chat), plan = (e: any) => { setMeetFor(e.detail); setPlan({ people: shown.current?.state?.members.filter((m) => m.id !== start.uid).map((m) => ({ id: m.id, name: m.name })) }) }
+		const link = (e: any) => { const u = new URL(e.detail, location.href), m = u.pathname.match(/\/apps\/roundtable\/(r|chat)\/(\w+)/); if (m) openNow.current(m[2], u.hash === '#call', m[1] === 'chat', +(u.hash.match(/^#m(\d+)$/)?.[1] ?? 0)) }
+		addEventListener('rtv-open', go); addEventListener('rtv-plan', plan); addEventListener('rtv-goto', link)
+		listen((room) => { dispatchEvent(new Event('rtv-chats')); if (shown.current?.token === room) shown.current.soon() })
+		return () => { removeEventListener('rtv-open', go); removeEventListener('rtv-plan', plan); removeEventListener('rtv-goto', link) }
+	}, [])
 	/** The window is gone at once. The recording and the last words are finished behind it. */
 	const leave = (over = false) => {
 		const c = callConn, k = call
@@ -117,22 +140,27 @@ function App() {
 		const id = callConn?.state?.call?.id ?? 0
 		if (call && running.current && id !== running.current) { running.current = 0; leave() } else running.current = call ? id || running.current : 0
 	})
-	const s = conn?.state
+	const s = conn?.state, right = conn?.token === token ? conn : null // never the room before, not even for a blink
 	const watch = () => { setSeen(s?.call?.id ?? 0); join({ mic: null, cam: null }) }
 	useEffect(() => { if (call?.seat && !callConn?.seat) setPre(false) }, [callConn?.seat])
+	// Two people have no table of their own; their place is the chat.
+	useEffect(() => { if (s?.room.kind === 'direct' && !chat && start.uid) { setChat(true); history.replaceState(null, '', url(`/chat/${s.room.token}`) + location.hash) } }, [s?.room.kind, chat])
+	const newest = s?.messages[s.messages.length - 1]?.id
+	useEffect(() => { if (chat && newest) chatsSoon() }, [newest, chat])
 	const title = useMemo(() => document.title, [])
-	useEffect(() => { document.title = s && token ? `${s.room.name} – Round Table` : title }, [s?.room.name, token])
+	useEffect(() => { document.title = (waiting ? `(${waiting}) ` : '') + (s && token ? `${s.room.name} – Round Table` : chat ? `${t('Chat')} – Round Table` : title) }, [s?.room.name, token, waiting, chat])
 
 	const { Foyer, Invited, Watch, Prejoin, Stage } = kit ?? {} as Kit, wait = <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>
-	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '')}>
-		{!token ? <HomeView home={home} open={open} plan={() => setPlan({})} reload={load} />
+	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '') + (chat ? ' in-chat' : '')}>
+		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <Later key="chat" get={chatPart} chats={chats} token={token} conn={right} s={right?.state ?? null} fail={fail} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
+		: !token ? <HomeView home={home} open={open} plan={() => setPlan({})} reload={load} chat={() => open('', false, true)} unread={waiting} />
 			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p) => { await conn!.open(n, p); if (location.hash === '#call') setPre(true) }} />
 					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
-						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <RoomView key={token} conn={conn} s={s} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { conn.close(); open(''); load() }} />
+						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <RoomView key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { conn.close(); open(''); load() }} />
 							: wait}
 		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
-		{plan && <Composer people={plan.people} onClose={() => setPlan(null)} onDone={(tk) => { setPlan(null); load(); open(tk) }} />}
+		{plan && <Composer people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />}
 		{createPortal(<>
 			{pre && !kit && <div class="rtv-pre"><div class="rtv-wait" aria-label={t('Loading')} /></div>}
 			{kit && pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={() => setPre(false)} /></div>}

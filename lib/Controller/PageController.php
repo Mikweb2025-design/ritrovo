@@ -31,13 +31,14 @@ class PageController extends Controller {
 		private IInitialState $state,
 		private IUserSession $session,
 		private \OCA\RoundTable\Service\MediaService $media,
+		private \OCP\IURLGenerator $urls,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
 	private function prepare(Response $r): Response {
 		$csp = new ContentSecurityPolicy();
-		$csp->addAllowedMediaDomain('blob:')->addAllowedMediaDomain('mediastream:')->addAllowedImageDomain('blob:')->addAllowedWorkerSrcDomain('blob:');
+		$csp->addAllowedMediaDomain('blob:')->addAllowedMediaDomain('mediastream:')->addAllowedImageDomain('blob:')->addAllowedWorkerSrcDomain('blob:')->addAllowedWorkerSrcDomain('\'self\'')->addAllowedMediaDomain('\'self\'');
 		$csp->allowEvalWasm();
 		$server = $this->media->server();
 		if ($server !== null) {
@@ -57,9 +58,47 @@ class PageController extends Controller {
 		return $this->app('');
 	}
 
-	private function app(string $token): Response {
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function chat(): Response {
+		return $this->app('', true);
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function chatRoom(string $token): Response {
+		return $this->app($token, true);
+	}
+
+	/** What makes a browser offer to install the chat. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function manifest(): Response {
+		$home = $this->urls->linkToRoute('roundtable.page.chat');
+		$icon = fn (int $size, string $purpose) => ['src' => $this->urls->imagePath(Application::APP_ID, 'pwa-' . ($purpose === 'maskable' ? 'mask-' : '') . $size . '.png'), 'sizes' => $size . 'x' . $size, 'type' => 'image/png', 'purpose' => $purpose];
+		$r = new \OCP\AppFramework\Http\DataDisplayResponse(json_encode([
+			'id' => $home, 'name' => 'Round Table Chat', 'short_name' => 'Round Table', 'start_url' => $home, 'scope' => ($this->urls->getWebroot() ?: '') . '/', 'display' => 'standalone',
+			'background_color' => '#12142b', 'theme_color' => '#12142b', 'categories' => ['productivity', 'social'],
+			'icons' => [$icon(192, 'any'), $icon(512, 'any'), $icon(512, 'maskable')],
+			'shortcuts' => [['name' => 'Round Table', 'url' => $this->urls->linkToRoute('roundtable.page.index')]],
+		], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), 200, ['Content-Type' => 'application/manifest+json']);
+		$r->cacheFor(3600);
+		return $r;
+	}
+
+	/** The worker has to come from the app's own address to be allowed to look after it. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function worker(): Response {
+		$r = new \OCP\AppFramework\Http\DataDisplayResponse((string)file_get_contents(__DIR__ . '/../../js/roundtable-worker.js'), 200,
+			['Content-Type' => 'text/javascript; charset=utf-8', 'Service-Worker-Allowed' => rtrim($this->urls->linkToRoute('roundtable.page.index'), '/') . '/', 'Cache-Control' => 'no-cache']);
+		$r->setContentSecurityPolicy(new ContentSecurityPolicy()); // it fetches the pages of the app itself
+		return $r;
+	}
+
+	private function app(string $token, bool $chat = false): Response {
 		$u = $this->session->getUser();
-		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName()]);
+		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName(), 'chat' => $chat]);
 		Util::addStyle(Application::APP_ID, 'roundtable');
 		Util::addScript(Application::APP_ID, 'roundtable-main');
 		return $this->prepare(new TemplateResponse(Application::APP_ID, 'main'));
