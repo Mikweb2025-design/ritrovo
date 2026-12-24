@@ -6,6 +6,7 @@
 - New: choose who reads aloud, next to the language. The voice says a sentence at once, so you hear what it is like
 - Fixed: **the black knight on an iPhone**. He held up the whole page while he was being drawn, and the keyboard covered the field and the button. He is now prepared beside the page, needs far less of the telephone, and stays as a picture if the graphics card gives up
 - Fixed: **the picture of a group can be changed on an iPhone**, also with an older Safari that opens photos in another way. The same goes for photos sent in the chat
+- Fixed: when the app is updated while a page is open, the page renews itself instead of missing parts, and a call has everything it can need from its beginning
 - New: "Change the picture" is in the menu of every group you look after (hold it down), and touching the head of a conversation opens its details
 
 ## 0.18.0 – 2026-12-24

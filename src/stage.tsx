@@ -394,6 +394,8 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	const [map, setMap] = useState(false), [mapFrom, setMapFrom] = useState(''), [joustAsk, setJoustAsk] = useState(false), [knightAsk, setKnightAsk] = useState(false), [toldQ, setToldQ] = useState(0), [awayQ, setAwayQ] = useState(false), [awayK, setAwayK] = useState(0), names = useRef(all); names.current = all
 	useEffect(() => call.on('rm', (from) => { const x = names.current.find((p) => p.sid === from); if (x) setMapFrom(x.name) }), [call])
 	useEffect(() => { if (!s.call?.quests) setAwayQ(false) }, [!s.call?.quests])
+	// Everything a call can need is fetched early, so an update of the app during the call takes nothing away.
+	useEffect(() => { const i = setTimeout(() => { for (const get of [() => import('./knight'), () => import('./quests'), () => import('./joust'), () => import('./realm')]) void get().catch(() => {}) }, 7000); return () => clearTimeout(i) }, [])
 	useEffect(() => { if ((s.call?.knight && s.call.knight.state !== 'done') || s.call?.quests) { setMap(false); setKnightAsk(false); setJoustAsk(false) } }, [s.call?.knight?.id, !!s.call?.quests])
 	useEffect(() => { if (s.call?.joust && s.call.joust.state !== 'done') { setMap(false); setJoustAsk(false) } }, [s.call?.joust?.id])
 

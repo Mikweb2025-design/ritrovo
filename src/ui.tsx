@@ -119,7 +119,11 @@ export const attempt = async (fn: () => Promise<unknown>) => { try { await fn();
 /** A part of the app that is fetched when it is first opened. */
 export function Later({ get, ...props }: { get: () => Promise<any>, [k: string]: any }) {
 	const [C, set] = useState<any>(null)
-	useEffect(() => { get().then((c) => set(() => c)).catch(() => toast(stale())) }, [])
+	useEffect(() => { get().then((c) => set(() => c)).catch(() => {
+		// The app was updated while this page was open: a fresh page has all its parts again. Nobody is thrown out of a call for it.
+		let last = 0; try { last = +(sessionStorage.getItem('roundtable.fresh') ?? 0) } catch { /* private window */ }
+		if (navigator.onLine && !document.querySelector('.rtv-stage') && Date.now() - last > 60000) { try { sessionStorage.setItem('roundtable.fresh', String(Date.now())) } catch { return toast(stale()) } location.reload() } else toast(stale())
+	}) }, [])
 	return C ? <C {...props} /> : null
 }
 export const stale = () => t('This part could not be loaded. Reload the page, Round Table may have been updated.')
