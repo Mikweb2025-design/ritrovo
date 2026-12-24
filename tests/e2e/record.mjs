@@ -34,6 +34,10 @@ await A.page.locator('.rtv-pre .x').click()
 await G.page.goto(`${URL_}/index.php/apps/roundtable/r/${token}`)
 ok('the door for guests says it', await has(G, '.rtv-gate .warn')); await G.page.screenshot({ path: dir + '/2-door.png' })
 
+// The spoken films of the cast have long pauses: for the ears of this test both voices are steady tones.
+for (const [p, hz] of [[A, 330], [M, 520]]) await p.page.addInitScript((hz) => { const real = navigator.mediaDevices?.getUserMedia.bind(navigator.mediaDevices); if (real) navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); if (!c.audio) return s; s.getAudioTracks().forEach((x) => { x.stop(); s.removeTrack(x) }); const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(), d = a.createMediaStreamDestination(); o.frequency.value = hz; g.gain.value = 0.3; o.connect(g).connect(d); o.start(); s.addTrack(d.stream.getAudioTracks()[0]); return s } }, hz)
+await A.app('/r/' + token); await has(A, '.rtv-room .acts')
+
 // ---- records by itself
 await join(A); ok('it begins by itself', await has(A, '.rtv-tape.on', 15000)); await A.page.waitForFunction(() => window.__rtvCall.recorder)
 await M.app('/r/' + token); await join(M)
