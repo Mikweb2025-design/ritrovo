@@ -87,6 +87,7 @@
 	<bugs>https://github.com/Mikweb2025-design/roundtable/issues</bugs>
 	<repository type="git">https://github.com/Mikweb2025-design/roundtable.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/cover.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/table.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/tapestry.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/knight.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/quests.jpg</screenshot>
@@ -95,7 +96,6 @@
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/hall.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chat.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/merlin.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/bridge.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="32" max-version="35"/>

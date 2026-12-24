@@ -1534,5 +1534,16 @@
  "Several people raise a hand": "Più persone alzano la mano",
  "Switch the sounds off": "Disattiva i suoni",
  "Switch the sounds on": "Attiva i suoni",
- "A knock when somebody raises a hand, a bell when somebody comes or goes.": "Un colpo sul tavolo quando qualcuno alza la mano, una campanella quando qualcuno entra o esce."
+ "A knock when somebody raises a hand, a bell when somebody comes or goes.": "Un colpo sul tavolo quando qualcuno alza la mano, una campanella quando qualcuno entra o esce.",
+ "Call {name}": "Chiama {name}",
+ "Called": "Chiamato",
+ "Touch a name to call": "Tocca un nome per chiamare",
+ "Everybody invited is here": "Tutti gli invitati sono presenti",
+ "Call everybody who is missing": "Chiama tutti quelli che mancano",
+ "Why? You can leave this empty.": "Perché? Puoi lasciarlo vuoto.",
+ "Invite and call": "Invita e chiama",
+ "Copy the link for somebody else": "Copia il link per qualcun altro",
+ "Call in somebody who is missing.": "Chiama chi manca.",
+ "Call in who is missing": "Chiama chi manca",
+ "Missing: {names}": "Mancano: {names}"
 }

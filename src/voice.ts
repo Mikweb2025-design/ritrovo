@@ -66,17 +66,25 @@ export function useInterpreter(call: Call, into: (c: Caption) => string, quick: 
 
 	const speak = (p: Part, mine: number) => new Promise<void>((ok) => {
 		if (mine !== era.current || !p.text || !canSpeak()) return ok()
-		const u = new SpeechSynthesisUtterance(p.text), v = bestVoice(p.to, whose(p.sid)), s = synth()!
-		u.lang = v?.lang ?? p.to; u.rate = waiting.current > 2 ? 1.2 : waiting.current > 1 ? 1.1 : 1 // hurried voices sound like machines
-		if (v) u.voice = v
-		let begun = false, ended = false
+		const v = bestVoice(p.to, whose(p.sid)), s = synth()!
+		let begun = false, ended = false, u: SpeechSynthesisUtterance, slow = 0
 		const over = () => { if (ended) return; ended = true; if (p.own) call.hold = false; held.delete(u); clearTimeout(slow); clearTimeout(limit); ok() }
-		u.onstart = () => { begun = true; if (ended || mine !== era.current) return; setMute(false); undo.current ??= hush(0.18); call.hold = p.own; tell(p.sid) }
-		u.onend = over; u.onerror = over
-		// A telephone that was locked for a moment pauses its voice and does not go on by itself.
-		const slow = window.setTimeout(() => { if (!begun && !ended) { s.resume(); if (mine === era.current) setMute(true) } }, 3000)
-		const limit = window.setTimeout(over, 5000 + p.text.length * 130) // some never say that they are done
-		held.add(u); if (s.paused) s.resume(); s.speak(u)
+		const go = (once: boolean) => {
+			const x = u = new SpeechSynthesisUtterance(p.text)
+			x.lang = v?.lang ?? p.to; x.rate = waiting.current > 2 ? 1.2 : waiting.current > 1 ? 1.1 : 1 // hurried voices sound like machines
+			if (v) x.voice = v
+			x.onstart = () => { begun = true; if (ended || mine !== era.current) return; setMute(false); undo.current ??= hush(0.18); call.hold = p.own; tell(p.sid) }
+			x.onend = x.onerror = () => { if (x === u) over() }
+			held.add(x); if (s.paused) s.resume(); s.speak(x)
+			// A telephone loses its voice when the microphone or a lock screen came in between: clear it and say it once more.
+			slow = window.setTimeout(() => {
+				if (begun || ended || mine !== era.current) return
+				if (!once) { s.resume(); setMute(true); return }
+				held.delete(x); u = null!; s.cancel(); go(false)
+			}, once ? 2000 : 3000)
+		}
+		const limit = window.setTimeout(over, 7000 + p.text.length * 130) // some never say that they are done
+		go(true)
 	})
 
 	useEffect(() => {

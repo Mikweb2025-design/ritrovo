@@ -88,6 +88,8 @@ const cards = {
 		${text(80, 150, 640, 'Agree now.<br><em>Meet less.</em>', 'Every topic has its place, as wide as its minutes. When all say “Fine with me”, it closes in gold and the meeting gets shorter.', 100)}
 		${crop('plan', [800, 90, 900, 830], [1138, 122, 460])}${logo()}` },
 	// The hall with the wooden table: the first thing you see of every room.
+	table: { html: `<img class="abs" src="${pic('table')}" style="width:1600px;left:0;top:200px"><div class="abs" style="inset:0;background:linear-gradient(#0f0a09 0, #0f0a09 17%, #0f0a0900 34%, #0f0a0900 88%, #0f0a09)"></div>
+		${text(80, 46, 1440, 'Take a seat at the <em>round table</em>', '')}${logo()}` },
 	hall: { html: `<img class="abs" src="${pic('plan')}" style="width:2350px;left:-34px;top:36px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 33%, #0c0d2200 90%, #0c0d22)"></div>
 		<div class="abs" style="left:80px;right:80px;top:58px;display:flex;align-items:end;justify-content:space-between;gap:60px"><h1 style="flex:none;font-size:92px">Take a seat at<br><em>the round table.</em></h1><p style="font-size:28px;max-width:560px">Your topics lie on it, as wide as their minutes. Everybody has a throne, and gold shows who is ready.</p></div>`, noLogo: true },
 	home: { html: `<body style="background:#eef0fb"><style>h1{color:#12142b}p{color:#4a4e78}em{color:#5b4fd6}</style>${crop('home', [80, 300, 1440, 780], [150, 60, 1300], 'box-shadow:0 0 0 1.5px #12142b1f,0 50px 120px #12142b3d')}

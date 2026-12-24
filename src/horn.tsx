@@ -3,8 +3,9 @@ import { still, surface } from './gl'
 import { hornSound } from './hornsound'
 import { clock, t } from './nc'
 import type { RoomConn } from './room'
-import type { State } from './types'
-import { Avatar, Icon, attempt, focus } from './ui'
+import type { Person, State } from './types'
+import { PeoplePicker } from './composer'
+import { Avatar, Icon, attempt, toast } from './ui'
 
 /* Rings of sound that run out over the dark, bent like breath in cold air. */
 const WAVES = `#version 300 es
@@ -18,22 +19,34 @@ void main() {
 	vec3 c = vec3(1., .72, .28) * v * (.40 + 1.1 * blow) + vec3(1., .46, .14) * core + vec3(.9, .5, .2) * smoke * (.35 + blow); c = 1. - exp(-c * 1.3); c *= smoothstep(1., .80, length(p)); o = vec4(c, clamp(max(c.r, c.g), 0., 1.));
 }`
 
-/** Whom do we need, and why? */
+/** Members who are not in the call. */
+export const missing = (s: State, conn: RoomConn) => s.members.filter((m) => !conn.sessions.some((x) => x.inCall && x.actor === m.id) && m.id !== s.me.id)
+/** Calls one person; true when the horn was blown. */
+export async function callIn(conn: RoomConn, uid: string, why = '') {
+	const c = new AudioContext() // made inside the click, or it stays silent
+	const ok = await attempt(async () => { await conn.act('POST', '/horn', { uid, why: why.trim() }); return true })
+	if (ok) hornSound(c)
+	setTimeout(() => void c.close(), 3500); return !!ok
+}
+
+/** Whom do we need? One touch on a name calls. A reason and somebody new are welcome, not required. */
 export function HornCall({ s, conn, close }: { s: State, conn: RoomConn, close: () => void }) {
-	const away = s.members.filter((m) => !conn.sessions.some((x) => x.inCall && x.actor === m.id)), [who, setWho] = useState(away.length === 1 ? away[0].id : ''), [why, setWhy] = useState(''), [blown, setBlown] = useState(false)
-	const cv = useRef<HTMLCanvasElement>(null), power = useRef(0), on = useRef(false); on.current = blown
-	const active = s.points.find((p) => p.state === 'active'), one = away.find((m) => m.id === who)
-	useEffect(() => { const x = surface(cv.current!, WAVES, ({ gl, u, dt }) => { power.current += ((on.current ? 1 : 0) - power.current) * Math.min(1, dt * 5); gl.uniform1f(u('blow'), still() ? 0.4 : power.current) }, { fps: 40 }); return () => x?.stop() }, [])
-	useEffect(() => { if (!blown) return; const i = setTimeout(close, 2900); return () => clearTimeout(i) }, [blown])
-	const blow = async (e: Event) => { e.preventDefault(); const c = new AudioContext(); if (await attempt(() => conn.act('POST', '/horn', { uid: who, why: why.trim() }))) { hornSound(c); setBlown(true) } setTimeout(() => void c.close(), 3500) }
-	return <form class={'rtv-hornc' + (blown ? ' blown' : '')} onSubmit={blow} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }} aria-label={t('Blow the horn')}>
+	const away = missing(s, conn), [why, setWhy] = useState(''), [called, setCalled] = useState<string[]>([]), [busy, setBusy] = useState(false), [add, setAdd] = useState<Person[]>([])
+	const cv = useRef<HTMLCanvasElement>(null), power = useRef(0), on = useRef(false), [blown, setBlown] = useState(''), box = useRef<HTMLFormElement>(null); on.current = !!blown
+	const active = s.points.find((p) => p.state === 'active')
+	useEffect(() => { box.current?.focus(); const x = surface(cv.current!, WAVES, ({ gl, u, dt }) => { power.current += ((on.current ? 1 : 0) - power.current) * Math.min(1, dt * 5); gl.uniform1f(u('blow'), still() ? 0.4 : power.current) }, { fps: 40 }); return () => x?.stop() }, [])
+	useEffect(() => { if (!blown) return; const i = setTimeout(() => (away.every((m) => called.includes(m.id)) ? close() : setBlown('')), 2400); return () => clearTimeout(i) }, [blown])
+	const blow = async (list: { id: string, name: string }[]) => { if (busy) return; setBusy(true); for (const m of list) if (await callIn(conn, m.id, why)) { setCalled((x) => [...x, m.id]); setBlown(m.name) } setBusy(false) }
+	const bring = async () => { const list = add; if (await attempt(async () => { await conn.act('POST', '/members', { members: list.map((p) => p.id) }); return true })) { setAdd([]); await blow(list.filter((p) => !p.group)) } }
+	return <form ref={box} tabIndex={-1} class={'rtv-hornc' + (blown ? ' blown' : '')} onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }} aria-label={t('Blow the horn')}>
 		<button type="button" class="rtv-ib out" aria-label={t('Close')} onClick={close}><Icon name="x" /></button>
-		<div class="wave"><canvas ref={cv} aria-hidden="true" /><span>{one ? <Avatar id={one.id} name={one.name} size={92} /> : <Icon name="horn" />}</span></div>
-		{blown ? <div role="status"><h2>{t('The horn calls {name}.', { name: one?.name ?? '' })}</h2></div> : <>
-			<h2>{t('Whom do you need?')}</h2>
-			<div class="pick" role="radiogroup" aria-label={t('Whom do you need?')}>{away.map((m) => <button type="button" key={m.id} role="radio" aria-checked={who === m.id} onClick={() => setWho(m.id)}><Avatar id={m.id} name={m.name} size={30} />{m.name}</button>)}</div>
-			<input ref={focus} dir="auto" value={why} maxLength={160} placeholder={active ? t('For example: we need you for “{title}”', { title: active.title }) : t('For example: five minutes for the budget')} aria-label={t('Why?')} onInput={(e) => setWhy(e.currentTarget.value)} />
-			<footer><button class="rtv-btn go" disabled={!who}><Icon name="horn" />{t('Blow the horn')}</button></footer></>}
+		<div class="wave"><canvas ref={cv} aria-hidden="true" /><span><Icon name="horn" /></span></div>
+		<h2 aria-live="polite">{blown ? t('The horn calls {name}.', { name: blown }) : away.length ? t('Touch a name to call') : t('Everybody invited is here')}</h2>
+		{away.length > 0 && <ul class="call">{away.map((m) => <li key={m.id}><button type="button" disabled={busy || called.includes(m.id)} onClick={() => blow([m])}><Avatar id={m.id} name={m.name} size={40} /><b>{m.name}</b><span>{called.includes(m.id) ? <><Icon name="check" />{t('Called')}</> : <><Icon name="horn" />{t('Call')}</>}</span></button></li>)}</ul>}
+		{away.length > 1 && away.length < 9 && called.length === 0 && <button type="button" class="rtv-btn go" disabled={busy} onClick={() => blow(away)}><Icon name="horn" />{t('Call everybody who is missing')}</button>}
+		{(away.length > 0 || conn.moderator) && <input dir="auto" value={why} maxLength={160} placeholder={active ? t('For example: we need you for “{title}”', { title: active.title }) : t('For example: five minutes for the budget')} aria-label={t('Why? You can leave this empty.')} onInput={(e) => setWhy(e.currentTarget.value)} />}
+		{conn.moderator && <div class="new"><PeoplePicker value={add} set={setAdd} exclude={s.members.map((m) => m.id)} />{add.length > 0 && <button type="button" class="rtv-btn go" disabled={busy} onClick={bring}><Icon name="horn" />{t('Invite and call')}</button>}</div>}
+		<button type="button" class="rtv-btn s link" onClick={async () => { if (await attempt(async () => { await navigator.clipboard.writeText(s.room.link); return true })) toast(t('Link copied')) }}><Icon name="link" />{t('Copy the link for somebody else')}</button>
 	</form>
 }
 

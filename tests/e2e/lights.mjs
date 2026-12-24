@@ -15,7 +15,7 @@ try {
 	ok('strangers can not blow it', (await http(S, 'POST', R + '/horn', '{"uid":"marco"}')) >= 400); ok('nor for strangers', (await http(A, 'POST', R + '/horn', '{"uid":"sofia"}')) === 404); ok('nor answer', (await http(S, 'POST', R + '/horn/5')) >= 400)
 	await M.page.mouse.click(5, 400); await wait(3500); if (await M.page.locator('.roundtable-ring').count()) await M.page.locator('.roundtable-ring button').last().click()
 	await tool(A.page, /Blow the horn/); await A.page.getByLabel('Why?').fill('Five minutes for the budget, please'); await wait(900); await A.page.screenshot({ path: `${dir}/h1-ask.png` }); ok('the form can be reached', await fits(A, '.rtv-hornc'))
-	await A.page.locator('.rtv-hornc .go').click(); await has(A, '.rtv-hornc.blown'); await wait(900); await A.page.screenshot({ path: `${dir}/h2-blown.png` }); const t0 = Date.now()
+	await A.page.locator('.rtv-hornc .call button').first().click(); await has(A, '.rtv-hornc.blown'); await wait(900); await A.page.screenshot({ path: `${dir}/h2-blown.png` }); const t0 = Date.now()
 	ok('he hears it wherever he is', await has(M, '.roundtable-ring.horn', 45000)); console.log('     after', Date.now() - t0, 'ms'); const ring = await txt(M, '.roundtable-ring'); ok('and why', ring.includes('Five minutes for the budget') && ring.includes('Anna'), ring); await M.page.screenshot({ path: `${dir}/h3-ring.png` })
 	ok('not twice in a minute', (await http(A, 'POST', R + '/horn', '{"uid":"marco"}')) === 409); await M.page.locator('.roundtable-ring button', { hasText: 'In 2 minutes' }).click()
 	ok('she sees him coming', await until(async () => (await txt(A, '.horned')).includes('Marco is on the way'))); await gone(A, '.rtv-hornc'); await wait(400); await A.page.screenshot({ path: `${dir}/h4-coming.png` })

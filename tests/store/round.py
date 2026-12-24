@@ -53,7 +53,7 @@ def table(R, wood, dark, brass):
 def scene(n, tall):
 	walnut = mat('walnut', (.100, .040, .018), .22, kind='wood', scale=1.5, second=(.042, .016, .008), clear=.6); wood = mat('chair', (.115, .046, .020), .28, kind='woodz', scale=3.4, second=(.026, .010, .006), clear=.4); dark = mat('dark', (.050, .022, .012), .3, clear=.4)
 	brass = mat('brass', (.80, .52, .20), .24, 1.); hide = leather('hide', (.075, .0085, .011)); stone = mat('wall', (.23, .20, .18), .9, kind='stone', scale=1.5, second=(.12, .105, .10), bump=.6); floor = mat('floor', (.115, .095, .080), .22, kind='n', scale=2.2, second=(.055, .046, .042), clear=.35); iron = mat('iron', (.02, .02, .022), .4, .8)
-	R = {1: .90, 2: 1.10, 3: 1.25, 4: 1.45, 5: 1.70, 6: 2.0, 7: 2.3, 9: 2.9, 11: 3.5}[n]; back = R + 5.2; wide = 2 * back + 4
+	R = {1: .90, 2: 1.10, 3: 1.25, 4: 1.45, 5: 1.98, 6: 2.28, 7: 2.78, 9: 3.55}[n]; back = R + 5.2; wide = 2 * back + 4
 	box(0, 0, -.1, wide, 30, .1, floor, 0); box(0, back, 0, wide, .3, 7, stone, 0); box(0, 0, 7, wide, 30, .1, dark, 0); [box(a * wide / 2, 0, 0, .3, 30, 7, stone, 0) for a in (-1, 1)]
 	cool = mat('dusk', (.10, .20, .52), glow=.5)
 	for i in range(-3, 4): # tall windows with the last light of the day
@@ -62,7 +62,7 @@ def scene(n, tall):
 	table(R, walnut, dark, brass)
 	# for whom the chairs are, from left to right; after them the ones that stay empty
 	if n < 3: spread = [[90, 38, 142], [120, 60, 36, 144]][n - 1]
-	else: low, high = (30, 150) if n < 4 else (24, 156) if n < 6 else (17, 163); low -= 12 * (tall and n > 3); high = 180 - low; spread = [high + (low - high) * i / (n - 1) for i in range(n)]
+	else: low, high = (30, 150) if n < 4 else (24, 156) if n < 6 else (17, 163) if n < 9 else (12, 168); low -= 12 * (tall and n > 3); high = 180 - low; spread = [high + (low - high) * i / (n - 1) for i in range(n)]
 	quads = [((R + (.30 if i < n else (1.15, 1.45)[n - 1])) * math.cos(a), (R + (.30 if i < n else (1.15, 1.45)[n - 1])) * math.sin(a), a) for i, a in enumerate(map(math.radians, spread))]
 	cam = D.cameras.new('c'); co = D.objects.new('c', cam); S().collection.objects.link(co); S().camera = co
 	away, up, look, lens = (R + 1.35 + .15 * R, 1.72 + .05 * R, (0, .55 * R, 1.02), 24) if not tall else (R + 1.5 + .35 * max(0, R - 1.3), 3.3, (0, .02 * R, .55), 25 if n < 5 else 22)
@@ -77,10 +77,10 @@ def scene(n, tall):
 	for o in D.objects:
 		if o.type == 'LIGHT' and o.data.type == 'AREA': o.visible_glossy = False
 	cam.dof.use_dof = True; cam.dof.focus_distance = away + R * .7; cam.dof.aperture_fstop = 2.8
-	mine = standing(0, -.80 * R, .752, .24 + .11 * R + (.16 + .05 * R) * tall, wood, brass, dark)
+	mine = standing(0, -(.90 if n < 3 and not tall else .80) * R, .752, (.17 if n < 3 and not tall else .24) + .11 * R + (.16 + .05 * R) * tall, wood, brass, dark)
 	bpy.context.view_layer.update(); at = lambda v: [round(q, 5) for q in (lambda c: (c.x, 1 - c.y))(seen(S(), co, Vector(v)))]
 	w, h, y = R * .52, R * .28, .04 * R
-	return dict(seats=[[at(v) for v in q] for q in corners[:n]], mine=[at(v) for v in mine], words=[at((a, b, .753)) for a, b in ((-w, y + h), (w, y + h), (w, y - h), (-w, y - h))], front=at((0, -R, .75)))
+	return dict(seats=[[at(v) for v in q] for q in corners[:n]], spare=[[at(v) for v in q] for q in corners[n:]], mine=[at(v) for v in mine], words=[at((a, b, .753)) for a, b in ((-w, y + h), (w, y + h), (w, y - h), (-w, y - h))], front=at((0, -R, .75)))
 def gpu(): # the settings are forgotten with every new scene
 	p = bpy.context.preferences.addons['cycles'].preferences
 	try: p.compute_device_type = 'METAL'; p.get_devices(); [setattr(d, 'use', d.type == 'METAL') for d in p.devices]

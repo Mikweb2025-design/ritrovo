@@ -8,19 +8,19 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 | | |
 |---|---|
+| ![Take a seat at the round table](docs/store/table.jpg) | ![A round table for every room](docs/store/hall.jpg) |
 | ![A film of your meeting, embroidered](docs/store/tapestry.jpg) | ![A poster of every meeting](docs/store/poster.jpg) |
 | ![The black knight challenges a decision](docs/store/knight.jpg) | ![The promises of earlier meetings](docs/store/quests.jpg) |
 | ![The map of what you talk about](docs/store/realm.jpg) | ![Two proposals, one winner](docs/store/joust.jpg) |
 | ![Two languages, one phone](docs/store/bridge.jpg) | ![Captions in your language](docs/store/follow.jpg) |
 | ![A chat on every device](docs/store/chat.jpg) | ![Rooms behind you](docs/store/rooms.jpg) |
-| ![A round table for every room](docs/store/hall.jpg) | ![Your rooms at a glance](docs/store/home.jpg) |
+| ![Your rooms at a glance](docs/store/home.jpg) | ![A board for everybody](docs/store/board.jpg) |
 | ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
 | ![A meeting that ends with lanterns](docs/store/sky.jpg) | ![Call in who is missing](docs/store/horn.jpg) |
 | ![Merlin remembers what you decided](docs/store/merlin.jpg) | ![Your chair speaks for you](docs/store/chair.jpg) |
 | ![Living places and filters](docs/store/looks.jpg) | ![Livestream with moderated questions](docs/store/stream.jpg) |
 | ![The sword goes round](docs/store/sword.jpg) | ![Stand in front of your slides](docs/store/front.jpg) |
-| ![Agree now, meet less](docs/store/drops.jpg) | ![A board for everybody](docs/store/board.jpg) |
-| ![Read it or hear it in your language](docs/store/follow.jpg) | ![See who answers whom](docs/store/stars.jpg) |
+| ![Agree now, meet less](docs/store/drops.jpg) | ![See who answers whom](docs/store/stars.jpg) |
 | ![One click in your calendar](docs/store/calendar.jpg) | ![The meeting notes write themselves](docs/store/minutes.jpg) |
 | ![What was that? Hear the last seconds again](docs/store/again.jpg) | ![Whisper to one person](docs/store/whisper.jpg) |
 | ![Groups come back with results](docs/store/groups.jpg) | ![Photos straight from your phone](docs/store/photos.jpg) |

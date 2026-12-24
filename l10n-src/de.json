@@ -1534,5 +1534,16 @@
  "Several people raise a hand": "Mehrere heben die Hand",
  "Switch the sounds off": "Töne ausschalten",
  "Switch the sounds on": "Töne einschalten",
- "A knock when somebody raises a hand, a bell when somebody comes or goes.": "Ein Klopfen, wenn jemand die Hand hebt, eine Glocke, wenn jemand kommt oder geht."
+ "A knock when somebody raises a hand, a bell when somebody comes or goes.": "Ein Klopfen, wenn jemand die Hand hebt, eine Glocke, wenn jemand kommt oder geht.",
+ "Call {name}": "{name} rufen",
+ "Called": "Gerufen",
+ "Touch a name to call": "Tippe auf einen Namen, um zu rufen",
+ "Everybody invited is here": "Alle Eingeladenen sind da",
+ "Call everybody who is missing": "Alle rufen, die fehlen",
+ "Why? You can leave this empty.": "Warum? Kann leer bleiben.",
+ "Invite and call": "Einladen und rufen",
+ "Copy the link for somebody else": "Link für jemand anderen kopieren",
+ "Call in somebody who is missing.": "Ruf herbei, wer fehlt.",
+ "Call in who is missing": "Rufen, wer fehlt",
+ "Missing: {names}": "Es fehlen: {names}"
 }

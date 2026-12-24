@@ -14,13 +14,13 @@ import { PollAsk, PollView, Questions, usePoll, useQuestions } from './votes'
 import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
 import { cuesOn, setCues, useCues } from './cues'
-import { Banquet, pointing, round, seatStyle, TableTop } from './banquet'
+import { Banquet, Empty, pointing, round, seatStyle, TableTop } from './banquet'
 import { Babel, loadPair, type Pair } from './babel'
 import { Rune, wordAt, type Asked } from './rune'
 import { canSpeak, useInterpreter } from './voice'
 import { VoicePick } from './voicepick'
 import { Vow } from './vow'
-import { HornCall, Horns } from './horn'
+import { callIn, HornCall, Horns, missing } from './horn'
 import { Grail, SealRite } from './rites'
 import { Later } from './ui'
 import { Sky, SkyAsk } from './sky'
@@ -337,7 +337,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	const bend = wall(all.length, box.w, box.h)
 	// Weighed anew every few seconds, so the sky moves slowly and not with every word.
 	const sky = mode === 'stars' ? constellation(talked.current.sids === all.map((x) => x.sid).join() && now - talked.current.at < 6 ? talked.current.v : (talked.current = { at: now, sids: all.map((x) => x.sid).join(), v: all.map((x) => call.flow.talk.get(x.sid) ?? 0) }).v, box.w, box.h) : []
-	const active = s.points.find((p) => p.state === 'active')
+	const active = s.points.find((p) => p.state === 'active'), absent = conn.member ? missing(s, conn) : []
 	// The sword on the table turns the short way round to whoever has the word.
 	const aim = useRef(58), held = all.findIndex((x) => x.sid === sword.held?.to)
 	if (mode === 'table' && round3) { const to = held < 0 ? 58 : pointing(round3, held); aim.current += ((to - aim.current) % 360 + 540) % 360 - 180 }
@@ -409,12 +409,14 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		{mode === 'table' && round3 && <Banquet key="hall3" at={round3} room={room} />}
 		{!mini && <Air key={'g' + group} world={world} mood={mood} lamps={lamps} table={() => stage.current?.querySelector('.tbl') ?? null} />}
 		{!mini && <header><div class="ti"><b>{s.room.name}</b><small title={call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}>{s.call ? clock(now - s.call.startedAt) : ''}</small></div>{cast && <OnAir cast={cast} now={now} />}<Lamp s={s} all={all} /><Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
+			{absent.length > 0 && absent.length < 30 && !cast && !split && <button class="rtv-hornb" aria-label={t('Call in who is missing')} title={t('Missing: {names}', { names: absent.slice(0, 5).map((m) => m.name).join(', ') })} onClick={() => setHorn(true)}><Icon name="horn" /><i>{absent.length}</i></button>}
 			<button class="rtv-viewb" data-opens aria-label={t('View')} title={t('View')} aria-expanded={views} onClick={() => { setViews(!views); setMore(false) }}><Icon name={layout} /></button></header>}
 		<div class="room" ref={room} onClick={mini ? expand : undefined}>
 			{mode === 'stars' && <Flow call={call} />}
 			{mode === 'table' && round3 && <TableTop at={round3} title={active?.title ?? s.room.name} left={active && active.startedAt + active.minutes * 60 - now} ruled={!!sword.held}><Sword held={!!sword.held} turn={aim.current} key="sword" /></TableTop>}
 			{!(board.open && !mini) && screens.map((x) => <div class="rtv-tile screen" data-tile="screen" data-name={x.name} key={'s' + x.sid}><Media stream={x.sid === conn.sid ? ownScreen : call.transport?.remotes.get(x.sid)?.screen ?? null} muted />{!mini && <Pointers call={call} owner={x.sid} me={{ sid: conn.sid, actor: s.me.id, name: s.me.name }} />}{!mini && x.sid === conn.sid && cam && <div class="infront">{call.front ? <><button class="rtv-btn s" onClick={() => call.setFront(call.front!.side === 'left' ? 'right' : 'left')}>{t('Other side')}</button><button class="rtv-btn s" onClick={() => call.setFront(null)}>{t('Step out of the picture')}</button></> : <button class="rtv-btn go s" onClick={() => call.setFront('right')}><Icon name="front" />{t('Stand in front of it')}</button>}</div>}{!mini && <span class="tip">{t('Hold the mouse button to point')}</span>}<span class="nm">{x.sid === conn.sid ? t('Your screen') : t('Screen of {name}', { name: x.name })}</span></div>)}
 			{board.open && !mini && <div class="sheet"><Board x={board} conn={conn} all={all} call={call} /></div>}
+			{mode === 'table' && round3 && !cast && !split && <Empty at={round3} who={absent.filter((m) => !s.call?.horns.some((h) => h.uid === m.id && now - h.at < 180))} call={(id) => void callIn(conn, id)} />}
 			<div class="tiles" style={mode === 'wall' ? { '--ww': `${bend.width}px` } as any : mode === 'grid' ? { '--tw': `${tw}px`, '--ar': ratio, maxWidth: `${cols * tw + (cols - 1) * 12 + 1}px` } as any : undefined}>
 				{all.map((x, i) => <div key={x.sid} class={'slot' + (mode === 'focus' && x === main ? ' main' : '') + (sword.held?.to === x.sid ? ' holds' : '')} onDblClick={() => { setPin(pin === x.sid ? '' : x.sid); setLayout('focus') }} style={mode === 'stars' && sky[i] ? { left: `${sky[i].x}px`, top: `${sky[i].y}px`, width: `${sky[i].size}px` } as any : mode === 'table' && round3 ? seatStyle(round3, i) : mode === 'wall' ? { '--x': `${bend.spots[i].x}px`, '--y': `${bend.spots[i].y}px`, '--z': `${bend.spots[i].z}px`, '--turn': `${bend.spots[i].turn}deg` } as any : mode === 'mini' && x !== (main ?? all[1] ?? all[0]) ? { display: 'none' } : undefined}>
 					<Tile key="tile" s={x} call={call} me={x.sid === conn.sid} pan={mode === 'table' && round3 ? Math.max(-1, Math.min(1, (round3.places[i].x / box.w - 0.5) * 2.2)) : mode === 'stars' && sky[i] ? Math.max(-1, Math.min(1, (sky[i].x / box.w - 0.5) * 2)) : mode === 'wall' ? Math.max(-1, Math.min(1, bend.spots[i].x / (box.w / 2))) : undefined} big={mode === 'focus' && x === main} /></div>)}
@@ -486,7 +488,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 					conn.member && !group && !split && (s.promises > 0 || !!s.call?.quests) && { icon: 'banner', label: t('What became of it?'), hint: t('The promises of earlier meetings, one banner each.'), badge: s.promises, off: !!s.call?.quests && !awayQ, run: () => { if (s.call?.quests) setAwayQ(false); else void attempt(() => conn.act('POST', '/quests', { on: true })) } },
 					{ icon: 'gauge', label: t('Barometer'), hint: t('Everybody shows where they stand, between two ends.'), off: !!gauge.g, run: () => setAsking(true) },
 					{ icon: 'round', label: t('Silent round'), hint: t('All write at the same time, then all answers appear at once.'), run: () => setAsk(true) },
-					conn.member && s.members.some((m) => !inside.some((x) => x.actor === m.id)) && { icon: 'horn', label: t('Blow the horn'), hint: t('Call in somebody who is missing, and say why.'), run: () => setHorn(true) }],
+					conn.member && { icon: 'horn', label: t('Blow the horn'), hint: t('Call in somebody who is missing.'), badge: absent.length, run: () => setHorn(true) }],
 				you: [
 					{ icon: 'look', label: t('Background and filters'), hint: t('Another place, better light, a filter. Key B.'), run: () => setPanel('look') },
 					!group && (writing || (conn.member && s.speech.can)) && { icon: 'lang', label: t('Captions and translation'), hint: t('To read only, or read aloud to you as well.'), run: () => { setCaps(true); if (panel === 'said') setPanel(''); if (!writing) turn(true) } },
