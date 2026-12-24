@@ -1,5 +1,6 @@
 import { SKIES } from '../air'
 import { asset } from '../nc'
+import { COPY, frameFor, MATTE, MERGE, NEAR, TH, tidy, TW, WHOLE, type Box } from './cut'
 
 /**
  * What the camera shows: another place behind the person, softer light, a filter. All of it happens in this browser,
@@ -208,7 +209,7 @@ precision highp float;
 uniform sampler2D a, mask; uniform vec2 size, dir; uniform int first; out vec4 o;
 void main() {
 	vec2 uv = gl_FragCoord.xy / size; vec4 s = vec4(0.);
-	for (int i = -7; i <= 7; i++) { float k = float(i); vec2 u = uv + dir * k / size; vec4 c = texture(a, u); float w = exp(-k * k / 24.) * ((first == 1 ? 1. - texture(mask, u).a : c.a) + .004); s += vec4(c.rgb * w, w); }
+	for (int i = -7; i <= 7; i++) { float k = float(i); vec2 u = uv + dir * k / size; vec4 c = texture(a, u); float w = exp(-k * k / 24.) * ((first == 1 ? smoothstep(.5, .05, texture(mask, u).a) : c.a) + .004); s += vec4(c.rgb * w, w); }
 	o = vec4(s.rgb / s.a, clamp(s.a / 8.6, 0., 1.));
 }`
 
@@ -235,7 +236,7 @@ vec4 drift(vec2 q, float z, float speed, float seed, float often) {
 }
 vec3 fill(vec3 c, vec4 a) { return mix(c, a.rgb, clamp(a.a, 0., 1.)); }
 void main() {
-	vec2 uv = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size, px = 1. / size; vec3 raw = texture(cam, uv).rgb, c = raw;
+	vec2 uv = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size, px = 1. / size; vec3 c = cut == 1 ? texture(mask, uv).rgb : texture(cam, uv).rgb;
 	if (light == 1) { // smooths skin, keeps edges
 		vec3 s = c; float n = 1.;
 		for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec3 t = texture(cam, uv + vec2(cos(a), sin(a)) * px * (i % 2 == 0 ? 5. : 2.5)).rgb; float w = exp(-dot(t - c, t - c) * 130.); s += t * w; n += w; }
@@ -244,10 +245,7 @@ void main() {
 	c = lit(c); vec2 q = vec2(uv.x * size.x / size.y, uv.y);
 	float seen = 1.; // filters that look at the camera again must not find the real room there
 	if (cut == 1) {
-		// the outline is coarse; the colours of the picture show where it really runs
-		float m = 0., n = 0.; vec2 st = vec2(1. / 256., 1. / 144.) * 1.1;
-		for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 u = uv + vec2(x, y) * st; vec3 d = texture(cam, u).rgb - raw; float w = exp(-dot(d, d) * 26.) + .02; m += texture(mask, u).a * w; n += w; }
-		m = smoothstep(.36, .74, m / n); seen = smoothstep(.6, 1., m);
+		float m = texture(mask, uv).a; seen = smoothstep(.6, 1., m);
 		vec3 b = texture(back, uv).rgb;
 		// candles and the fire in the hearth never stand quite still
 		if (fire > 0.) { float f = sin(time * 9.1 + sin(time * 4.7) * 2.3) * .6 + sin(time * 17.3 + uv.x * 40.) * .4; b *= 1. + fire * f * (.025 + .16 * smoothstep(.55, .95, b.r) * smoothstep(.12, .4, b.r - b.b)); }
@@ -312,16 +310,16 @@ const segmenter = () => seg ??= (async () => {
 	return x
 })().catch((e) => { seg = null; if (!failed || performance.now() - failed > 15000) failed = performance.now(); throw e })
 
-let line: Promise<unknown> = Promise.resolve()
+let queue: Promise<unknown> = Promise.resolve()
 /** One picture after the other: there is one segmenter for the page, and an outline must never reach somebody else's picture. */
 export const outline = (image: HTMLCanvasElement, use: (mask: CanvasImageSource) => void) => {
-	const p = line.then(async () => {
+	const p = queue.then(async () => {
 		const s = await segmenter()
 		let late = false
 		s.onResults((r: any) => { if (!late) use(r.segmentationMask) })
 		await Promise.race([s.send({ image }), new Promise((_, no) => setTimeout(() => no(new Error('outline takes too long')), 4000))]).finally(() => { late = true })
 	})
-	line = p.catch(() => {})
+	queue = p.catch(() => {})
 	return p
 }
 
@@ -334,6 +332,8 @@ export const ticker = (ms: number, fn: () => void) => {
 	} catch { const i = window.setInterval(fn, ms); return () => clearInterval(i) }
 }
 
+const join = (a: Box, b: Box): Box => { const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y] }
+interface Target { f: WebGLFramebuffer, w: number, h: number }
 export class Dresser {
 	out: MediaStreamTrack
 	/** Loudness of the own voice, for the glow. */
@@ -348,12 +348,11 @@ export class Dresser {
 	private video = document.createElement('video')
 	private canvas = document.createElement('canvas')
 	private small = Object.assign(document.createElement('canvas'), { width: 256, height: 144 })
-	private mask = Object.assign(document.createElement('canvas'), { width: 256, height: 144 })
-	private probe = Object.assign(document.createElement('canvas'), { width: 16, height: 18 })
+	private probe = Object.assign(document.createElement('canvas'), { width: 16, height: 9 })
 	private gl: WebGL2RenderingContext
 	private progs: Record<string, { p: WebGLProgram, u: (n: string) => WebGLUniformLocation | null }> = {}
 	private tex: Record<string, WebGLTexture> = {}
-	private fbo: Record<string, { f: WebGLFramebuffer, w: number, h: number }> = {}
+	private fbo: Record<string, Target> = {}
 	private halt: () => void
 	private writer: WritableStreamDefaultWriter<VideoFrame> | null = null
 	private over = false
@@ -365,7 +364,6 @@ export class Dresser {
 	private gone = 0
 	private gain = 1
 	private glow = 0
-	private fresh = false
 	private top = 720
 	/** Height that is enough for the others; many direct connections are served with a smaller picture. */
 	enough = 720
@@ -384,16 +382,12 @@ export class Dresser {
 			const known = new Map<string, WebGLUniformLocation | null>()
 			return { p, u: (n: string) => { if (!known.has(n)) known.set(n, gl.getUniformLocation(p, n)); return known.get(n)! } }
 		}
-		this.progs = quiet ? { final: make(FINAL) } : { scene: make(SCENE), blur: make(BLUR), final: make(FINAL) }
+		this.progs = quiet ? { final: make(FINAL) } : { scene: make(SCENE), blur: make(BLUR), copy: make(COPY), merge: make(MERGE), near: make(NEAR), matte: make(MATTE), final: make(FINAL) }
 		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
 		gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-		for (const n of ['cam', 'mask', 'own', 'scene', 'b1', 'b2', 'trial']) {
-			const t = this.tex[n] = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t)
-			for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-			const size = { scene: [640, 360], b1: [320, 180], b2: [320, 180], trial: [160, 90] }[n] ?? [1, 1]
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size[0], size[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-			if (size[0] > 1) { const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); this.fbo[n] = { f, w: size[0], h: size[1] } }
-		}
+		gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float')
+		for (const n of ['cam', 'mask', 'own', 'fix', 'cut']) this.texture(n, 1, 1)
+		for (const [n, w, h] of [['scene', 640, 360], ['b1', 320, 180], ['b2', 320, 180], ['trial', 160, 90], ['tiny', TW, TH]] as [string, number, number][]) this.target(n, w, h)
 		this.video.muted = true; this.video.playsInline = true; this.video.srcObject = new MediaStream([raw]); this.video.play().catch(() => {})
 		const G = (window as any).MediaStreamTrackGenerator
 		if (quiet) this.out = raw; else if (G) { const g = new G({ kind: 'video' }); this.writer = g.writable.getWriter(); this.out = g } else this.out = (this.canvas as any).captureStream(30).getVideoTracks()[0]
@@ -421,7 +415,7 @@ export class Dresser {
 			}
 			i.src = l.back === 'own' ? ownPicture() : roomPicture(l.back)
 		}
-		if (l.back === 'none') { this.setAway(false); this.mask.getContext('2d')!.clearRect(0, 0, 256, 144); this.fresh = true } else if (was.back === 'none' || !this.stats.masks) { this.told = false; this.maskAt = performance.now(); segmenter().catch((e) => { console.error('roundtable: background', e); this.told = true; this.onFail() }) }
+		if (l.back === 'none') { this.setAway(false); this.forget() } else if (was.back === 'none' || !this.stats.masks) { this.told = false; this.maskAt = performance.now(); segmenter().catch((e) => { console.error('roundtable: background', e); this.told = true; this.onFail() }) }
 	}
 
 	/** The light of the room falls on the person, too: a little of its colour, from the left and from the right. */
@@ -438,46 +432,108 @@ export class Dresser {
 		})
 	}
 
+	private texture(n: string, w: number, h: number) {
+		const gl = this.gl, t = this.tex[n] ??= gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t)
+		for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+		return t
+	}
+	/** Something to paint into; `also` is painted at the same time. */
+	private target(n: string, w: number, h: number, also?: string) {
+		const gl = this.gl, had = this.fbo[n]; if (had?.w === w && had.h === h) return
+		const f = had?.f ?? gl.createFramebuffer()!, all = also ? [n, also] : [n], t = all.map((k) => this.texture(k, w, h)); gl.bindFramebuffer(gl.FRAMEBUFFER, f)
+		t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0)); gl.drawBuffers(t.map((_, i) => gl.COLOR_ATTACHMENT0 + i))
+		gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); this.fbo[n] = { f, w, h }
+	}
+
+	/** Nobody is cut out until there is a new outline: everything that is left of the old ones goes. */
+	private forget() {
+		const gl = this.gl; this.steady = false; this.view = WHOLE; this.there = 0; this.reading = null; this.body.fill(0)
+		gl.clearColor(0, 0, 0, 0); for (const n of ['line', 'last', 'cut']) if (this.fbo[n]) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[n].f); gl.clear(gl.COLOR_BUFFER_BIT) }
+		this.fixed.fill(0); this.mend()
+	}
+	private mend() { const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.tex.fix); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, TW, TH, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.fixed) }
+
+	/** The part of the picture the model is shown, and when it last saw all of it: somebody may have come in. */
+	private view: Box = WHOLE
+	private wideAt = 0
+	/** The outlines so far can steady the next one. */
+	private steady = false
+	private fixed = new Uint8Array(TW * TH * 4)
+	/** The small copy, and how much of the picture is person. */
+	private body = new Uint8Array(TW * TH * 4)
+	private there = 0
+	private movedAt = 0
+	private pack: WebGLBuffer | null = null
+	private reading: { sync: WebGLSync, wide: boolean } | null = null
+	/** A small copy of the outline comes back without waiting for the graphics card. */
+	private ask(wide: boolean) {
+		const gl = this.gl; if (this.reading) return
+		if (!this.pack) { this.pack = gl.createBuffer()!; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pack); gl.bufferData(gl.PIXEL_PACK_BUFFER, TW * TH * 4, gl.STREAM_READ) }
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo.tiny.f); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pack); gl.readPixels(0, 0, TW, TH, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (sync) this.reading = { sync, wide }
+	}
+	private answer() {
+		const gl = this.gl, r = this.reading; if (!r || gl.getSyncParameter(r.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return
+		this.reading = null; gl.deleteSync(r.sync)
+		const a = new Uint8Array(TW * TH * 4), v = this.video; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pack); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, a); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+		const box = tidy(a, r.wide ? new Uint8Array(a.length) : this.fixed)
+		if (!r.wide) {
+			this.mend(); let s = 0, n = 0; const b = this.body; this.body = a
+			for (let i = 0; i < a.length; i += 4) { s += a[i + 3]; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]) > 60) n++ }
+			this.there = s / 255 / TW / TH; if (n > 24) this.movedAt = performance.now()
+		}
+		this.view = r.wide && box && this.view !== WHOLE ? frameFor(join(box, this.view), this.view, v.videoWidth / v.videoHeight) : frameFor(box, this.view, v.videoWidth / v.videoHeight)
+	}
+
 	private setAway(on: boolean) { this.gone = 0; if (on !== this.away) { this.away = on; this.onAway(on) } }
 
-	private async cut() {
-		if (this.busy || this.over || performance.now() - this.cutAt < Math.min(400, Math.max(45, this.stats.cut * 1.6))) return
-		this.busy = true
-		const t0 = this.cutAt = performance.now()
-		try {
-			this.small.getContext('2d')!.drawImage(this.video, 0, 0, 256, 144)
-			await outline(this.small, (m) => {
-				if (this.over || this.look.back === 'none') return
-				const g = this.mask.getContext('2d')!
-				// Mixed with the last one, so the outline does not tremble.
-				g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.68)'; g.fillRect(0, 0, 256, 144)
-				g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.68; g.drawImage(m, 0, 0, 256, 144); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'
-				this.fresh = true; this.stats.masks++; this.maskAt = performance.now(); this.told = false
-			})
-			if (this.stats.masks > 3) this.stats.cut += (performance.now() - t0 - this.stats.cut) * 0.2 // the first ones still set things up
-		} catch { this.cutAt = performance.now() + 1000 } finally { this.busy = false }
+	/** Asks for the outline of the picture that was just taken. False: not now. */
+	private cut() {
+		const now = performance.now(), v = this.video, gl = this.gl
+		// Whoever moves gets an outline for every picture, if the machine is quick enough. Whoever sits still does not need that many.
+		if (this.busy || this.over || now - this.cutAt < (now - this.movedAt < 500 && this.stats.cut + this.stats.draw < 20 ? 25 : Math.min(400, Math.max(45, this.stats.cut * 1.6)))) return false
+		this.busy = true; this.cutAt = now
+		const wide = this.view !== WHOLE && now - this.wideAt > 2000, [x, y, w, h] = wide ? WHOLE : this.view, W = v.videoWidth, H = v.videoHeight, taken = this.taken; if (wide || this.view === WHOLE) this.wideAt = now
+		const k = 448 / Math.max(W, H), lw = Math.round(W * k), lh = Math.round(H * k)
+		for (const n of ['then', 'line', 'last']) this.target(n, lw, lh)
+		this.paint('copy', this.fbo.then, { a: 'cam' }, (u) => gl.uniform2f(u('size'), lw, lh))
+		this.small.getContext('2d')!.drawImage(v, x * W, y * H, w * W, h * H, 0, 0, 256, 144)
+		outline(this.small, (m) => {
+			if (this.over || this.look.back === 'none' || gl.isContextLost()) return
+			gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.mask); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m as HTMLCanvasElement)
+			if (wide) { this.paint('copy', this.fbo.tiny, { a: 'mask' }, (u) => gl.uniform2f(u('size'), TW, TH)); this.ask(true) } else {
+				for (const o of [this.tex, this.fbo] as Record<string, any>[]) [o.line, o.last] = [o.last, o.line]
+				this.paint('merge', this.fbo.line, { mask: 'mask', then: 'then', old: 'last' }, (u) => { gl.uniform2f(u('size'), lw, lh); gl.uniform4f(u('view'), x, y, w, h); gl.uniform1f(u('calm'), this.steady ? 0.3 : -1) }); this.steady = true
+				this.paint('copy', this.fbo.tiny, { a: 'line' }, (u) => gl.uniform2f(u('size'), TW, TH)); this.ask(false)
+			}
+			this.stats.masks++; this.maskAt = performance.now(); this.told = false
+			if (this.stats.masks > 3) this.stats.cut += (performance.now() - now - this.stats.cut) * 0.2 // the first ones still set things up
+			if (this.held && this.taken === taken) this.draw()
+		}).catch(() => { this.cutAt = performance.now() + 1000 }).finally(() => { this.busy = false })
+		return true
 	}
 
 	/** An old outline would become a window into the real room as soon as the person moves. */
 	private expire() {
 		const age = performance.now() - this.maskAt
-		if (age > 1500 && this.stats.masks) { this.stats.masks = 0; this.mask.getContext('2d')!.clearRect(0, 0, 256, 144); this.fresh = true }
+		if (age > 1500 && this.stats.masks) { this.stats.masks = 0; this.forget() }
 		if (age > 20000 && !this.told) { this.told = true; this.onFail() }
 	}
 
 	/** Once a second: is somebody there, and is there enough light? */
 	private judge() {
 		const g = this.probe.getContext('2d', { willReadFrequently: true })!
-		g.clearRect(0, 0, 16, 18); g.drawImage(this.video, 0, 0, 16, 9); g.drawImage(this.mask, 0, 9, 16, 9)
-		const d = g.getImageData(0, 0, 16, 18).data
-		let l = 0, w = 0, m = 0
-		for (let i = 0; i < 144; i++) { const a = d[(i + 144) * 4 + 3] / 255, k = 0.15 + a; l += (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255 * k; w += k; m += a }
+		g.drawImage(this.video, 0, 0, 16, 9)
+		const d = g.getImageData(0, 0, 16, 9).data
+		let l = 0, w = 0
+		for (let i = 0; i < 144; i++) { const a = this.body[(((i >> 4) * 4 + 2) * TW + (i % 16) * 4 + 2) * 4 + 3] / 255, k = 0.15 + a; l += (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255 * k; w += k }
 		const y = Math.max(0.04, l / w); this.gain += (Math.min(2.1, Math.max(1.05, Math.log(y) / Math.log(0.52))) - this.gain) * 0.35
 		if (this.look.back === 'none' || this.stats.masks < 5) return
-		if (m / 144 < 0.02) { if (++this.gone >= 4) this.setAway(true) } else this.setAway(false)
+		if (this.there < 0.02) { if (++this.gone >= 4) this.setAway(true) } else this.setAway(false)
 	}
 
-	private paint(name: string, to: { f: WebGLFramebuffer, w: number, h: number } | null, bind: Record<string, string>, set: (u: (n: string) => WebGLUniformLocation | null) => void) {
+	private paint(name: string, to: Target | null, bind: Record<string, string>, set: (u: (n: string) => WebGLUniformLocation | null) => void) {
 		const gl = this.gl, { p, u } = this.progs[name]
 		gl.bindFramebuffer(gl.FRAMEBUFFER, to?.f ?? null); gl.viewport(0, 0, to?.w ?? this.canvas.width, to?.h ?? this.canvas.height); gl.useProgram(p)
 		Object.entries(bind).forEach(([k, v], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, this.tex[v]); gl.uniform1i(u(k), i) })
@@ -488,33 +544,56 @@ export class Dresser {
 		const v = this.video, gl = this.gl, l = this.look
 		if (this.over || v.readyState < 2 || !v.videoWidth || gl.isContextLost()) return
 		if (this.writer && (this.writer.desiredSize ?? 1) <= 0) return
+		if (this.held) this.draw() // its outline did not come in time, the last one is close enough
+		const now = performance.now()
+		if (now - this.lookAt > 1000) { this.lookAt = now; this.judge() }
+		gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.cam); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v)
+		this.held = true; this.taken = now
+		if (l.back === 'none') return this.draw()
+		this.answer(); this.expire()
+		// While somebody moves, a picture waits for its own outline, one round at most, so the room never shows beside them. Otherwise nothing waits.
+		if (now - this.movedAt > 500) { this.draw(); this.cut() } else if (!this.cut() && this.stats.cut < 25) this.draw()
+	}
+
+	/** A picture was taken and is not shown yet. */
+	private held = false
+	private taken = 0
+	private draw() {
+		const v = this.video, gl = this.gl, l = this.look; this.held = false
+		if (this.over || !v.videoWidth || gl.isContextLost()) return
 		const t0 = performance.now(), time = (t0 - this.born) / 1000, k = Math.min(1, Math.min(this.top, this.enough) / v.videoHeight), W = Math.round(v.videoWidth * k / 2) * 2, H = Math.round(v.videoHeight * k / 2) * 2
 		if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H }
-		if (t0 - this.lookAt > 1000) { this.lookAt = t0; this.judge() }
-		if (l.back !== 'none') { this.cut(); this.expire() }
-		gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.cam); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v)
-		if (this.fresh) { this.fresh = false; gl.bindTexture(gl.TEXTURE_2D, this.tex.mask); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.mask) }
 		this.glow += (this.voice - this.glow) * (this.voice > this.glow ? 0.4 : 0.1)
 		const back = this.behind()
+		if (l.back !== 'none' && this.stats.masks) this.matte(W, H)
 		if (moves(l.back)) {
 			if (time - this.sceneAt > 0.09 || this.sceneAt < 0) { // slow places need no thirty pictures a second
 				this.sceneAt = time
 				this.paint('scene', this.fbo.scene, {}, (u) => { gl.uniform3f(u('res'), 640, 360, 1); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('phase'), 0.6); gl.uniform1f(u('late'), 0); gl.uniform1f(u('loud'), 0.25 + Math.min(0.75, this.glow)); gl.uniform1f(u('shift'), this.shift); gl.uniform1i(u('world'), PLACES.indexOf(l.back)) })
 			}
 		} else if (l.back === 'soft' || l.back === 'blur') for (let i = 0; i < (l.back === 'blur' ? 3 : 1); i++) {
-			this.paint('blur', this.fbo.b1, { a: i ? 'b2' : 'cam', mask: 'mask' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 1 + i * 0.5, 0); gl.uniform1i(u('first'), i ? 0 : 1) })
-			this.paint('blur', this.fbo.b2, { a: 'b1', mask: 'mask' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 0, 1 + i * 0.5); gl.uniform1i(u('first'), 0) })
+			this.paint('blur', this.fbo.b1, { a: i ? 'b2' : 'cam', mask: this.fbo.line ? 'line' : 'cut' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 1 + i * 0.5, 0); gl.uniform1i(u('first'), i ? 0 : 1) })
+			this.paint('blur', this.fbo.b2, { a: 'b1', mask: this.fbo.line ? 'line' : 'cut' }, (u) => { gl.uniform2f(u('size'), 320, 180); gl.uniform2f(u('dir'), 0, 1 + i * 0.5); gl.uniform1i(u('first'), 0) })
 		}
 		this.finish(null, W, H, l, back, time)
-		if (this.writer) this.hand(new VideoFrame(this.canvas, { timestamp: Math.round(t0 * 1000) }))
+		if (this.writer) this.hand(new VideoFrame(this.canvas, { timestamp: Math.round(this.taken * 1000) }))
 		this.stats.frames++; this.stats.draw += (performance.now() - t0 - this.stats.draw) * 0.05
 		// A weak machine sends a smaller picture instead of a stuttering one.
 		if (this.stats.frames % 90 === 0 && this.stats.draw > 22 && this.top > 360) this.top = this.top === 720 ? 540 : 360
 	}
 
-	private finish(to: { f: WebGLFramebuffer, w: number, h: number } | null, W: number, H: number, l: Look, back: string, time: number) {
+	/** The clean cut of this very picture: first the colours of person and room around every point, then point by point. */
+	private matte(W = this.canvas.width, H = this.canvas.height) {
+		const gl = this.gl, k = 256 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k), line = this.fbo.line; if (!line) return
+		this.target('f1', w, h, 'g1'); this.target('f2', w, h, 'g2'); this.target('cut', W, H)
+		this.paint('near', this.fbo.f1, { a: 'line', b: 'line', cam: 'cam', fix: 'fix' }, (u) => { gl.uniform2f(u('size'), w, h); gl.uniform2f(u('dir'), 1, 0); gl.uniform1i(u('first'), 1) })
+		this.paint('near', this.fbo.f2, { a: 'f1', b: 'g1', cam: 'cam', fix: 'fix' }, (u) => { gl.uniform2f(u('size'), w, h); gl.uniform2f(u('dir'), 0, 1); gl.uniform1i(u('first'), 0) })
+		this.paint('matte', this.fbo.cut, { cam: 'cam', line: 'line', near: 'f2', room: 'g2', fix: 'fix' }, (u) => { gl.uniform2f(u('size'), W, H); gl.uniform2f(u('step_'), 1.1 / line.w, 1.1 / line.h) })
+	}
+
+	private finish(to: Target | null, W: number, H: number, l: Look, back: string, time: number) {
 		const gl = this.gl
-		this.paint('final', to, { cam: 'cam', mask: 'mask', back }, (u) => {
+		this.paint('final', to, { cam: 'cam', mask: 'cut', back }, (u) => {
 			gl.uniform2f(u('size'), W, H); gl.uniform1f(u('gain'), this.gain); gl.uniform1f(u('time'), time % 3600); gl.uniform1f(u('voice'), l.aura ? Math.min(1, this.glow * 1.6) : 0); gl.uniform1f(u('power'), l.power); const a = back === 'own' ? this.amb : [1, 1, 1, 1, 1, 1]; gl.uniform3f(u('ambL'), a[0], a[1], a[2]); gl.uniform3f(u('ambR'), a[3], a[4], a[5]); gl.uniform1f(u('fire'), KNIGHTS.includes(l.back) ? 1 : 0)
 			gl.uniform1i(u('cut'), l.back === 'none' ? 0 : 1); gl.uniform1i(u('filt'), FILTERS.indexOf(l.filter)); gl.uniform1i(u('light'), l.light ? 1 : 0); gl.uniform1i(u('airy'), AIRS.indexOf(l.air))
 		})
