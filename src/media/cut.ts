@@ -58,7 +58,7 @@ export function frameFor(p: Box | null, now: Box, aspect: number): Box {
 		if (x0 < 0) { x1 -= x0; x0 = 0 } if (x1 > 1) { x0 -= x1 - 1; x1 = 1 } if (y0 < 0) { y1 -= y0; y0 = 0 } if (y1 > 1) { y0 -= y1 - 1; y1 = 1 }
 		x0 = Math.max(0, x0); y0 = Math.max(0, y0); return [x0, y0, x1 - x0, y1 - y0]
 	}
-	const need = grow(0.05), good = grow(0.16), holds = need[0] >= now[0] - 0.001 && need[1] >= now[1] - 0.001 && need[0] + need[2] <= now[0] + now[2] + 0.001 && need[1] + need[3] <= now[1] + now[3] + 0.001
+	const need = grow(0.05), good = grow(0.1), holds = need[0] >= now[0] - 0.001 && need[1] >= now[1] - 0.001 && need[0] + need[2] <= now[0] + now[2] + 0.001 && need[1] + need[3] <= now[1] + now[3] + 0.001
 	return holds && now[2] * now[3] < good[2] * good[3] * 1.35 ? now : good
 }
 

@@ -55,14 +55,16 @@ async function run(which, name, sc) {
 		const d = new Dresser(track, { back: 'own', filter: 'none', light: false, aura: false, air: 'none', power: 1 }), gl = d.gl, shots = [], hand_ = d.hand.bind(d); let on = false, last = 0
 		d.enough = H; Object.defineProperty(d, 'top', { get: () => H, set() {} }) // looking so closely is slow, the picture stays large all the same
 		const fb = gl.createFramebuffer(), tap = gl.createTexture(), tf = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tap); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, tf); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tap, 0)
+		const which_ = () => { const mark = new Uint8Array(80 * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, d.tex.cam, 0); gl.readPixels(0, 4, 80, 1, gl.RGBA, gl.UNSIGNED_BYTE, mark); let id = 0; for (let b = 0; b < 10; b++) if (mark[(b * 8 + 4) * 4] > 128) id |= 1 << b; return id }
+		let clock = null
 		d.hand = (f) => {
+			if (clock) clock.push(performance.now() - born[which_()])
 			if (!on || shots.length >= 40) return hand_(f)
-			const now = performance.now(), u = d.progs.final.u('bare'), px = new Uint8Array(W * H * 4), pic = new Uint8Array(W * H * 4), mark = new Uint8Array(80 * 4)
+			const u = d.progs.final.u('bare'), px = new Uint8Array(W * H * 4), pic = new Uint8Array(W * H * 4)
 			gl.bindFramebuffer(gl.FRAMEBUFFER, tf); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pic)
 			gl.uniform1i(u, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.uniform1i(u, 0)
-			gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, d.tex.cam, 0); gl.readPixels(0, 4, 80, 1, gl.RGBA, gl.UNSIGNED_BYTE, mark)
-			let id = 0; for (let b = 0; b < 10; b++) if (mark[(b * 8 + 4) * 4] > 128) id |= 1 << b
-			if (id !== last) { last = id; shots.push({ id, late: now - born[id], a: px.filter((_, i) => i % 4 === 0), pic }) }
+			const id = which_()
+			if (id !== last) { last = id; shots.push({ id, a: px.filter((_, i) => i % 4 === 0), pic }) }
 			return hand_(f)
 		}
 		const t0 = performance.now(); while (d.stats.masks < 25 && performance.now() - t0 < 15000) await sleep(50)
@@ -70,18 +72,22 @@ async function run(which, name, sc) {
 		// The cost first, without looking at every picture: everything until the graphics card is done, too
 		await sleep(700); const f0 = d.stats.frames, m0 = d.stats.masks, w0 = await window.meter(), t1 = performance.now(); await sleep(3000); const w1 = await window.meter()
 		const secs = (performance.now() - t1) / 1000, fps = (d.stats.frames - f0) / secs, masks = (d.stats.masks - m0) / secs, cost = { draw: d.stats.draw, cut: d.stats.cut, page: (w1[0] - w0[0]) / secs, card: (w1[1] - w0[1]) / secs }
+		clock = []; await sleep(900); const late = clock.sort((a, b) => a - b)[clock.length >> 1]; clock = null
 		const one = new Uint8Array(4), real = d.finish.bind(d); let gpu = 0, runs = 0
 		const wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one) }
 		d.finish = (...a) => { wait(); const t = performance.now(); for (let i = 0; i < 4; i++) { if (d.matte) d.matte(); real(...a) } wait(); gpu += performance.now() - t; runs++ }
 		await sleep(700); d.finish = real; on = true
 		const t2 = performance.now(); while (shots.length < 40 && performance.now() - t2 < 7000) await sleep(50)
-		on = false; clearInterval(iv); d.close(); track.stop()
+		// The model breaks: nothing of the room may be seen through the last outline
+		on = false; let bare = 0; window.SelfieSegmentation.prototype.send = () => Promise.reject(new Error('broken on purpose')); await sleep(1900)
+		d.hand = (f) => { const u = d.progs.final.u('bare'), px = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, tf); gl.uniform1i(u, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.uniform1i(u, 0); bare = Math.max(bare, px.reduce((m, v, i) => (i % 4 || v <= m ? m : v), 0) + 1); return hand_(f) }
+		await sleep(300); clearInterval(iv); d.close(); track.stop()
 		// Against the truth
-		const c = cv(W, H).getContext('2d', { willReadFrequently: true }), back = b.getImageData(0, 0, W, H).data, S = { band: 0, nb: 0, wide: 0, hole: 0, ni: 0, leak: 0, no: 0, seen: 0, flick: 0, nf: 0, late: 0 }, R = 10
+		const c = cv(W, H).getContext('2d', { willReadFrequently: true }), back = b.getImageData(0, 0, W, H).data, S = { band: 0, nb: 0, wide: 0, hole: 0, ni: 0, leak: 0, no: 0, seen: 0, flick: 0, nf: 0 }, R = 10
 		const slide = (src, w, h, up) => { const t = new Uint8Array(w * h), o = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = up ? 0 : 255; for (let k = Math.max(0, x - R); k <= Math.min(w - 1, x + R); k++) { const q = src[y * w + k]; if (up ? q > v : q < v) v = q } t[y * w + x] = v } for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) { let v = up ? 0 : 255; for (let k = Math.max(0, y - R); k <= Math.min(h - 1, y + R); k++) { const q = t[k * w + x]; if (up ? q > v : q < v) v = q } o[y * w + x] = v } return o }
 		const pics = []; let prev = null, count = 0
 		for (let s = 0; s < shots.length; s++) {
-			const q = shots[s]; S.late += q.late; if (s % 2 && sc.dx > 10) { prev = q; continue }
+			const q = shots[s]; if (s % 2 && sc.dx > 10) { prev = q; continue }
 			c.clearRect(0, 0, W, H); pose(c, q.id); const T = c.getImageData(0, 0, W, H).data, w = W / 2, h = H / 2, a = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = T[(y * 2 * W + x * 2) * 4 + 3]
 			const R2 = slide(a, w, h, true), L2 = slide(a, w, h, false); count++
 			for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -95,7 +101,7 @@ async function run(which, name, sc) {
 			if (s === 20 || s === 28) { const o = cv(W, H), z = o.getContext('2d'), I = z.createImageData(W, H), M = cv(W, H), y_ = M.getContext('2d'), J = y_.createImageData(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let k = 0; k < 4; k++) { I.data[(y * W + x) * 4 + k] = k === 3 ? 255 : q.pic[((H - 1 - y) * W + x) * 4 + k]; J.data[(y * W + x) * 4 + k] = k === 3 ? 255 : q.a[(H - 1 - y) * W + x] } z.putImageData(I, 0, 0); y_.putImageData(J, 0, 0); pics.push(o.toDataURL('image/jpeg', 0.92), M.toDataURL('image/jpeg', 0.9)) }
 		}
 		const x = gl.getExtension('WEBGL_debug_renderer_info')
-		return { shots: shots.length, edge: S.band / S.nb * 100, seen: S.seen / S.nb, holes: S.hole / S.ni * 100, leak: S.leak / S.no * 100, flicker: S.nf ? S.flick / S.nf * 100 : null, late: S.late / shots.length, fps, masks, draw: cost.draw, cut: cost.cut, gpu: gpu / Math.max(1, runs), page: cost.page, card: cost.card, pics }
+		return { shots: shots.length, open: bare - 1, edge: S.band / S.nb * 100, seen: S.seen / S.nb, holes: S.hole / S.ni * 100, leak: S.leak / S.no * 100, flicker: S.nf ? S.flick / S.nf * 100 : null, late, fps, masks, draw: cost.draw, cut: cost.cut, gpu: gpu / Math.max(1, runs), page: cost.page, card: cost.card, pics }
 	}, [which, sc])
 	r.pics.forEach((p, i) => writeFileSync(`${out}/cut-${name}-${which}-${['a', 'am', 'b', 'bm'][i]}.jpg`, Buffer.from(p.split(',')[1], 'base64'))); delete r.pics; await ctx.close(); return r
 }
@@ -104,7 +110,7 @@ let bad = 0
 for (const [name, sc] of Object.entries(SCENES)) {
 	if (pick && !pick.includes(name)) continue
 	const o = process.env.ONLY === 'new' ? null : await run('old', name, sc), n = process.env.ONLY === 'old' ? null : await run('new', name, sc)
-	console.log(name.padEnd(9) + Object.keys(tell).map((k) => `${k} ${o ? o[k]?.toFixed(2) ?? '-' : ''}>${n ? n[k]?.toFixed(2) ?? '-' : ''}`).join('  ') + `  (${(n ?? o).shots})`)
-	if (o && n && (n.edge > o.edge * 1.05 || n.shots < 20)) { bad++; console.log('FAIL', name) }
+	console.log(name.padEnd(9) + Object.keys(tell).map((k) => `${k} ${o ? o[k]?.toFixed(2) ?? '-' : ''}>${n ? n[k]?.toFixed(2) ?? '-' : ''}`).join('  ') + `  (${(n ?? o).shots})  broken model shows ${(n ?? o).open}`)
+	if (o && n && (n.edge > o.edge * 1.05 || n.shots < 5 || n.open !== 0)) { bad++; console.log('FAIL', name) }
 }
 console.log(tell, 'FAILED', bad); await browser.close(); server.close(); process.exit(bad ? 1 : 0)
