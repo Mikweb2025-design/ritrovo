@@ -195,7 +195,7 @@ class RoomController extends Base {
 		$out = [
 			'now' => time(),
 			'cast' => $this->cast->view($room, $me, $this->cast->on($room) ? $this->rooms->sessions($room) : [], $call),
-			'room' => ['token' => $room['token'], 'name' => $this->rooms->nameFor($room, $me->uid), 'expire' => $room['expire'], 'about' => $room['about'], 'kind' => $room['kind'], 'hue' => $room['hue'],
+			'room' => ['token' => $room['token'], 'name' => $this->rooms->nameFor($room, $me->uid), 'expire' => $room['expire'], 'about' => $room['about'], 'kind' => $room['kind'], 'hue' => $room['hue'], 'picture' => $room['picture'] ?? '',
 				'guests' => $room['guests'] === 1, 'lobby' => $room['lobby'] === 1, 'hasPassword' => $room['pass_hash'] !== '', 'startsAt' => $room['starts_at'],
 				'endsAt' => $room['ends_at'], 'plannedEnd' => $room['planned_end'], 'autoShrink' => $room['auto_shrink'] === 1, 'state' => $room['state'],
 				'savedMin' => $room['saved_min'], 'hasCalendar' => $room['cal_object'] !== '', 'rev' => $room['rev'], 'link' => $this->rooms->link($room), 'owner' => $room['owner']],
@@ -421,25 +421,40 @@ class RoomController extends Base {
 	}
 
 	#[NoAdminRequired]
-	#[UserRateLimit(limit: 60, period: 60)]
-	public function shareFile(string $token, int $fileId = 0, int $callId = 0, int $from = 0, int $thread = 0): JSONResponse {
-		return $this->answer(function () use ($token, $fileId, $callId, $from, $thread): void {
+	#[UserRateLimit(limit: 120, period: 60)]
+	public function shareFile(string $token, int $fileId = 0, int $callId = 0, int $from = 0, int $thread = 0, string $album = '', int $n = 0): JSONResponse {
+		return $this->answer(function () use ($token, $fileId, $callId, $from, $thread, $album, $n): void {
 			[$room, $me] = $this->access->member($token);
 			$f = $this->files->find($me->uid, $fileId);
 			// A recording knows its call and its first second, so that words and pictures find each other again.
 			$rec = $callId > 0 && $this->db->one('rtv_calls', ['id' => $callId, 'room_id' => $room['id']]) !== null ? ['call' => $callId, 'from' => $from] : [];
-			$this->chat->say($room, $me, 'file', $f->getName(), $this->files->meta($me->uid, $f) + $rec, 0, $thread);
+			$this->chat->say($room, $me, 'file', $f->getName(), $this->files->meta($me->uid, $f) + $rec + self::album($album, $n), 0, $thread);
 		});
 	}
 
 	#[NoAdminRequired]
-	#[UserRateLimit(limit: 60, period: 60)]
-	public function upload(string $token, int $thread = 0, int $voice = 0): JSONResponse {
-		return $this->answer(function () use ($token, $thread, $voice): void {
+	#[UserRateLimit(limit: 120, period: 60)]
+	public function upload(string $token, int $thread = 0, int $voice = 0, int $replyTo = 0, string $album = '', int $n = 0, int $w = 0, int $h = 0): JSONResponse {
+		return $this->answer(function () use ($token, $thread, $voice, $replyTo, $album, $n, $w, $h): array {
 			[$room, $me] = $this->access->member($token);
+			if ($replyTo > 0) {
+				$this->access->owned('rtv_messages', $replyTo, $room);
+			}
+			$album = self::album($album, $n);
+			// The answer got lost on the way and it was sent once more.
+			if ($album && ($there = $this->chat->sibling($room, $me, $album['album'], $album['n'])) !== null) {
+				return $this->rooms->views([$there])[0];
+			}
 			$meta = $this->files->upload($me->uid, $room, $this->request->getUploadedFile('file') ?? []);
-			$this->chat->say($room, $me, 'file', $meta['name'], $meta + ($voice > 0 ? ['voice' => min(3600, $voice)] : []), 0, $thread);
+			$id = $this->chat->say($room, $me, 'file', $meta['name'], $meta + ($voice > 0 ? ['voice' => min(3600, $voice)] : [])
+				+ $album + ($w > 0 && $h > 0 && $w < 30000 && $h < 30000 ? ['w' => $w, 'h' => $h] : []), $replyTo, $thread);
+			return $this->rooms->views([$this->db->one('rtv_messages', ['id' => $id])])[0];
 		});
+	}
+
+	/** Pictures that were sent together are shown together. */
+	private static function album(string $album, int $n): array {
+		return preg_match('/^[a-z0-9]{6,20}$/', $album) ? ['album' => $album, 'n' => max(0, min(200, $n))] : [];
 	}
 
 	/** @return array{0:array,1:\OCP\Files\File} */
@@ -472,15 +487,16 @@ class RoomController extends Base {
 	}
 
 	#[PublicPage]
-	public function preview(string $token, int $id): Response {
+	public function preview(string $token, int $id, int $size = 720): Response {
 		try {
 			[, $f] = $this->sharedFile($token, $id);
 			if (!$this->previews->isMimeSupported($f->getMimeType())) {
 				throw new Refused('not_found', 404);
 			}
-			$p = $this->previews->getPreview($f, 720, 720);
+			$p = $this->previews->getPreview($f, $size > 720 ? 2048 : 720, $size > 720 ? 2048 : 720);
 			$r = new FileDisplayResponse($p, Http::STATUS_OK, ['Content-Type' => $p->getMimeType()]);
-			$r->cacheFor(3600);
+			// Photos hardly ever change once they were sent, documents do.
+			$r->cacheFor(str_starts_with($f->getMimeType(), 'image/') || str_starts_with($f->getMimeType(), 'video/') ? 86400 : 3600);
 			return $r;
 		} catch (Refused|\OCP\Files\NotFoundException|\InvalidArgumentException) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);
@@ -521,13 +537,23 @@ class RoomController extends Base {
 	}
 
 	#[NoAdminRequired]
-	public function destroy(string $token): JSONResponse {
-		return $this->answer(function () use ($token): void {
+	public function members(string $token): JSONResponse {
+		return $this->answer(function () use ($token): array {
+			[$room] = $this->access->member($token);
+			return array_map(fn ($m) => ['id' => $m['uid'], 'name' => $this->rooms->name($m['uid']), 'role' => $m['role']], $this->db->all('rtv_members', ['room_id' => $room['id']]));
+		});
+	}
+
+	/** Ends a room for everybody, when its owner says so. With $leave only the one who asks goes, and an owner hands it over first. */
+	#[NoAdminRequired]
+	public function destroy(string $token, bool $leave = false, string $to = ''): JSONResponse {
+		return $this->answer(function () use ($token, $leave, $to): void {
 			[$room, $me] = $this->access->member($token);
 			if ($room['kind'] === 'direct') {
 				throw new Refused('between_two');
 			}
-			if ($me->role === 'owner') {
+			$handed = $leave && $me->role === 'owner' && $this->rooms->handOver($room, (string)$me->uid, $to);
+			if ($me->role === 'owner' && !$handed) {
 				if ($room['cal_object'] !== '' && $room['starts_at'] > time() && $room['state'] === 'open') {
 					$this->meetings->cancel($room, $me);
 				}

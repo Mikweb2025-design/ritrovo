@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.18.0 – 2026-12-24
+
+- New: **photos from your phone**. Take a picture or pick up to 30 photos and videos from your library, right in the chat. You see them before they leave, can take one out, add more, write a few words with them, or draw on a photo to show what you mean
+- New: pictures that belong together arrive as **one wall** instead of a long row of files, and open as large as the screen: swipe to the next one, pinch to come closer, save or pass on
+- New: on Android, the installed chat shows up in "Share" of every other app. Pick a photo there, say for whom it is, and send it
+- New: "File from Nextcloud" starts with the files you used last, shows small pictures and takes several at once
+- New: all photos and videos of a conversation in its details
+- New: **leave a group** from the chat, also when it is yours. You choose who looks after it from then on, and it goes on without you. Until now an owner could only delete it for everybody
+- New: a button of its own for a **new group**, with its name first, and "New group with …" in a private conversation
+- New: a menu on every conversation in the list: favourite, mute, hide, leave. Point at it, press the right mouse button, or keep a finger on it
+- Better: a photo is shown at once and fills up while it travels. If the connection breaks, it stays there with "Again" instead of vanishing
+- Better: photos are made lighter before they are sent, and the place where they were taken is removed. "Original size" sends them untouched
+- Better: a list of names closes after you have picked one, instead of covering the buttons below
+- Better: files that are too big for the server are named before you wait for them
+- New: a picture for every group and every meeting. Choose a photo or take one, move it into place, and it is seen in the chat, at the tables and in the room. Whoever looks after the room can change it, only its members see it
+- Faster: the look of a video call, more than half of all styles, is fetched only when you are about to make one. Chat, rooms and start page have less to load and to work through
+- Faster: photos you have already seen are kept by your browser. Going back to a conversation full of them takes a tenth of a second and loads nothing again
+- Faster: photos are fetched a little before they scroll into view, so that you do not run into empty frames
+
 ## 0.17.0 – 2026-12-24
 
 - New: **the bridge of languages**. Two people, two languages, one phone on the table between them. Each speaks into their half, the letters fly across, and the other one reads and hears it in their own language. The upper half can be turned round for whoever sits opposite. It works alone in a call and together with others

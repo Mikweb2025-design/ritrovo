@@ -1,3 +1,4 @@
+import { portrait } from './portrait'
 import { useEffect, useState } from 'preact/hooks'
 import { Air } from './air'
 import { Showroom, Token } from './hall'
@@ -27,7 +28,7 @@ export const isPast = (r: HomeRoom) => r.kind === 'meeting' && !r.live && (r.sta
 
 function RoomCard({ r, open }: { r: HomeRoom, open: (token: string) => void }) {
 	const todo = r.points.filter((p) => p.state === 'open' && !p.mine).length, min = openMinutes(r.points)
-	return <li><button onClick={() => open(r.token)}><Token points={r.points} hue={r.hue} live={!!r.live} /><span><b>{r.name}</b><small>{r.live ? t('Live now') : r.state === 'cancelled' ? t('Called off') : r.kind === 'meeting' ? when(r.startsAt) : min ? t('{n} min', { n: min }) : t('Always open')}</small>{todo > 0 && r.state === 'open' && <small class="todo">{n('%n topic waits for you', '%n topics wait for you', todo)}</small>}</span>{r.unread > 0 && <em aria-label={n('%n new message', '%n new messages', r.unread)}>{r.unread > 99 ? '99+' : r.unread}</em>}</button></li>
+	return <li><button onClick={() => open(r.token)}><Token pic={portrait(r.token, r.picture)} points={r.points} hue={r.hue} live={!!r.live} /><span><b>{r.name}</b><small>{r.live ? t('Live now') : r.state === 'cancelled' ? t('Called off') : r.kind === 'meeting' ? when(r.startsAt) : min ? t('{n} min', { n: min }) : t('Always open')}</small>{todo > 0 && r.state === 'open' && <small class="todo">{n('%n topic waits for you', '%n topics wait for you', todo)}</small>}</span>{r.unread > 0 && <em aria-label={n('%n new message', '%n new messages', r.unread)}>{r.unread > 99 ? '99+' : r.unread}</em>}</button></li>
 }
 
 function Hero({ r, open }: { r: HomeRoom, open: (token: string, join?: boolean) => void }) {

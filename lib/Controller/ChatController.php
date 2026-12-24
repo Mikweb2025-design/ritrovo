@@ -137,15 +137,20 @@ class ChatController extends Base {
 
 	/** Passes a message on. A file goes along only when it was mine to share. */
 	#[NoAdminRequired]
-	#[UserRateLimit(limit: 60, period: 300)]
-	public function forward(string $token, int $id, string $to = ''): JSONResponse {
-		return $this->answer(function () use ($token, $id, $to): void {
+	#[UserRateLimit(limit: 150, period: 300)]
+	public function forward(string $token, int $id, string $to = '', string $album = '', int $n = 0): JSONResponse {
+		return $this->answer(function () use ($token, $id, $to, $album, $n): void {
 			[$room, $me] = $this->access->member($token);
 			$m = $this->access->owned('rtv_messages', $id, $room);
 			[$other, $there] = $this->access->member($to);
 			$meta = json_decode($m['meta'], true) ?: [];
 			if ($m['deleted'] || $m['kind'] === 'system' || ($m['kind'] === 'file' && ($meta['uid'] ?? '') !== $me->uid)) {
 				throw new Refused('not_yours');
+			}
+			// Passed on twice, they are two walls and not one.
+			unset($meta['album'], $meta['n']);
+			if ($m['kind'] === 'file' && preg_match('/^[a-z0-9]{6,20}$/', $album)) {
+				$meta += ['album' => $album, 'n' => max(0, min(200, $n))];
 			}
 			$this->chat->say($other, $there, $m['kind'], $m['body'], $meta + ['forwarded' => $m['actor_name']]);
 		});
@@ -164,7 +169,7 @@ class ChatController extends Base {
 					}
 				}
 			}
-			return ['files' => $this->rooms->views($this->db->all('rtv_messages', ['room_id' => $room['id'], 'kind' => 'file', 'deleted' => 0], 'id', true, 100)), 'links' => array_values($links)];
+			return ['files' => $this->rooms->views($this->db->all('rtv_messages', ['room_id' => $room['id'], 'kind' => 'file', 'deleted' => 0], 'id', true, 200)), 'links' => array_values($links)];
 		});
 	}
 

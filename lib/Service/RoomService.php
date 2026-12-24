@@ -32,6 +32,7 @@ class RoomService {
 		private InviteService $invites,
 		private Notifier $notifier,
 		private \OCP\IConfig $settings,
+		private PictureService $pictures,
 	) {
 	}
 
@@ -253,6 +254,23 @@ class RoomService {
 		}
 	}
 
+	/** Somebody else looks after the room from now on. False when nobody else is left. */
+	public function handOver(array $room, string $from, string $to = ''): bool {
+		$rest = array_values(array_filter($this->db->all('rtv_members', ['room_id' => $room['id']]), fn ($m) => $m['uid'] !== $from));
+		if (!$rest) {
+			return false;
+		}
+		if ($room['cal_object'] !== '' && $room['starts_at'] > time() && $room['state'] === 'open') {
+			throw new Refused('still_planned'); // the invitations come from the owner's calendar
+		}
+		$next = array_values(array_filter($rest, fn ($m) => $m['uid'] === $to))[0] ?? array_values(array_filter($rest, fn ($m) => $m['role'] === 'moderator'))[0] ?? $rest[0];
+		$this->db->transaction(function () use ($room, $next): void {
+			$this->db->update('rtv_members', ['role' => 'owner'], ['id' => $next['id']]);
+			$this->db->update('rtv_rooms', ['owner' => $next['uid'], 'cal_uri' => '', 'cal_object' => ''], ['id' => $room['id']]);
+		});
+		return true;
+	}
+
 	public function delete(array $room): void {
 		$this->notifier->withdraw($room);
 		$this->notifier->withdraw($room, 'invite');
@@ -263,5 +281,6 @@ class RoomService {
 			}
 			$this->db->delete('rtv_rooms', ['id' => $room['id']]);
 		});
+		$this->pictures->drop($room);
 	}
 }

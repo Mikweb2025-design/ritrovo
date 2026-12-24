@@ -16,8 +16,6 @@ import { AskMerlin } from './merlin'
 import { Chat } from './talk'
 import { Viewer, save, viewable } from './viewer'
 
-const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`)
-
 export function systemText(m: Message): string {
 	const x = m.meta ?? {}, who = m.name
 	switch (m.body) {
@@ -32,40 +30,55 @@ export function systemText(m: Message): string {
 		case 'transcript_on': return t('{who} turned on the transcript', { who })
 		case 'transcript_off': return t('{who} turned off the transcript', { who })
 		case 'groups_on': return n('{who} split the call into %n group', '{who} split the call into %n groups', x.n).replace('{who}', who)
+		case 'picture': return t('{who} changed the picture', { who })
 		case 'left': return t('{who} left the room', { who })
 	}
 	return m.body
 }
 
+import { Travel } from './light'
+import { Leave } from './leave'
+import { RoomPortrait, portrait } from './portrait'
+import { bytes as size } from './parcels'
 export function FileCard({ m, conn }: { m: Message, conn: RoomConn }) {
 	const [src, setSrc] = useState('')
 	const image = String(m.meta?.mime ?? '').startsWith('image/')
 	useEffect(() => {
-		if (!image) return
+		if (!image || m.id < 0) return
 		let link = ''
 		conn.fetch(`/files/${m.id}/preview`).then((r) => r.blob()).then((b) => { if (b) setSrc(link = URL.createObjectURL(b)) }).catch(() => {})
 		return () => URL.revokeObjectURL(link)
 	}, [m.id])
 	const [open, setOpen] = useState(false), can = viewable(m), film = String(m.meta?.mime ?? '').startsWith('video/')
 	const get = () => attempt(() => save(conn, m))
-	return <><div class={'rtv-file' + (src ? ' pic' : '') + (film ? ' film' : '')}><button class="see" onClick={() => (can ? setOpen(true) : get())} title={can ? t('Open') : t('Download')}>
+	return <><div class={'rtv-file' + (src ? ' pic' : '') + (film ? ' film' : '')}><button class="see" disabled={m.id < 0} onClick={() => (can ? setOpen(true) : get())} title={can ? t('Open') : t('Download')}>
 		{src ? <img src={src} alt={m.body} /> : <Icon name={m.meta?.minutes ? 'list' : m.meta?.transcript ? 'quote' : film ? 'play' : 'doc'} />}
 		<span><b>{m.meta?.minutes ? t('Meeting notes') : m.meta?.transcript ? t('Transcript') : m.body}</b><small>{m.meta?.minutes || m.meta?.transcript ? m.body : film && m.meta?.call ? `${t('Recording with transcript')} · ${size(m.meta?.size ?? 0)}` : size(m.meta?.size ?? 0)}</small></span></button>
-		<button class="rtv-ib" aria-label={t('Download')} title={t('Download')} onClick={get}><Icon name="down" /></button></div>
+		{m.id < 0 ? <Travel m={m} conn={conn} /> : <button class="rtv-ib" aria-label={t('Download')} title={t('Download')} onClick={get}><Icon name="down" /></button>}</div>
 		{open && <Viewer m={m} conn={conn} onClose={() => setOpen(false)} />}</>
 }
 
-export function FilePicker({ onPick, onClose }: { onPick: (id: number) => void, onClose: () => void }) {
-	const [path, setPath] = useState('/')
-	const [items, setItems] = useState<any[] | null>(null)
-	useEffect(() => { setItems(null); api('GET', '/files?path=' + encodeURIComponent(path)).then((r) => setItems(r.items)).catch(() => setItems([])) }, [path])
-	return <Modal title={t('Share a file')} onClose={onClose}>
-		<div class="rtv-picker">
-			<p class="path">{path !== '/' && <button class="rtv-ib" aria-label={t('Back')} onClick={() => setPath(path.replace(/\/[^/]+\/?$/, '') || '/')}><Icon name="back" /></button>}{path === '/' ? t('All files') : path}</p>
-			{!items ? <div class="rtv-wait" /> : items.length === 0 ? <p class="none">{t('This folder is empty.')}</p> :
-				<ul>{items.map((f) => <li key={f.id}><button disabled={!f.ok} onClick={() => (f.dir ? setPath((path === '/' ? '' : path) + '/' + f.name) : onPick(f.id))}><Icon name={f.dir ? 'folder' : 'doc'} /><span>{f.name}</span><small>{f.dir ? '' : f.ok ? size(f.size) : t('may not be shared')}</small></button></li>)}</ul>}
+/** The own files, the last ones first. Several can go at once. */
+export function FilePicker({ onPick, onClose }: { onPick: (ids: number[]) => void, onClose: () => void }) {
+	const [path, setPath] = useState(''), [q, setQ] = useState('')
+	const [items, setItems] = useState<any[] | null>(null), [some, setSome] = useState<Map<number, string>>(new Map())
+	useEffect(() => { let on = true; setItems(null); setQ(''); api('GET', '/files?path=' + encodeURIComponent(path)).then((r) => on && setItems(r.items)).catch(() => on && setItems([])); return () => { on = false } }, [path])
+	const turn = (f: any) => setSome((m) => { const x = new Map(m); x.has(f.id) ? x.delete(f.id) : x.size < 30 && x.set(f.id, f.name); return x })
+	const list = (items ?? []).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase())), pic = (f: any) => /^(image|video)\//.test(f.mime ?? '') && f.mime !== 'image/svg+xml'
+	return <Modal title={t('Share from Nextcloud')} onClose={onClose}>
+		<div class="rtv-picker files">
+			<div class="rtv-seg" role="tablist"><button role="tab" aria-selected={!path} onClick={() => setPath('')}>{t('Recent')}</button><button role="tab" aria-selected={!!path} onClick={() => setPath('/')}>{t('All files')}</button></div>
+			<p class="path">{path.length > 1 && <><button class="rtv-ib" aria-label={t('Back')} onClick={() => setPath(path.replace(/\/[^/]+\/?$/, '') || '/')}><Icon name="back" /></button>{path}</>}</p>
+			<input type="search" value={q} placeholder={t('Find a file')} aria-label={t('Find a file')} onInput={(e) => setQ(e.currentTarget.value)} />
+			{!items ? <div class="rtv-wait" /> : list.length === 0 ? <p class="none">{q ? t('Nothing found.') : path ? t('This folder is empty.') : t('No files yet.')}</p> :
+				<ul>{list.map((f) => <li key={f.id}><button disabled={!f.ok} aria-pressed={f.dir ? undefined : some.has(f.id)} onClick={() => (f.dir ? setPath((path === '/' ? '' : path) + '/' + f.name) : turn(f))}>{pic(f) ? <Peek id={f.id} film={f.mime.startsWith('video/')} /> : <Icon name={f.dir ? 'folder' : 'doc'} />}<span>{f.name}</span><small>{f.dir ? '' : f.ok ? size(f.size) : t('may not be shared')}</small>{!f.dir && f.ok && <i class="tick">{some.has(f.id) && <Icon name="check" />}</i>}</button></li>)}</ul>}
+			<footer><button class="rtv-btn go" disabled={!some.size} onClick={() => onPick([...some.keys()])}>{some.size ? n('Share %n file', 'Share %n files', some.size) : t('Share')}</button></footer>
 		</div>
 	</Modal>
+}
+function Peek({ id, film }: { id: number, film: boolean }) {
+	const [bad, setBad] = useState(false)
+	return bad ? <Icon name={film ? 'play' : 'photo'} /> : <img src={`${url('').replace(/\/apps\/roundtable.*$/, '')}/core/preview?fileId=${id}&x=128&y=128&a=0&forceIcon=0`} alt="" loading="lazy" onError={() => setBad(true)} />
 }
 
 function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
@@ -262,11 +275,12 @@ export function People({ conn, s }: { conn: RoomConn, s: State }) {
 
 function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, onClose: () => void, gone: () => void }) {
 	const r = s.room
-	const [name, setName] = useState(r.name), [pw, setPw] = useState(''), [sure, setSure] = useState(false)
+	const [name, setName] = useState(r.name), [pw, setPw] = useState(''), [sure, setSure] = useState(false), [leave, setLeave] = useState(false)
 	const put = (b: object) => attempt(() => conn.act('PUT', '', b))
 	return <Modal title={t('Room settings')} onClose={onClose}>
 		<div class="rtv-compose one"><div class="fields">
 			{conn.moderator && <>
+				{r.kind !== 'direct' && <RoomPortrait token={conn.token} mark={r.picture} fresh={() => conn.refresh()} />}
 				<label class="f"><span>{t('Name')}</span><input value={name} onInput={(e) => setName(e.currentTarget.value)} onBlur={() => { if (name.trim() && name !== r.name) put({ name }) }} /></label>
 				{!s.call?.groups && <Switch on={!!s.cast} set={(on) => attempt(() => conn.act('POST', '/cast', { on }))} label={t('Livestream')} hint={t('A few people speak, everybody else watches and asks questions.')} />}
 				<Switch on={r.guests} set={(guests) => put({ guests })} label={t('People without an account can join by link')} />
@@ -276,8 +290,9 @@ function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, on
 				{r.kind === 'meeting' && <Switch on={r.autoShrink} set={(autoShrink) => put({ autoShrink })} label={t('Shorten the meeting when topics are settled')} />}
 				{r.kind === 'meeting' && r.state === 'open' && r.startsAt * 1000 > Date.now() && <button class="rtv-btn" onClick={() => attempt(async () => { await conn.act('POST', '/cancel'); onClose() })}>{t('Call the meeting off')}</button>}
 			</>}
-			{!sure ? <button class="rtv-btn bad" onClick={() => setSure(true)}>{s.me.role === 'owner' ? t('Delete room') : t('Leave room')}</button>
-				: <div class="acts"><p>{s.me.role === 'owner' ? t('Chat, topics and meeting notes in this room will be gone for everyone. Files stay.') : t('You will not see this room any more.')}</p><button class="rtv-btn" onClick={() => setSure(false)}>{t('Keep it')}</button><button class="rtv-btn bad" onClick={() => attempt(async () => { await conn.api('DELETE', ''); gone() })}>{s.me.role === 'owner' ? t('Delete for good') : t('Leave')}</button></div>}
+			{!sure ? <div class="acts"><button class="rtv-btn" onClick={() => setLeave(true)}><Icon name="door" />{t('Leave room')}</button>{s.me.role === 'owner' && <button class="rtv-btn bad" onClick={() => setSure(true)}>{t('Delete room')}</button>}</div>
+				: <div class="acts"><p>{t('Chat, topics and meeting notes in this room will be gone for everyone. Files stay.')}</p><button class="rtv-btn" onClick={() => setSure(false)}>{t('Keep it')}</button><button class="rtv-btn bad" onClick={() => attempt(async () => { await conn.api('DELETE', ''); gone() })}>{t('Delete for good')}</button></div>}
+			{leave && <Leave token={conn.token} name={r.name} me={s.me.id} close={() => setLeave(false)} left={gone} />}
 		</div></div>
 	</Modal>
 }
@@ -300,7 +315,7 @@ export function RoomView({ conn, s, join, inCall, back, gone, rooms, chat }: { c
 	return <main class="rtv-room">
 		<header class={`h${r.hue}`}>
 			{back && <button class="rtv-ib back" aria-label={t('Back to today')} title={t('Back to today')} onClick={back}><Icon name="back" /></button>}
-			<div class="ti"><h1>{rooms ? <button aria-expanded={others} title={t('Other rooms')} onClick={() => setOthers(!others)}>{r.name}<Icon name="up" /></button> : r.name}</h1><p>{r.state === 'cancelled' ? t('Called off. The time is yours.') : r.startsAt ? <>{when(r.startsAt)} · <b>{t('{n} min', { n: min })}</b>{r.savedMin > 0 && <span class="gain">{n('%n minute given back', '%n minutes given back', r.savedMin)}</span>}</> : n('%n person', '%n people', s.members.length)}</p>
+			<div class="ti">{r.picture && conn.member && <img class="rtv-roompic" src={portrait(conn.token, r.picture)} alt="" />}<h1>{rooms ? <button aria-expanded={others} title={t('Other rooms')} onClick={() => setOthers(!others)}>{r.name}<Icon name="up" /></button> : r.name}</h1><p>{r.state === 'cancelled' ? t('Called off. The time is yours.') : r.startsAt ? <>{when(r.startsAt)} · <b>{t('{n} min', { n: min })}</b>{r.savedMin > 0 && <span class="gain">{n('%n minute given back', '%n minutes given back', r.savedMin)}</span>}</> : n('%n person', '%n people', s.members.length)}</p>
 				{others && rooms!(() => setOthers(false))}</div>
 			<div class="rtv-tabs" role="tablist" onKeyDown={step}>{views.map(([k, ic, l, b]) => <button role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} key={k} onClick={() => setTab(k)}><Icon name={ic} /><span>{l}</span>{b > 0 && <i class="dot">{b}</i>}</button>)}</div>
 			<div class="acts">

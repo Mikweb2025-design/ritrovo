@@ -67,7 +67,7 @@ class HomeController extends Base {
 			$out = [];
 			foreach ($rows as $r) {
 				$saved += $r['saved_min'];
-				$out[] = ['token' => $r['token'], 'name' => $r['name'], 'kind' => $r['kind'], 'hue' => $r['hue'], 'state' => $r['state'], 'startsAt' => $r['starts_at'],
+				$out[] = ['token' => $r['token'], 'name' => $r['name'], 'kind' => $r['kind'], 'hue' => $r['hue'], 'picture' => $r['picture'] ?? '', 'state' => $r['state'], 'startsAt' => $r['starts_at'],
 					'endsAt' => $r['ends_at'], 'plannedEnd' => $r['planned_end'], 'savedMin' => $r['saved_min'], 'unread' => $unread[$r['id']] ?? 0,
 					'live' => isset($calls[$r['id']]) ? ['since' => $calls[$r['id']]['started_at'], 'people' => json_decode($calls[$r['id']]['people'], true) ?: []] : null,
 					'points' => $points[$r['id']] ?? [], 'activeAt' => $r['active_at'], 'role' => $mine[$r['id']]['role']];
@@ -117,7 +117,7 @@ class HomeController extends Base {
 
 	#[NoAdminRequired]
 	public function files(string $path = '/'): JSONResponse {
-		return $this->answer(fn () => $this->files->listing($this->userId, $path));
+		return $this->answer(fn () => $path === '' ? ['path' => '', 'items' => $this->files->recent($this->userId)] : $this->files->listing($this->userId, $path));
 	}
 
 	#[NoAdminRequired]

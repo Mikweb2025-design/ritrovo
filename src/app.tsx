@@ -5,9 +5,10 @@ import { Composer } from './composer'
 import { Token } from './hall'
 import { HomeView, isPast, useHome } from './home'
 import type { Call } from './media/call'
-import { boot, t, url, when } from './nc'
+import { asset, boot, t, url, when } from './nc'
 import { ApiError, RoomConn, call as api, keep } from './room'
 import { RoomView } from './roomview'
+import { portrait } from './portrait'
 import { badge, listen, pushed, ready } from './pwa'
 import type { HomeRoom, Person, Talk } from './types'
 import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui'
@@ -15,8 +16,15 @@ import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui
 const start = boot()
 type Kit = typeof import('./incall')
 let kit: Kit | null = null, coming: Promise<Kit> | null = null
+declare const __CALLCSS__: string
+/** The look of a call is as large as the look of everything else together, so it comes with the call. */
+const dress = () => new Promise<void>((ok, no) => {
+	const l = document.createElement('link')
+	l.rel = 'stylesheet'; l.href = `${asset('css/call.css')}?v=${__CALLCSS__}`; l.onload = () => ok(); l.onerror = () => { l.remove(); no(new Error('css')) }
+	document.head.append(l)
+})
 /** Fetched once, tried again if the line was down. */
-const fetchKit = () => coming ??= import('./incall').then((k) => (kit = k), (e) => { coming = null; throw e })
+const fetchKit = () => coming ??= Promise.all([import('./incall'), dress()]).then(([k]) => (kit = k), (e) => { coming = null; throw e })
 // The call covers the whole page, so it lives outside the content area of Nextcloud.
 const chatPart = () => import('./chat').then((m) => m.ChatView)
 if (start.uid) ready()
@@ -34,7 +42,7 @@ function Rooms({ rooms, active, open, plan, close }: { rooms: HomeRoom[], active
 	const list = rooms.filter((r) => r.token !== active && (q ? r.name.toLowerCase().includes(q.toLowerCase()) : !isPast(r))).slice(0, 30)
 	return <nav class="rtv-nav" aria-label={t('Other rooms')} ref={box}>
 		<input type="search" ref={focus as any} value={q} placeholder={t('Find a room')} aria-label={t('Find a room')} onInput={(e) => setQ(e.currentTarget.value)} />
-		{list.length ? <ul>{list.map((r) => <li key={r.token}><button onClick={() => { close(); open(r.token) }}><Token points={r.points} hue={r.hue} live={!!r.live} size={38} /><span><b>{r.name}</b><small>{r.live ? t('Live now') : r.kind === 'meeting' ? when(r.startsAt) : ''}</small></span>{r.unread > 0 && <em>{r.unread > 99 ? '99+' : r.unread}</em>}</button></li>)}</ul> : <p class="none">{q ? t('No room with this name.') : t('This is your only room.')}</p>}
+		{list.length ? <ul>{list.map((r) => <li key={r.token}><button onClick={() => { close(); open(r.token) }}><Token pic={portrait(r.token, r.picture)} points={r.points} hue={r.hue} live={!!r.live} size={38} /><span><b>{r.name}</b><small>{r.live ? t('Live now') : r.kind === 'meeting' ? when(r.startsAt) : ''}</small></span>{r.unread > 0 && <em>{r.unread > 99 ? '99+' : r.unread}</em>}</button></li>)}</ul> : <p class="none">{q ? t('No room with this name.') : t('This is your only room.')}</p>}
 		<button class="rtv-btn" onClick={() => { close(); plan() }}><Icon name="plus" />{t('Plan a meeting')}</button>
 	</nav>
 }
@@ -76,11 +84,13 @@ function App() {
 	// Beside the chat the call can wait until the browser has nothing better to do.
 	const [calm, setCalm] = useState(false)
 	useEffect(() => { if (!here || !chat) return; const i = setTimeout(() => setCalm(true), 4000); return () => clearTimeout(i) }, [here, chat])
-	useEffect(() => { if (pre || (here && (!chat || calm))) fetchKit().then(() => draw((x) => x + 1), () => { if (pre) { setPre(false); toast(stale()) } }) }, [here, pre, chat, calm])
+	const again = useRef(0), [tries, setTries] = useState(0)
+	useEffect(() => { if (pre || (here && (!chat || calm))) fetchKit().then(() => draw((x) => x + 1), () => { if (pre) { setPre(false); toast(stale()) } else if (here) again.current = window.setTimeout(() => setTries((x) => x + 1), 8000) }); return () => clearTimeout(again.current) }, [here, pre, chat, calm, tries])
 	const wantCall = useRef(location.hash === '#call')
 	const { home, load } = start.uid ? useHome(!token && !chat, chat) : { home: null, load: () => {} }
 	const callRef = useRef<{ call: Call | null, conn: RoomConn | null }>({ call: null, conn: null })
 	callRef.current = { call, conn: callConn }
+	useEffect(() => { const h = (e: Event) => toast(t('“{name}” was not sent. Open the conversation to try again.', { name: (e as CustomEvent).detail })); addEventListener('rtv-unsent', h); return () => removeEventListener('rtv-unsent', h) }, [])
 	/** The livestream this window has already been in; it does not pull anybody back in. */
 	const [seen, setSeen] = useState(0)
 	const shown = useRef<RoomConn | null>(null); shown.current = conn

@@ -25,6 +25,8 @@ const paths: Record<string, string> = {
 
 	pin: 'M9 3.500h6l-1 6.500 3.500 3.500h-11L10 10ZM12 13.500V21', star: 'M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8Z', copy: 'M9 9h11v11H9ZM5 15H4V4h11v1', forward: 'M15 7l5 5-5 5M20 12h-9a7 7 0 0 0-7 7', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM16 16l5 5', at: 'M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM15.500 8.500V13a2.500 2.500 0 0 0 5 0v-1a8.500 8.500 0 1 0-3.500 6.900', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 7.800h.01', mute: 'M6 16V11a6 6 0 0 1 9.500-4.900M18 11v5l1.500 2h-15ZM10 20.500h4M4 3.500 20 20.500', install: 'M7 3h10v18H7ZM12 7v6M9.500 11l2.500 2.500 2.500-2.500M11 18h2',
 	again: 'M4 5v5h5M4.600 10a8 8 0 1 1-.6 4M12 8.500V13l3 2', whisper: 'M3.500 12c2.500-4 5.500-4.500 7-3 1.500-1.500 4.500-1 7 3-2.500 4-4.500 5-7 5s-4.500-1-7-5ZM3.500 12h14M20 6.500l1.500-1.500M21 10h1.500', stars: 'M5 7l7 3 6-5M12 10l-2 8M12 10l7 6M3.500 7a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M10.500 10a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M16.500 5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M8.500 18.500a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M17.500 16.500a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0',
+	door: 'M13.500 4H5.500v16h8M10 12h10.500M17 8.500l3.500 3.500-3.500 3.500',
+	photo: 'M3.500 5.500h17v13h-17ZM3.500 16l5-5 4 4 2.500-2.500 5.500 5M15.500 9.500h.01', camera: 'M4 8h3.500L9 5.500h6L16.500 8H20v11H4ZM12 16.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400Z',
 	sword: 'M12 2.200v3M8 7.200h8M12 7.200v12l-1.600-2.200V7.200M12 19.200l1.600-2.200V7.200', board: 'M3 4.500h18v12H3ZM8 21l4-4.500 4 4.500M7 12.500c2-4 3.500-4 5-1.500s3 2 5-2', poll: 'M5 20v-7h3.500v7ZM10.300 20V5h3.500v15ZM15.600 20v-10h3.500v10Z', ear: 'M7 9.500a5 5 0 0 1 10 0c0 3.500-3.500 4-3.500 7a2.700 2.700 0 0 1-5 1.300M9.700 9.700a2.300 2.300 0 0 1 4.600 0c0 1.500-1.300 1.800-1.800 3', float: 'M3 5h18v14H3ZM13 12h6v5h-6ZM6 8l4 4M10 8.500V12H6.500', front: 'M3 4h18v12H3ZM12 21a4 4 0 0 1 8 0M16 16.500a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400Z',
 	chair: 'M7.500 13V5.500a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2V13M5 13h14v3.500H5zM6.500 16.500v4M17.500 16.500v4M10 7.500h4',
 	cast: 'M12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM7.500 16.500a6.300 6.300 0 0 1 0-9M16.500 7.500a6.300 6.300 0 0 1 0 9M4.700 19.300a10.300 10.300 0 0 1 0-14.600M19.300 4.700a10.300 10.300 0 0 1 0 14.600',
@@ -63,9 +65,9 @@ export function Modal({ title, onClose, children, wide }: { title: string, onClo
 		window.addEventListener('keydown', esc)
 		return () => { window.removeEventListener('keydown', esc); d.close() }
 	}, [])
-	return <dialog ref={ref} class={'rtv-modal' + (wide ? ' wide' : '')} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => { if (e.target === ref.current) onClose() }}>
+	return <dialog ref={ref} class={'rtv-modal' + (wide ? ' wide' : '')} aria-label={title} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }} onMouseDown={(e) => { if (e.target === ref.current) onClose() }}>
 		<div class="in">
-			<header><h2>{title}</h2><button class="rtv-ib" aria-label={t('Close')} onClick={onClose}><Icon name="x" /></button></header>
+			<header><h2>{title}</h2><button type="button" class="rtv-ib" aria-label={t('Close')} onClick={onClose}><Icon name="x" /></button></header>
 			{children}
 		</div>
 	</dialog>
@@ -97,7 +99,7 @@ const messages: Record<string, () => string> = {
 	horn_rest: () => t('The horn has just been blown for them. Give them a minute.'), sealed: () => t('This decision is sealed. Only a moderator can delete it.'), alone: () => t('A seal needs at least two people at the table.'), seal_running: () => t('Another decision is being sealed right now.'),
 	knight_what: () => t('Say in one sentence what he shall challenge.'), knight_here: () => t('The black knight is already here.'), ai_failed: () => t('The AI service did not answer. Try again in a moment.'),
 	two_sides: () => t('A joust needs two different proposals.'), joust_running: () => t('A joust is already running.'), joust_alone: () => t('A joust needs at least two people at the table.'), nobody_chose: () => t('Nobody has chosen a side yet.'),
-	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), name_missing: () => t('A name is missing.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
+	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), name_missing: () => t('A name is missing.'),	still_planned: () => t('A meeting of this room is still in your calendar. Call it off first, then you can leave.'), no_picture: () => t('This picture can not be opened. Please take another one.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
 }
 export const explain = (e: unknown) => (messages[(e as any)?.key] ?? (() => t('That did not work. Please try again.')))()
 /** A number that runs to its new value, so a shorter meeting is seen getting shorter. */

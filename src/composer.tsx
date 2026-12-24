@@ -17,15 +17,15 @@ export function PeoplePicker({ value, set, exclude = [] }: { value: Person[], se
 		return () => clearTimeout(i)
 	}, [q, open])
 	const list = hits.filter((h) => !value.some((v) => v.id === h.id) && !exclude.includes(h.id)).slice(0, 7)
-	const add = (p: Person) => { set([...value, p]); setQ('') }
+	const add = (p: Person) => { set([...value, p]); setQ(''); setOpen(false) } // the list would cover what comes next; a click or a letter brings it back
 	return <div class="rtv-people">
 		{value.map((p) => <span class="chip" key={p.id}><Avatar id={p.group ? '' : p.id} name={p.name} size={22} />{p.name}<button type="button" aria-label={t('Remove {name}', { name: p.name })} onClick={() => set(value.filter((x) => x !== p))}><Icon name="x" /></button></span>)}
 		<input value={q} placeholder={value.length ? '' : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits"
-			onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onInput={(e) => setQ(e.currentTarget.value)}
+			onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onInput={(e) => { setQ(e.currentTarget.value); setOpen(true) }}
 			onKeyDown={(e) => {
-				if (e.key === 'ArrowDown') { e.preventDefault(); setAt(Math.min(at + 1, list.length - 1)) }
+				if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setAt(Math.min(at + 1, list.length - 1)) }
 				if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, at - 1)) }
-				if (e.key === 'Enter' && list[at]) { e.preventDefault(); add(list[at]) }
+				if (e.key === 'Enter' && open && list[at]) { e.preventDefault(); add(list[at]) }
 				if (e.key === 'Backspace' && !q && value.length) set(value.slice(0, -1))
 			}} />
 		{open && list.length > 0 && <ul id="rtv-hits" role="listbox">{list.map((p, i) => <li key={p.id} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); add(p) }}><Avatar id={p.group ? '' : p.id} name={p.name} size={26} />{p.name}{p.group && <small>{t('Group')}</small>}</li>)}</ul>}

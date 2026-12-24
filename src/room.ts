@@ -16,6 +16,36 @@ export async function call<T = any>(method: string, path: string, body?: unknown
 	return data
 }
 
+/** Like `call`, for something heavy: says how far it is, and can be stopped. */
+function carry<T>(path: string, body: FormData, headers: Record<string, string>, far: (part: number) => void, stop: AbortSignal): Promise<T> {
+	return new Promise((ok, no) => {
+		const x = new XMLHttpRequest()
+		x.open('POST', url('/api' + path)); x.responseType = 'json'
+		for (const [k, v] of Object.entries({ requesttoken: csrf(), Accept: 'application/json', ...headers })) x.setRequestHeader(k, v)
+		x.upload.onprogress = (e) => { if (e.lengthComputable) far(e.loaded / e.total) }
+		x.onload = () => (x.status < 300 && x.response ? ok(x.response) : no(new ApiError(x.response?.error ?? (x.status === 413 ? 'too_big' : 'failed'), x.status)))
+		x.onerror = () => no(new ApiError('offline', 0)); x.onabort = () => no(new ApiError('stopped', 0))
+		stop.addEventListener('abort', () => x.abort())
+		// A connection that hangs must not hold up everything behind it.
+		let dog = 0
+		const alive = () => { clearTimeout(dog); dog = window.setTimeout(() => { x.onabort = () => no(new ApiError('offline', 0)); x.abort() }, 120000) }
+		x.upload.addEventListener('progress', alive); x.onloadend = () => clearTimeout(dog); alive()
+		x.send(body)
+	})
+}
+/** For what is sent past `call`. */
+export const csrfHeaders = (): Record<string, string> => ({ requesttoken: csrf(), Accept: 'application/json' })
+/** Files on the road, of all conversations. Whoever closes the window now would lose them, so the browser asks. */
+const road = new Set<number>()
+const wait = (e: BeforeUnloadEvent) => { e.preventDefault() }
+const onRoad = (id: number, on: boolean) => { const was = road.size; on ? road.add(id) : road.delete(id); if (!was && road.size) addEventListener('beforeunload', wait); else if (was && !road.size) removeEventListener('beforeunload', wait) }
+/** Something that is on its way to the server or did not get there. */
+export interface Parcel { file: File, src: string, w: number, h: number }
+interface Freight extends Parcel { stop: AbortController, thread: number, replyTo: number }
+
+/** Conversations that were left while files were still on their way, or did not get there. */
+const harbour = new Map<string, RoomConn>()
+
 /** What the conversations looked like when they were left: going back shows them at once, the news follow. */
 const kept = new Map<string, State>()
 export const keep = (token: string, s: State | null) => { kept.delete(token); if (s) kept.set(token, s); if (kept.size > 25) kept.delete(kept.keys().next().value!) }
@@ -58,6 +88,18 @@ export class RoomConn {
 	older: Message[] = []
 	/** Written here and still on the way to the server. Their numbers are negative. */
 	pending: Message[] = []
+	/** Files on their way, by the number of the message that stands for them. */
+	freight = new Map<number, Freight>()
+	/** Pictures that were just sent from here need not be fetched again. */
+	local = new Map<number, string>()
+	/** Films that were sent from here and need not be fetched. */
+	own = new Set<number>()
+	private road: Promise<unknown> = Promise.resolve()
+	/** The next one that looks after this conversation. */
+	private heir: RoomConn | null = null
+	private get keeper(): RoomConn { return this.heir ? this.heir.keeper : this }
+	/** Taken back while the server was already putting them in their place. */
+	private unwanted = new Set<string>()
 	/** A sent message keeps the place it was drawn in. */
 	keys = new Map<number, number>()
 	/** What is shown comes from the last visit and may be old. */
@@ -90,6 +132,8 @@ export class RoomConn {
 	constructor(public token: string) {
 		if (location.hostname === 'localhost') (window as any).__rtvConn = this // for the tests
 		window.addEventListener('pagehide', this.bye)
+		const old = harbour.get(token)
+		if (old) { harbour.delete(token); old.heir = this; this.pending = old.pending.filter((x) => old.freight.has(x.id)); this.freight = old.freight; this.road = old.road; this.unwanted = old.unwanted }
 		document.addEventListener('visibilitychange', this.wake)
 	}
 
@@ -98,7 +142,7 @@ export class RoomConn {
 	get headers(): Record<string, string> { return this.sid ? { 'X-RoundTable-Sid': this.sid, 'X-RoundTable-Key': this.key } : {} }
 	api<T = any>(method: string, path: string, body?: unknown) { return call<T>(method, `/r/${this.token}${path}`, body, this.headers) }
 	/** For answers that are not JSON. */
-	async fetch(path: string) { const r = await fetch(url(`/api/r/${this.token}${path}`), { headers: { requesttoken: csrf(), ...this.headers } }); if (!r.ok) throw new ApiError('file_gone', r.status); return r }
+	async fetch(path: string, signal?: AbortSignal) { const r = await fetch(url(`/api/r/${this.token}${path}`), { signal, headers: { requesttoken: csrf(), ...this.headers } }); if (!r.ok) throw new ApiError('file_gone', r.status); return r }
 	hurry = 0
 	private gone = new Map<string, number>()
 	private minuted = 0
@@ -172,10 +216,11 @@ export class RoomConn {
 	/** The others' way of hearing about it can be faster than the answer to the sender: then the real one takes the place of the drawn one. */
 	private arrived(news: Message[]) {
 		for (const m of news) {
-			if (!this.pending.length) return
+			if (m.actor === this.me && m.meta?.album && this.unwanted.delete(m.meta.album + '/' + m.meta.n)) { this.api('DELETE', `/messages/${m.id}`).then(() => this.poke()).catch(() => {}); continue }
+			if (!this.pending.length) continue
 			if (this.keys.has(m.id) || m.actor !== this.me || m.at < this.pending[0].at - 60) continue
-			const p = this.pending.find((x) => x.body === m.body && x.thread === m.thread && x.replyTo === m.replyTo)
-			if (p) { this.keys.set(m.id, p.id); this.pending = this.pending.filter((x) => x !== p) }
+			const p = this.pending.find((x) => x.kind === m.kind && (m.kind === 'file' ? !!m.meta?.album && x.meta.album === m.meta.album && x.meta.n === m.meta.n : x.body === m.body) && x.thread === m.thread && x.replyTo === m.replyTo)
+			if (p) { this.landed(p.id, m.id); this.keys.set(m.id, p.id); this.pending = this.pending.filter((x) => x !== p) }
 		}
 	}
 
@@ -200,6 +245,55 @@ export class RoomConn {
 		this.poke()
 		if (thread) this.soon()
 	}
+
+	/** Sends files. They stand in the conversation at once and fill up while they travel, one after the other. */
+	send(parcels: Parcel[], replyTo = 0, thread = 0) {
+		const s = this.state!, album = Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => (x % 36).toString(36)).join('')
+		const all = parcels.map((p, n) => {
+			const id = -Date.now() - n - Math.random()
+			this.freight.set(id, { ...p, stop: new AbortController(), thread, replyTo: n ? 0 : replyTo })
+			return { id, actor: s.me.id, name: s.me.name, kind: 'file', body: p.file.name, meta: { mime: p.file.type || 'application/octet-stream', size: p.file.size, album, n, w: p.w, h: p.h, part: 0 }, replyTo: n ? 0 : replyTo, at: Math.floor(this.now()), edited: false, deleted: false, reacts: [], thread, pinned: false, ends: 0, replies: null } as Message
+		})
+		this.pending = [...this.pending, ...all]
+		this.emit()
+		for (const m of all) this.ship(m.id)
+	}
+	private mark(id: number, more: object) { this.pending = this.pending.map((x) => (x.id === id ? { ...x, meta: { ...x.meta, ...more } } : x)); this.emit() }
+	private landed(from: number, to: number) { const f = this.freight.get(from); if (f?.src) { this.local.set(to, f.src); if (f.file.type.startsWith('video/')) this.own.add(to) } this.freight.delete(from) }
+	/** Sends one of them, again if it did not work before. */
+	ship(id: number) {
+		const m = this.pending.find((x) => x.id === id), f = this.freight.get(id)
+		if (!m || !f) return
+		if (f.stop.signal.aborted) f.stop = new AbortController()
+		this.mark(id, { part: 0, bad: '' })
+		onRoad(id, true)
+		this.road = Promise.all([this.road, this.line]).then(async () => {
+			// Whoever looks after the conversation by then: somebody may have left it and come back.
+			const at = () => this.keeper
+			if (!at().freight.has(id) || f.stop.signal.aborted) return onRoad(id, false)
+			const d = new FormData()
+			for (const [k, v] of Object.entries({ album: m.meta.album, n: m.meta.n, w: f.w, h: f.h, thread: f.thread, replyTo: f.replyTo })) d.append(k, String(v))
+			d.append('file', f.file, f.file.name)
+			let shown = 0
+			try {
+				const got = await carry<Message>(`/r/${this.token}/upload`, d, at().headers, (part) => { if (part - shown > 0.04 || part === 1) { shown = part; at().mark(id, { part }) } }, f.stop.signal), c = at()
+				c.landed(id, got.id)
+				if (!c.keys.has(got.id)) c.keys.set(got.id, id)
+				c.pending = c.pending.filter((x) => x.id !== id)
+				c.add([got]); c.emit()
+				if (c.closed) { URL.revokeObjectURL(f.src); if (!c.freight.size) harbour.delete(c.token); return }
+				c.lively = Date.now(); c.poke()
+				if (f.thread) c.soon()
+			} catch (e) {
+				const c = at()
+				if (!c.freight.has(id)) return
+				c.mark(id, { bad: e instanceof ApiError ? e.key : 'failed' })
+				if (c.closed) dispatchEvent(new CustomEvent('rtv-unsent', { detail: m.body }))
+			} finally { onRoad(id, false) }
+		})
+	}
+	/** Not after all. */
+	drop(id: number) { const f = this.freight.get(id), m = this.pending.find((x) => x.id === id); if (m && !m.meta.bad && m.meta.part > 0) this.unwanted.add(m.meta.album + '/' + m.meta.n); this.freight.delete(id); f?.stop.abort(); if (f?.src) URL.revokeObjectURL(f.src); this.pending = this.pending.filter((x) => x.id !== id); this.emit() }
 
 	/** Shows a change of a message before the server has confirmed it. */
 	touch(id: number, change: (m: Message) => Message) {
@@ -325,6 +419,9 @@ export class RoomConn {
 		clearTimeout(this.timer); clearTimeout(this.nudging)
 		window.removeEventListener('pagehide', this.bye)
 		document.removeEventListener('visibilitychange', this.wake)
+		// What is still on its way arrives all the same; a member needs no open window for that.
+		if (this.freight.size) harbour.set(this.token, this)
+		this.local.forEach((x) => URL.revokeObjectURL(x)); this.local.clear()
 		this.bye()
 		this.subs.clear()
 	}

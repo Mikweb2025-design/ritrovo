@@ -16,7 +16,7 @@ export const asset = (p: string) => {
 }
 export const token = () => OC.requestToken
 
-export function boot(): { token: string, uid: string | null, name: string, chat?: boolean, chats?: { chats: import('./types').Talk[], unread: number } | null } {
+export function boot(): { token: string, uid: string | null, name: string, chat?: boolean, max?: number, chats?: { chats: import('./types').Talk[], unread: number } | null } {
 	const el = document.getElementById('initial-state-roundtable-boot') as HTMLInputElement | null
 	try {
 		return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(el!.value), (c) => c.charCodeAt(0))))

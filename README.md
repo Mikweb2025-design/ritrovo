@@ -23,9 +23,9 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![Read it or hear it in your language](docs/store/follow.jpg) | ![See who answers whom](docs/store/stars.jpg) |
 | ![One click in your calendar](docs/store/calendar.jpg) | ![The meeting notes write themselves](docs/store/minutes.jpg) |
 | ![What was that? Hear the last seconds again](docs/store/again.jpg) | ![Whisper to one person](docs/store/whisper.jpg) |
-| ![Groups come back with results](docs/store/groups.jpg) | |
+| ![Groups come back with results](docs/store/groups.jpg) | ![Photos straight from your phone](docs/store/photos.jpg) |
 
-- **A chat that is an app on your phone.** Private conversations, groups and threads, files, voice messages, send later, messages that disappear, search across everything, and a call or a meeting link with one click. Install it on iPhone, Android or a computer straight from the page; new messages arrive even when it is closed.
+- **A chat that is an app on your phone.** Private conversations, groups and threads, photos straight from your phone, files, voice messages, send later, messages that disappear, search across everything, and a call or a meeting link with one click. Install it on iPhone, Android or a computer straight from the page; new messages arrive even when it is closed.
 - **A real round table.** Every room is a hall in three dimensions, with coloured windows and candle light: the topics lie on the table, as wide as their minutes, and everybody has a throne around it.
 - **The bridge of languages.** One phone on the table, two people, two languages. Each speaks into their half; the other one reads and hears it in their own language. The voice belongs to the phone itself.
 - **Runes.** Touch a word in the captions you do not know, and only you get it explained, in your language.

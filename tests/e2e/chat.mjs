@@ -57,7 +57,7 @@ await step('what one can do with a message', async () => {
 	await say(A, 'to delete'); await sees(A, 'to delete'); await menu(A, 'to delete', 'Delete'); ok('deleted', await sees(A, 'Deleted message'))
 })
 await step('files, voice, meeting link, later', async () => {
-	await P.locator('.main input[type=file]').setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('the plan') }); ok('a file', await P.locator('.main .rtv-file', { hasText: 'plan' }).waitFor({ timeout: 9000 }).then(() => true, () => false))
+	await P.locator('.main input.any').setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('the plan') }); await P.locator('.rtv-tray li:not(.add)').waitFor(); await P.locator('.rtv-chat .send').click(); ok('a file', await P.locator('.main .rtv-file', { hasText: 'plan' }).waitFor({ timeout: 9000 }).then(() => true, () => false))
 	await P.getByRole('button', { name: 'Record a voice message' }).click(); await P.locator('.rtv-rec').waitFor(); await wait(2600); await shot(A, '4-rec'); await P.getByRole('button', { name: 'Send the voice message' }).click()
 	ok('a voice message', await S.page.locator('.rtv-voice').waitFor({ timeout: 12000 }).then(() => true, () => false)); await S.page.getByRole('button', { name: 'Play the voice message' }).click(); await wait(1200); ok('it can be heard', await S.page.evaluate(() => { const i = document.querySelector('.rtv-voice input'); return +i.value > 0 }))
 	await P.getByRole('button', { name: 'Add something' }).click(); await shot(A, '5-plus'); await P.getByRole('menuitem', { name: 'Link to a video call' }).click(); ok('a link to a video call', await S.page.locator('.rtv-meet').first().waitFor({ timeout: 9000 }).then(() => true, () => false))

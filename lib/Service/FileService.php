@@ -15,12 +15,34 @@ use OCP\Files\Storage\ISharedStorage;
 
 /** Files shown in a room stay where they are. The room reads them through the person who shared them. */
 class FileService {
-	public const MAX_UPLOAD = 200 * 1024 * 1024;
+	private const MAX_UPLOAD = 1024 * 1024 * 1024;
 
 	public function __construct(
 		private IRootFolder $root,
 		private MinutesService $minutes,
 	) {
+	}
+
+	/** What this server takes in one piece. */
+	public static function limit(): int {
+		$php = (int)\OCP\Util::uploadLimit();
+		return $php > 0 ? min(self::MAX_UPLOAD, $php) : self::MAX_UPLOAD;
+	}
+
+	/** What somebody had in hand last, wherever it lies. @return list<array> */
+	public function recent(string $uid): array {
+		$items = [];
+		foreach ($this->root->getUserFolder($uid)->getRecent(60) as $n) {
+			if ($n instanceof File && !str_starts_with($n->getName(), '.') && $this->mayShare($n)) {
+				$items[] = $this->item($n);
+			}
+		}
+		return array_slice($items, 0, 48);
+	}
+
+	private function item($n): array {
+		return ['id' => $n->getId(), 'name' => $n->getName(), 'dir' => $n instanceof Folder, 'size' => $n->getSize(), 'at' => $n->getMTime(),
+			'mime' => $n->getMimetype(), 'ok' => $n instanceof Folder || $this->mayShare($n)];
 	}
 
 	/** @return array{path:string,items:list<array>} */
@@ -39,8 +61,7 @@ class FileService {
 			if (str_starts_with($n->getName(), '.')) {
 				continue;
 			}
-			$items[] = ['id' => $n->getId(), 'name' => $n->getName(), 'dir' => $n instanceof Folder, 'size' => $n->getSize(), 'at' => $n->getMTime(),
-				'mime' => $n->getMimetype(), 'ok' => $n instanceof Folder || $this->mayShare($n)];
+			$items[] = $this->item($n);
 		}
 		usort($items, fn ($a, $b) => [$b['dir'], 0] <=> [$a['dir'], 0] ?: strnatcasecmp($a['name'], $b['name']));
 		return ['path' => $home->getRelativePath($node->getPath()) ?? '/', 'items' => array_slice($items, 0, 1000)];
@@ -76,7 +97,7 @@ class FileService {
 		if (($up['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($up['tmp_name'])) {
 			throw new Refused('upload_failed', 400);
 		}
-		if ($up['size'] > self::MAX_UPLOAD) {
+		if ($up['size'] > self::limit()) {
 			throw new Refused('too_big', 413);
 		}
 		$folder = $this->minutes->folder($uid, $room['name']);

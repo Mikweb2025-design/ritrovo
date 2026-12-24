@@ -81,6 +81,8 @@ class PageController extends Controller {
 			'id' => $home, 'name' => 'Round Table Chat', 'short_name' => 'Round Table', 'start_url' => $home, 'scope' => ($this->urls->getWebroot() ?: '') . '/', 'display' => 'standalone',
 			'background_color' => '#12142b', 'theme_color' => '#12142b', 'categories' => ['productivity', 'social'],
 			'icons' => [$icon(192, 'any'), $icon(512, 'any'), $icon(512, 'maskable')],
+			// Photos from the gallery of a phone, straight into a conversation. The worker takes them in.
+			'share_target' => ['action' => $home . '/shared', 'method' => 'POST', 'enctype' => 'multipart/form-data', 'params' => ['title' => 'title', 'text' => 'text', 'url' => 'url', 'files' => [['name' => 'files', 'accept' => ['*/*']]]]],
 			'shortcuts' => [['name' => 'Round Table', 'url' => $this->urls->linkToRoute('roundtable.page.index')]],
 		], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), 200, ['Content-Type' => 'application/manifest+json']);
 		$r->cacheFor(3600);
@@ -108,7 +110,7 @@ class PageController extends Controller {
 
 	private function app(string $token, bool $chat = false): Response {
 		$u = $this->session->getUser();
-		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName(), 'chat' => $chat, 'chats' => $chat && $u !== null ? $this->list($u->getUID()) : null]);
+		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName(), 'chat' => $chat, 'max' => \OCA\RoundTable\Service\FileService::limit(), 'chats' => $chat && $u !== null ? $this->list($u->getUID()) : null]);
 		Util::addStyle(Application::APP_ID, 'roundtable');
 		Util::addScript(Application::APP_ID, 'roundtable-main');
 		return $this->prepare(new TemplateResponse(Application::APP_ID, 'main'));

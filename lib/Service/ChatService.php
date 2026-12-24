@@ -91,7 +91,7 @@ class ChatService {
 				continue;
 			}
 			$with = $others[$r['id']] ?? '';
-			$out[] = ['token' => $r['token'], 'kind' => $r['kind'], 'hue' => $r['hue'], 'name' => $with !== '' ? $this->rooms->name($with) : $this->rooms->nameFor($r, $uid), 'with' => $with, 'self' => $r['kind'] === 'direct' && $with === '' && !empty($r['pair']),
+			$out[] = ['token' => $r['token'], 'kind' => $r['kind'], 'hue' => $r['hue'], 'picture' => $r['picture'] ?? '', 'name' => $with !== '' ? $this->rooms->name($with) : $this->rooms->nameFor($r, $uid), 'with' => $with, 'self' => $r['kind'] === 'direct' && $with === '' && !empty($r['pair']),
 				'status' => $status[$with] ?? null, 'unread' => $unread[$r['id']] ?? 0, 'notify' => $this->level($r, $me), 'fav' => $me['fav'] > 0, 'live' => isset($calls[$r['id']]),
 				'at' => $m['created_at'] ?? $r['created_at'],
 				'last' => $m === null ? null : ['id' => $m['id'], 'mine' => $m['actor'] === $uid, 'name' => str_starts_with($m['actor'], 'guest:') ? $m['actor_name'] : $this->rooms->name($m['actor']), 'kind' => $m['kind'], 'body' => mb_substr($m['body'], 0, 160), 'voice' => str_contains($m['meta'], '"voice"')]];
@@ -114,6 +114,17 @@ class ChatService {
 		return in_array($member['notify'], ['all', 'mention', 'none'], true) ? $member['notify'] : ($room['kind'] === 'direct' ? 'all' : 'mention');
 	}
 
+	/** Another picture that was sent together with this one, or, with its number, the very same. */
+	public function sibling(array $room, Actor $me, string $album, ?int $n = null, int $not = 0): ?array {
+		foreach ($this->db->all('rtv_messages', ['room_id' => $room['id'], 'actor' => $me->id, 'kind' => 'file'], 'id', true, 60) as $m) {
+			$meta = json_decode($m['meta'], true) ?: [];
+			if ((int)$m['id'] !== $not && !$m['deleted'] && ($meta['album'] ?? '') === $album && ($n === null || ($meta['n'] ?? 0) === $n)) {
+				return $m;
+			}
+		}
+		return null;
+	}
+
 	/** Says something in a room and tells those who are not looking. */
 	public function say(array $room, Actor $me, string $kind, string $body, array $meta = [], int $replyTo = 0, int $thread = 0): int {
 		if ($thread > 0) {
@@ -124,7 +135,12 @@ class ChatService {
 		if ($thread > 0) {
 			$this->db->bump($room['id']); // the first message shows how many answered
 		}
-		$this->tell($room, $me, $id, isset($meta['voice']) ? '🎤 ' . gmdate('i:s', (int)$meta['voice']) : ($kind === 'file' ? '📎 ' . $body : $body), $replyTo, $thread);
+		if (isset($meta['album']) && $this->sibling($room, $me, $meta['album'], null, $id) !== null) {
+			// Ten photos are one message, not ten calls for attention.
+			$this->wave($room, array_column($this->db->all('rtv_members', ['room_id' => $room['id']]), 'uid'));
+			return $id;
+		}
+		$this->tell($room, $me, $id, isset($meta['voice']) ? '🎤 ' . gmdate('i:s', (int)$meta['voice']) : ($kind === 'file' ? (str_starts_with((string)($meta['mime'] ?? ''), 'image/') ? '📷 ' : '📎 ') . $body : $body), $replyTo, $thread);
 		return $id;
 	}
 
