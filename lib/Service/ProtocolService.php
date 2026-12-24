@@ -199,7 +199,7 @@ class ProtocolService {
 			array_map(fn ($b) => ['question', $b, '', ''], $x['open']));
 		$this->db->transaction(function () use ($room, $call, $x, $rows): void {
 			// Written again: the old ones go, except those somebody has already taken into their task list.
-			$this->db->delete('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'], 'actor' => self::WRITER, 'task_uri' => '']);
+			$this->db->delete('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'], 'actor' => self::WRITER, 'task_uri' => '', 'replaced_by' => 0]);
 			$kept = array_column($this->db->all('rtv_moments', ['call_id' => $call['id'], 'actor' => self::WRITER]), 'body');
 			foreach ($rows as [$kind, $body, $who, $due]) {
 				if (!in_array($body, $kept, true)) {

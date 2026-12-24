@@ -179,8 +179,14 @@ class SpeechService {
 	}
 
 	private function sane(string $text): string {
-		$text = trim(RoomService::clean($text, 8000));
+		$text = self::unstuck(trim(RoomService::clean($text, 8000)));
 		return preg_match(self::GHOSTS, $text) || !preg_match('/[\p{L}\p{N}]/u', $text) ? '' : $text;
+	}
+
+	/** Recognition gets stuck now and then and writes the same few words over and over. Nobody says anything eight times in a row. */
+	public static function unstuck(string $text): string {
+		$rest = preg_replace('/(?<![\p{L}\p{N}])((?:[\p{L}\p{N}\'’]++[^\p{L}\p{N}]++){1,6}?)(?:\1){7,}/iu', '', $text . ' ');
+		return $rest === null || $rest === $text . ' ' ? $text : (preg_replace('/^[\s,;–—-]+|[\s,;–—-]+$/u', '', $rest) ?? '');
 	}
 
 	/** In silence, recognition likes to read its hints aloud. */

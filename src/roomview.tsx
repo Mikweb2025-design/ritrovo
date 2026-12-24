@@ -9,6 +9,7 @@ import type { Call } from './media/call'
 import type { Line, Message, Moment, Person, Point, State } from './types'
 import { Avatar, Icon, Modal, Switch, attempt, toast, useNow } from './ui'
 import { canTranslate, home, languages, mine, prepare, asker, useReading, type Readable } from './lang'
+import { AskMerlin } from './merlin'
 import { Poster } from './poster'
 import { Viewer, save, viewable } from './viewer'
 
@@ -195,7 +196,7 @@ export const kindOf = (k: Moment['kind']) => ({ icon: KIND[k][0], label: KIND[k]
 
 export function MomentRow({ m, conn, me }: { m: Moment, conn: RoomConn, me: string }) {
 	const k = kindOf(m.kind)
-	return <li class={'rtv-mom ' + m.kind}><Icon name={k.icon} /><div><small>{k.label} · {m.name} · {time(m.at)}</small><p>{m.body}</p>{m.assigneeName && <small class="who"><Avatar id={m.assignee} name={m.assigneeName} size={18} />{m.assigneeName}{m.due && ` · ${m.due}`}{m.inTasks && ` · ${t('in the task list')}`}</small>}</div>
+	return <li class={'rtv-mom ' + m.kind + (m.replaced ? ' gone' : '')}><Icon name={k.icon} /><div><small>{k.label} · {m.name} · {time(m.at)}{m.replaced && ` · ${t('replaced by a newer decision')}`}</small><p>{m.body}</p>{m.assigneeName && <small class="who"><Avatar id={m.assignee} name={m.assigneeName} size={18} />{m.assigneeName}{m.due && ` · ${m.due}`}{m.inTasks && ` · ${t('in the task list')}`}</small>}</div>
 		{m.assignee && m.assignee === me && !m.inTasks && <button class="rtv-btn s" onClick={() => attempt(async () => { const r = await api('POST', `/tasks/${m.id}`); toast(r.added ? t('Added to your tasks') : t('You have no task list yet. Open the Tasks app once to create one.')); await conn.refresh() })}>{t('To my tasks')}</button>}
 		{(m.actor === me || conn.moderator) && <button class="rtv-ib" aria-label={t('Delete')} onClick={() => attempt(() => conn.act('DELETE', `/moments/${m.id}`))}><Icon name="x" /></button>}</li>
 }
@@ -296,10 +297,11 @@ function Protocol({ conn, s }: { conn: RoomConn, s: State }) {
 export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 	const [kind, setKind] = useState<Moment['kind'] | ''>('')
 	const groups = useMemo(() => { const g = new Map<number, Moment[]>(); [...s.moments].reverse().forEach((m) => g.set(m.callId, [...(g.get(m.callId) ?? []), m])); return [...g] }, [s.moments])
-	const [poster, setPoster] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
+	const [ask, setAsk] = useState(false), [poster, setPoster] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
 	return <div class="rtv-minutes">
 		{poster > 0 && <Poster conn={conn} s={s} call={poster} onClose={() => setPoster(0)} />}
 		<Marker conn={conn} s={s} kind={kind} setKind={setKind} />
+		{conn.member && <button class="rtv-merl" onClick={() => setAsk(true)}><i /><span><b>{t('What did we decide about …?')}</b><small>{t('Merlin knows every decision from your rooms.')}</small></span></button>}{ask && <AskMerlin conn={conn} close={() => setAsk(false)} />}
 		<Protocol conn={conn} s={s} />
 		{s.rounds.filter((r) => r.state === 'revealed').slice(-3).reverse().map((r) => <div class="rtv-card" key={'r' + r.id}><small>{t('Silent round')}</small><h3>{r.question}</h3><ul class="answers">{r.answers.map((a, i) => <li key={i}><b>{a.name}</b> {a.body}</li>)}</ul></div>)}
 		{groups.length === 0 && <p class="none">{t('What you decide, what has to be done and what stays open collects here. After the call it becomes the meeting notes, mailed to everybody.')}</p>}

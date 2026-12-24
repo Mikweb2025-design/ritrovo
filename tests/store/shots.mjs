@@ -55,6 +55,17 @@ const parts = {
 		await P.mouse.move(800, 896); await sleep(1200); await shot(A, 'follow')
 		await api(A, 'DELETE', '/r/' + r.token); await Promise.all(all.map((p) => p.close()))
 	},
+	async merlin() {
+		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A] = all; await A.app()
+		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'] }), php = (...a) => execFileSync('docker', ['exec', '-u', 'www-data', 'nc-ritrovo', 'php', '/tmp/merlin.php', ...a])
+		execFileSync('docker', ['cp', '-q', new URL('../e2e/merlin.php', import.meta.url).pathname, 'nc-ritrovo:/tmp/merlin.php']); php('ai')
+		php('old', r.token, '20', 'The lanterns along the harbour wall will be gold.', 'I would say gold lanterns along the harbour wall, that looks warm on the water.')
+		for (const p of all) await enter(p, r.token)
+		for (const p of all) { await p.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 4 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 }); await p.page.evaluate(() => { window.__rtvCall.writeMe = false }) }
+		await api(A, 'POST', `/r/${r.token}/transcript`, { on: true }); await A.page.locator('.tell button', { hasText: 'Fine' }).click(); await A.page.locator('.rtv-caps').getByRole('button', { name: 'Close the captions' }).click().catch(() => {})
+		await sleep(1500); php('say', r.token, 'Marco', 'I think we should make the lanterns blue, blue fits the harbour much better.'); await A.page.locator('.rtv-merlin').waitFor({ timeout: 25000 }); await A.page.mouse.move(800, 896); await sleep(3500); await shot(A, 'merlin')
+		await api(A, 'DELETE', '/r/' + r.token); php('noai'); await Promise.all(all.map((p) => p.close()))
+	},
 	async chair() {
 		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S, J] = all; await A.app()
 		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'], points: [{ title: 'Stage', minutes: 15 }, { title: 'Boats', minutes: 10 }] })

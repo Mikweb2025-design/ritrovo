@@ -3,7 +3,7 @@ export interface Point { id: number, title: string, minutes: number, owner: stri
 export interface Film { id: number, actor: string, name: string, seconds: number, at: number, body: string, lang: string }
 /** Left by somebody who can not come, for one topic. */
 export interface Chair extends Film { pointId: number, playedAt: number, answers: Film[] }
-export interface Moment { id: number, callId: number, pointId: number, kind: 'decision' | 'task' | 'question' | 'note', body: string, assignee: string, assigneeName: string, due: string, name: string, actor: string, at: number, inTasks: boolean }
+export interface Moment { id: number, callId: number, pointId: number, kind: 'decision' | 'task' | 'question' | 'note', body: string, assignee: string, assigneeName: string, due: string, name: string, actor: string, at: number, inTasks: boolean, replaced: boolean }
 export interface Round { id: number, callId: number, question: string, state: 'open' | 'revealed', at: number, count: number, mine: string | null, answers: { name: string, body: string }[] }
 export interface Message { id: number, actor: string, name: string, kind: 'text' | 'file' | 'system', body: string, meta: any, replyTo: number, at: number, edited: boolean, deleted: boolean, reacts: { e: string, by: string[] }[] }
 export interface Member { id: string, name: string, role: 'owner' | 'moderator' | 'member' }

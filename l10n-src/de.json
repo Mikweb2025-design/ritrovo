@@ -961,5 +961,31 @@
  "_%n answer_::_%n answers_": [
   "%n Antwort",
   "%n Antworten"
- ]
+ ],
+ "Now everybody sees it.": "Jetzt sehen es alle.",
+ "{name} shows a decision from an earlier meeting": "{name} zeigt eine Entscheidung aus einer früheren Besprechung",
+ "Merlin remembers: you decided otherwise": "Merlin erinnert sich: Ihr hattet anders entschieden",
+ "Merlin remembers: you have decided this before": "Merlin erinnert sich: Das habt ihr schon entschieden",
+ "The new decision takes the place of the old one.": "Die neue Entscheidung ersetzt die alte.",
+ "Now": "Jetzt",
+ "Why": "Warum",
+ "What is decided now?": "Was gilt jetzt?",
+ "It still stands": "Es gilt weiter",
+ "Decide anew": "Neu entscheiden",
+ "This comes from another room. The others only see it if you show it.": "Das kommt aus einem anderen Raum. Die anderen sehen es nur, wenn du es zeigst.",
+ "Shown": "Gezeigt",
+ "Show everybody": "Allen zeigen",
+ "From another room of yours. Only you see this.": "Aus einem anderen deiner Räume. Nur du siehst das.",
+ "Ask Merlin": "Merlin fragen",
+ "What did we decide about …?": "Was haben wir entschieden zu …?",
+ "For example: budget, colours, opening day": "Zum Beispiel: Budget, Farben, Eröffnung",
+ "Search in all decisions": "In allen Entscheidungen suchen",
+ "Nothing about this was decided yet.": "Dazu wurde noch nichts entschieden.",
+ "No decisions yet. They collect here by themselves, meeting after meeting.": "Noch keine Entscheidungen. Sie sammeln sich hier von selbst, Besprechung für Besprechung.",
+ "Into the ball": "In die Kugel",
+ "Remind me during the meeting": "Während der Besprechung erinnern",
+ "While the meeting is written down, Merlin listens and speaks up when something was decided before. Everybody only sees decisions from their own rooms.": "Solange mitgeschrieben wird, hört Merlin zu und meldet sich, wenn etwas schon entschieden wurde. Jeder sieht nur Entscheidungen aus den eigenen Räumen.",
+ "What was decided in earlier meetings.": "Was in früheren Besprechungen entschieden wurde.",
+ "replaced by a newer decision": "durch eine neuere Entscheidung ersetzt",
+ "Merlin knows every decision from your rooms.": "Merlin kennt jede Entscheidung aus deinen Räumen."
 }

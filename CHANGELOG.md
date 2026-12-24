@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 – 2026-12-24
+
+- New: **Merlin remembers**. While a meeting is written down, a crystal ball listens along. When the talk comes to something that was decided in an earlier meeting, it rises and shows the decision, the day, who was there and what was said back then in the original words
+- New: if what is being said contradicts the old decision, the ball turns stormy and names the difference. “It still stands” closes it, “Decide anew” writes down the new decision and marks the old one as replaced, “Show everybody” puts it on the table for visitors as well
+- New: ask the ball. “What did we decide about …?” searches every decision that still stands in all rooms you belong to: in the call under More or with the key O, and in the meeting notes
+- Everybody is only reminded of rooms they belong to themselves; visitors see nothing until a member shows it. Every person can switch the reminders off
+- Recognising contradictions needs the AI service that also writes the meeting notes. Without one, Merlin only speaks up when the words clearly match
+- Fixed: when speech recognition got stuck, the same word could fill the captions dozens of times
+
 ## 0.7.0 – 2026-12-24
 
 - New: **your chair speaks for you**. If you can not come, leave up to 90 seconds of video (or only your voice) for a topic. When the meeting gets to that topic your empty chair is offered to the table; one click and you speak to everybody at once, in a beam of light, with your words underneath and translated for whoever wants that

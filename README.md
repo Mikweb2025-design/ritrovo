@@ -8,15 +8,16 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 | | |
 |---|---|
-| ![Your chair speaks for you](docs/store/chair.jpg) | ![Living places and filters](docs/store/looks.jpg) |
-| ![Livestream with moderated questions](docs/store/stream.jpg) | ![The sword goes round](docs/store/sword.jpg) |
-| ![Stand in front of your slides](docs/store/front.jpg) | ![Agree now, meet less](docs/store/drops.jpg) |
-| ![A board for everybody](docs/store/board.jpg) | ![Read it or hear it in your language](docs/store/follow.jpg) |
-| ![See who answers whom](docs/store/stars.jpg) | ![One click in your calendar](docs/store/calendar.jpg) |
-| ![The meeting notes write themselves](docs/store/minutes.jpg) | ![A poster of every meeting](docs/store/poster.jpg) |
-| ![Quiet signs without a name](docs/store/signs.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
+| ![Merlin remembers what you decided](docs/store/merlin.jpg) | ![Your chair speaks for you](docs/store/chair.jpg) |
+| ![Living places and filters](docs/store/looks.jpg) | ![Livestream with moderated questions](docs/store/stream.jpg) |
+| ![The sword goes round](docs/store/sword.jpg) | ![Stand in front of your slides](docs/store/front.jpg) |
+| ![Agree now, meet less](docs/store/drops.jpg) | ![A board for everybody](docs/store/board.jpg) |
+| ![Read it or hear it in your language](docs/store/follow.jpg) | ![See who answers whom](docs/store/stars.jpg) |
+| ![One click in your calendar](docs/store/calendar.jpg) | ![The meeting notes write themselves](docs/store/minutes.jpg) |
+| ![A poster of every meeting](docs/store/poster.jpg) | ![What was that? Hear the last seconds again](docs/store/again.jpg) |
 | ![Whisper to one person](docs/store/whisper.jpg) | ![Groups come back with results](docs/store/groups.jpg) |
 
+- **Merlin remembers.** When the talk comes to something you decided in an earlier meeting, a crystal ball shows that decision, the day and the original words, and warns you when you are about to contradict it. Or ask it: “What did we decide about …?”
 - **Your chair speaks for you.** Can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.
 - **Livestream.** A few speak, everybody else watches from a foyer with a countdown. Questions go to the moderators first, and they decide what everybody sees. Raise a hand and you may be brought on stage.
 - **The sword goes round.** Whoever holds it has the word and passes it on: raised hands first, then whoever has talked least.

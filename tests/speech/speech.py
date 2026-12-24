@@ -14,7 +14,7 @@ class H(http.server.BaseHTTPRequestHandler):
             f = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in m.get_payload()}
             with tempfile.NamedTemporaryFile(suffix=".webm") as w:
                 w.write(f["file"]); w.flush()
-                with LOCK: r = mlx_whisper.transcribe(w.name, path_or_hf_repo=MODEL, language=f.get("language", b"").decode() or None)
+                with LOCK: r = mlx_whisper.transcribe(w.name, path_or_hf_repo=MODEL, language=f.get("language", b"").decode() or None, temperature=0, sample_len=90, condition_on_previous_text=False)
             print("ears", r["text"][:90], flush=True); return s.out({"text": r["text"]})
         q = json.loads(b); claude = s.path == "/v1/messages"
         task = q["system"] if claude else q["messages"][0]["content"]; text = q["messages"][-1]["content"]
@@ -23,6 +23,10 @@ class H(http.server.BaseHTTPRequestHandler):
             who = text.split("People: ")[1].split("\n")[0].split(", ")
             t = "```json\n" + json.dumps({"topics": [{"title": "Garden", "points": [who[0] + " explained the plan for the new garden.", "Two trees are missing."], "result": "The garden will be planted."}, {"title": "", "points": []}], "decisions": ["The garden will be planted in March."], "tasks": [{"what": "Order two trees", "who": who[-1], "due": "2027-01-15"}, {"what": "Ask the neighbours", "who": "Grandma", "due": "soon"}], "open": ["Who pays for the trees?"], "next": "Next Tuesday at ten."}) + "\n```"
             print("minutes for", who, len(text), flush=True)
+        if task.startswith("You are the memory"):
+            import re
+            old, now = text.split("Being said now:"); hit = next(((int(m[1]), m[2]) for m in re.finditer(r"^(\d+) \([\d-]+\): (.*)$", old, re.M) if "lantern" in m[2].lower() and "lantern" in now.lower()), None)
+            t = json.dumps({"id": hit[0] if hit else 0, "how": ("against" if "blue" in now.lower() else "same") if hit else "none", "why": "Now the lanterns would be blue instead of gold." if hit else ""})
         print("pen", t[:90], flush=True)
         s.out({"stop_reason": "end_turn", "content": [{"type": "text", "text": t}]} if claude else {"choices": [{"message": {"content": t}}]})
     def do_GET(s): s.ai(b"")

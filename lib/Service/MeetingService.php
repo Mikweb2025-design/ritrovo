@@ -270,7 +270,7 @@ class MeetingService {
 
 	// ---------------------------------------------------------------- moments
 
-	public function moment(array $room, Actor $actor, string $kind, string $body, string $assignee, string $due): void {
+	public function moment(array $room, Actor $actor, string $kind, string $body, string $assignee, string $due): int {
 		$body = RoomService::clean($body, 2000);
 		if (!in_array($kind, self::MOMENTS, true) || $body === '') {
 			throw new Refused('bad_moment', 400);
@@ -291,6 +291,7 @@ class MeetingService {
 			}
 		}
 		$this->db->bump($room['id']);
+		return $row['id'];
 	}
 
 	/** The assignee takes a task into the own task list. Nobody else can write there. */

@@ -171,7 +171,7 @@ class RoomController extends Base {
 				'startsIn' => (object)Shrink::startsIn($raw, time()),
 				'moments' => array_map(fn ($m) => ['id' => $m['id'], 'callId' => $m['call_id'], 'pointId' => $m['point_id'], 'kind' => $m['kind'], 'body' => $m['body'],
 					'assignee' => $m['assignee'], 'assigneeName' => $m['assignee'] !== '' ? $this->rooms->name($m['assignee']) : '', 'due' => $m['due'],
-					'name' => $m['actor_name'], 'actor' => $m['actor'], 'at' => $m['created_at'], 'inTasks' => $m['task_uri'] !== ''],
+					'name' => $m['actor_name'], 'actor' => $m['actor'], 'at' => $m['created_at'], 'inTasks' => $m['task_uri'] !== '', 'replaced' => $m['replaced_by'] !== 0],
 					array_reverse($this->db->all('rtv_moments', ['room_id' => $room['id']], 'id', true, 200))),
 				'rounds' => array_map(fn ($r) => ['id' => $r['id'], 'callId' => $r['call_id'], 'question' => $r['question'], 'state' => $r['state'], 'at' => $r['created_at'],
 					'count' => count($answers[$r['id']] ?? []),

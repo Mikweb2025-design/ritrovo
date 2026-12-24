@@ -961,5 +961,31 @@
  "_%n answer_::_%n answers_": [
   "%n risposta",
   "%n risposte"
- ]
+ ],
+ "Now everybody sees it.": "Ora lo vedono tutti.",
+ "{name} shows a decision from an earlier meeting": "{name} mostra una decisione di una riunione precedente",
+ "Merlin remembers: you decided otherwise": "Merlino ricorda: avevate deciso diversamente",
+ "Merlin remembers: you have decided this before": "Merlino ricorda: l'avete già deciso",
+ "The new decision takes the place of the old one.": "La nuova decisione sostituisce quella vecchia.",
+ "Now": "Ora",
+ "Why": "Perché",
+ "What is decided now?": "Cosa si decide ora?",
+ "It still stands": "Resta valida",
+ "Decide anew": "Decidere di nuovo",
+ "This comes from another room. The others only see it if you show it.": "Viene da un'altra stanza. Gli altri la vedono solo se la mostri tu.",
+ "Shown": "Mostrata",
+ "Show everybody": "Mostra a tutti",
+ "From another room of yours. Only you see this.": "Da un'altra tua stanza. La vedi solo tu.",
+ "Ask Merlin": "Chiedi a Merlino",
+ "What did we decide about …?": "Cosa abbiamo deciso su …?",
+ "For example: budget, colours, opening day": "Per esempio: budget, colori, inaugurazione",
+ "Search in all decisions": "Cerca in tutte le decisioni",
+ "Nothing about this was decided yet.": "Su questo non è ancora stato deciso nulla.",
+ "No decisions yet. They collect here by themselves, meeting after meeting.": "Ancora nessuna decisione. Si raccolgono qui da sole, riunione dopo riunione.",
+ "Into the ball": "Nella sfera",
+ "Remind me during the meeting": "Ricordamelo durante la riunione",
+ "While the meeting is written down, Merlin listens and speaks up when something was decided before. Everybody only sees decisions from their own rooms.": "Finché la riunione viene trascritta, Merlino ascolta e interviene se qualcosa era già stato deciso. Ognuno vede solo le decisioni delle proprie stanze.",
+ "What was decided in earlier meetings.": "Cosa è stato deciso nelle riunioni passate.",
+ "replaced by a newer decision": "sostituita da una decisione più recente",
+ "Merlin knows every decision from your rooms.": "Merlino conosce ogni decisione delle tue stanze."
 }

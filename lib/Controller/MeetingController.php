@@ -135,6 +135,7 @@ class MeetingController extends Base {
 				throw new Refused('not_yours');
 			}
 			$this->db->delete('rtv_moments', ['id' => $id]);
+			$this->db->update('rtv_moments', ['replaced_by' => 0], ['room_id' => $room['id'], 'replaced_by' => $id]); // the old decision stands again
 			$this->db->bump($room['id']);
 		});
 	}

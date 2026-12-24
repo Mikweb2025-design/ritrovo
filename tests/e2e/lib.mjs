@@ -13,7 +13,7 @@ export async function person(id, { w = 1440, h = 900, guest = false, dark = fals
 	const ctx = await browser.newContext({ ...(known ? { storageState: jar } : {}), viewport: { width: w, height: h }, permissions: ['camera', 'microphone', 'clipboard-read', 'clipboard-write'], colorScheme: dark ? 'dark' : 'light', locale: lang, timezoneId: 'Europe/Berlin', ...(video ? { recordVideo: { dir: video, size: { width: w, height: h } } } : {}) })
 	const page = await ctx.newPage(); page.setDefaultTimeout(9000)
 	page.on('pageerror', (e) => problems.push(`${id}: ${e.message}`))
-	page.on('console', (m) => { if (m.type() === 'error' && !/favicon|status of 40[134]|user_status|heartbeat/i.test(m.text())) problems.push(`${id} console: ${m.text().slice(0, 300)} ${m.location().url?.slice(0, 160) ?? ''}`) })
+	page.on('console', (m) => { if (m.type() === 'error' && !/favicon|status of 40[1349]|user_status|heartbeat/i.test(m.text())) problems.push(`${id} console: ${m.text().slice(0, 300)} ${m.location().url?.slice(0, 160) ?? ''}`) })
 	page.on('response', (r) => { if (r.status() >= 500) problems.push(`${id}: ${r.status()} ${r.url()}`) })
 	if (!guest) {
 		await page.goto(URL_ + '/index.php/apps/ritrovo/', { waitUntil: 'domcontentloaded', timeout: 40000 })

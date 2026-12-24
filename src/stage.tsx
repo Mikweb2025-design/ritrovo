@@ -14,6 +14,7 @@ import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
 import { canSpeak, useInterpreter } from './voice'
 import { Vow } from './vow'
+import { AskMerlin, Merlin, useMerlin } from './merlin'
 import { ChairOffer, ChairSpeaks, useChair } from './chair'
 import { CastPanel, Cheers, Curtain, OnAir, OnScreen } from './cast'
 import { columns, constellation, forecast, freeToGo, missed, parsePoint, seats, wall } from './logic'
@@ -247,6 +248,7 @@ export type Layout = 'grid' | 'focus' | 'table' | 'wall' | 'stars'
 const worldName: Record<World, () => string> = { dusk: () => t('Dusk'), aurora: () => t('Northern lights'), sea: () => t('Under the sea'), cosmos: () => t('Among the stars'), rain: () => t('Rain on the window') }
 export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn: RoomConn, s: State, mini: boolean, expand: () => void, leave: (over?: boolean) => void }) {
 	const chair = useChair(call)
+	const merlin = useMerlin(call, conn, s, conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0)
 	const gauge = useGauge(call, conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0), [asking, setAsking] = useState(false), [again, setAgain] = useState(false), [agenda, setAgenda] = useState(false)
 	const inGroup = conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0, pulse = usePulse(call, inGroup)
 	useEffect(() => { setAgain(false) }, [inGroup])
@@ -286,7 +288,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return }
 		const k = e.key.toLowerCase()
 		if (e.code === 'Space' && el.tagName !== 'BUTTON') { e.preventDefault(); if (!mic) { call.pushTalk = true; call.setMic(true) } }
-		const act: Record<string, () => void> = { m: () => call.setMic(!mic), v: () => call.setCam(!cam), h: () => call.hand(!conn.live.hand), d: () => setKind('decision'), t: () => setKind('task'), q: () => setKind('question'), n: () => setKind('note'), c: () => setPanel(panel === 'chat' ? '' : 'chat'), b: () => setPanel(panel === 'look' ? '' : 'look'), r: () => setAgain(!again) }
+		const act: Record<string, () => void> = { m: () => call.setMic(!mic), v: () => call.setCam(!cam), h: () => call.hand(!conn.live.hand), d: () => setKind('decision'), t: () => setKind('task'), q: () => setKind('question'), n: () => setKind('note'), c: () => setPanel(panel === 'chat' ? '' : 'chat'), b: () => setPanel(panel === 'look' ? '' : 'look'), r: () => setAgain(!again), ...(conn.member ? { o: () => merlin.open() } : {}) }
 		if (act[k]) { e.preventDefault(); act[k]() }
 	}
 	useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); document.addEventListener('keydown', f); document.addEventListener('keyup', f); return () => { document.removeEventListener('keydown', f); document.removeEventListener('keyup', f) } }, [])
@@ -390,6 +392,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			<CatchUp s={s} call={call} conn={conn} />
 			<Vow call={call} conn={conn} s={s} />
 			{!group && <><ChairOffer x={chair} s={s} all={all} conn={conn} /><ChairSpeaks x={chair} call={call} conn={conn} s={s} member={conn.member} /></>}
+			{!mini && <Merlin x={merlin} conn={conn} s={s} />}{merlin.asking && <AskMerlin conn={conn} close={merlin.shut} on={merlin.on} listen={merlin.listen} show={merlin.show} />}
 			<TimeUp s={s} conn={conn} now={now} />
 			{polling && <PollAsk ask={poll.ask} close={() => setPolling(false)} />}
 			{poll.p && !polling && !gauge.g && !asking && !board.open && <PollView x={poll} conn={conn} all={all} />}
@@ -404,7 +407,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				<div class="how"><div class="pick">{canTranslate(s.speech) && <div class="rtv-seg dark" role="radiogroup" aria-label={t('How do you want to follow?')}>{([['', 'quote', t('Original'), t('Captions as they were said')], ['read', 'lang', t('Translated'), t('Only captions, in your language')], ...(canSpeak() ? [['voice', 'ear', t('Read aloud'), t('Captions in your language, and a voice that reads them to you')]] : [])] as string[][]).map(([k, ic, l, tip]) => <button key={k} role="radio" aria-checked={follow === k} title={tip} onClick={() => choose(k)}><Icon name={ic} />{l}</button>)}</div>}
 					<button class="rtv-ib" aria-label={t('Close the captions')} title={t('Close the captions')} onClick={() => setCaps(false)}><Icon name="x" /></button></div>
 					{follow && <label><span>{t('into')}</span><select aria-label={t('I read')} value={tongue.read} onChange={(e) => readIn(e.currentTarget.value)}>{languages().map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>}</div></section>}
-			{moments.length > 0 && !panel && !kind && <div class={'rtv-last ' + moments[moments.length - 1].kind} key={moments[moments.length - 1].id}><Icon name={kindOf(moments[moments.length - 1].kind).icon} /><span><small>{kindOf(moments[moments.length - 1].kind).label}</small>{moments[moments.length - 1].body}</span></div>}
+			{moments.length > 0 && !panel && !kind && !merlin.hit && <div class={'rtv-last ' + moments[moments.length - 1].kind} key={moments[moments.length - 1].id}><Icon name={kindOf(moments[moments.length - 1].kind).icon} /><span><small>{kindOf(moments[moments.length - 1].kind).label}</small>{moments[moments.length - 1].body}</span></div>}
 			{kind && <div class="rtv-mark"><button class="rtv-ib x" aria-label={t('Close')} onClick={() => setKind('')}><Icon name="x" /></button><Marker conn={conn} s={s} kind={kind} setKind={setKind} /></div>}
 			{faces && <div class="rtv-faces"><div class="em">{REACT.map((e) => <button key={e} onClick={() => call.react(e)}>{e}</button>)}</div>{all.length > 2 && <PulseAsk p={pulse} done={() => setFaces(false)} />}</div>}
 			{worlds && <div class="rtv-worlds" role="radiogroup" aria-label={t('Surroundings')}>{WORLDS.map((w) => <button key={w} role="radio" aria-checked={world === w} class={w} onClick={() => { setWorld(w); saveWorld(w); setWorlds(false) }}><span>{worldName[w]()}</span></button>)}</div>}
@@ -422,6 +425,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				<button onClick={() => { setMore(false); setPanel('look') }}><Icon name="look" />{t('Background and filters')}</button>
 				{!group && (writing || (conn.member && s.speech.can)) && <button onClick={() => { setMore(false); setCaps(true); if (panel === 'said') setPanel(''); if (!writing) turn(true) }}><Icon name="lang" /><span>{t('Captions and translation')}<small>{t('To read only, or read aloud to you as well.')}</small></span></button>}
 				<button onClick={() => { setMore(false); setAgain(true) }}><Icon name="again" />{t('What was that?')}</button>
+				{conn.member && <button onClick={() => { setMore(false); merlin.open() }}><Icon name="orb" /><span>{t('Ask Merlin')}<small>{t('What was decided in earlier meetings.')}</small></span></button>}
 				<button onClick={() => { setMore(false); setWorlds(true) }}><Icon name="world" />{t('Surroundings')}</button>
 				{canFloat() && <button onClick={() => { setMore(false); float.open() }}><Icon name="float" />{t('Small window above everything')}</button>}
 				<button onClick={() => { setMore(false); document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen().catch(() => {}) }}><Icon name="focus" />{t('Full screen')}</button>
