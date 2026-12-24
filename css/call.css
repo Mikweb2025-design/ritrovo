@@ -1,5 +1,4 @@
 /* What only a call needs. Fetched together with it. */
-.rtv-stage.table .rtv-tile .rc { inset-inline: 0; top: 9px; margin: auto; width: max-content; }
 .rtv .rtv-round-b { position: relative; width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; background: #ffffff1c; color: #fff; transition: background .15s, transform .15s var(--ease); }
 .rtv .rtv-round-b:hover { background: #ffffff33; }
 .rtv .rtv-round-b:active { transform: scale(.93); }
@@ -37,7 +36,6 @@
 .rtv-tile .rc i { width: 9px; height: 9px; border-radius: 50%; background: var(--coral); animation: rtv-breathe2 1.4s infinite; }
 .rtv-tile .fly { position: absolute; bottom: 12%; font-size: 44px; animation: rtv-fly 3.1s ease-out forwards; }
 .rtv-stage.share .rtv-tile.screen { flex: 1; min-width: 0; }
-.rtv-stage.table .rtv-tile { border-radius: 50%; box-shadow: 0 0 0 3px #ffffff2b, 0 0 0 calc(3px + var(--v) * 8px) #ffd98aee, 0 18px 40px #05061780; }
 .rtv-panel { grid-row: 2 / 4; grid-column: 2; width: 372px; margin: 10px 16px 16px 0; border-radius: 24px; background: #14163af0; box-shadow: inset 0 0 0 1px #ffffff17;  display: flex; flex-direction: column; min-height: 0; overflow: hidden; animation: rtv-side .3s var(--ease); }
 .rtv-panel > header { display: flex; justify-content: space-between; align-items: center; padding: 12px 12px 4px 20px; }
 .rtv-panel h2 { font-size: 20px; color: #fff; }
@@ -218,8 +216,8 @@
 .rtv .rtv-tile:hover .wb, .rtv .rtv-tile .wb:focus-visible { opacity: 1; transform: none; }
 .rtv .rtv-tile .wb:hover { background: #8a7ff0; }
 @media (hover: none) { .rtv .rtv-tile .wb { opacity: .85; transform: none; } }
-.rtv-stage:is(.table, .stars) .rtv-tile :is(.wb, .wh) { inset-inline: 0; margin-inline: auto; width: max-content; top: 7%; }
-.rtv .rtv-stage:is(.table, .stars) .rtv-tile .wb { width: 40px; }
+.rtv-stage.stars .rtv-tile :is(.wb, .wh) { inset-inline: 0; margin-inline: auto; width: max-content; top: 7%; }
+.rtv .rtv-stage.stars .rtv-tile .wb { width: 40px; }
 .rtv-pulse { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .rtv-pulse span { display: flex; align-items: center; gap: 8px; padding: 6px 16px 6px 9px; border-radius: 22px; background: #0b0c1ce6; box-shadow: 0 0 0 calc(var(--n) * 1px) #ffc65c99, 0 0 calc(var(--n) * 14px) #ffc65c55; animation: rtv-up .35s var(--ease); font-weight: 600; }
 .rtv-pulse em { font-size: 21px; }
@@ -902,3 +900,49 @@
 .rtv .rtv-knight.keys input { flex: 1 1 0; }
 .rtv .rtv-knight.keys form .rtv-btn { flex: none; }
 .rtv-knight.ask .figure:not(.flat) img { transform: scale(.5); opacity: .55; }
+/* The round table: the hall behind everything, a throne behind every picture, words and sword flat on the wood.
+   The sizes of the throne (--w is the width of the picture) are the ones in throne.ts. */
+.rtv-stage.table { background: #0b0a1a; }
+.rtv-stage.table > .rtv-air { display: none; }
+.rtv-hall3, .rtv-hall3 canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rtv-hall3 { z-index: 0; overflow: hidden; animation: rtv-fade .9s; }
+.rtv-hall3::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#070816b3, transparent 90px), linear-gradient(transparent calc(100% - 130px), #070816a6); }
+.rtv-stage.table .slot { right: auto; aspect-ratio: auto; transform: translate(-50%, -50%); transition: left .7s var(--ease), top .7s var(--ease), width .7s var(--ease), height .7s var(--ease); }
+.rtv-stage.table .rtv-tile { border-radius: 50% 50% 5% 5% / calc(var(--w) * .24) calc(var(--w) * .24) calc(var(--w) * .05) calc(var(--w) * .05); box-shadow: 0 0 0 2px #1a0b06; background: radial-gradient(90% 80% at 50% 30%, #6d1a30, #2c0a1c 75%); }
+.rtv-stage.table .rtv-tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 calc(var(--w) * .02) calc(var(--w) * .06) #0a0308b3, inset 0 0 0 1px #00000073; }
+.rtv-stage.table .throne { position: absolute; left: calc(var(--w) * -.2); right: calc(var(--w) * -.2); top: calc(var(--w) * -.3); bottom: calc(var(--w) * -.2); background: var(--throne) 50% / 100% 100% no-repeat; pointer-events: none; animation: rtv-fade .5s .1s backwards; }
+.rtv-stage.table .throne i { position: absolute; inset: 0; background: var(--throne-lit) 50% / 100% 100% no-repeat; opacity: 0; transition: opacity .7s; }
+.rtv-stage.table .slot:has(> .rtv-tile.speaks) .throne i { opacity: 1; transition-duration: .18s; }
+.rtv-stage.table .slot.holds .throne i { opacity: .8; }
+.rtv-stage.table .throne::before { content: ''; position: absolute; inset: -22%; background: radial-gradient(closest-side, #ffb84a8c 35%, #ff9a2e33 68%, transparent); opacity: 0; transition: opacity .7s; z-index: -1; }
+.rtv-stage.table .slot:has(> .rtv-tile.speaks) .throne::before { opacity: 1; transition-duration: .2s; }
+.rtv-stage.table .slot.holds .rtv-tile { box-shadow: 0 0 0 2px #1a0b06, 0 0 0 3px var(--lamp); }
+.rtv-stage.table .rtv-tile .ring { display: none; }
+.rtv-stage.table .rtv-tile > .rtv-av { width: calc(var(--w) * .44) !important; height: calc(var(--w) * .44) !important; font-size: calc(var(--w) * .2) !important; translate: 0 -8%; box-shadow: 0 0 0 2px #e9bb66, 0 0 0 5px #2a1206; }
+.rtv-stage.table .rtv-tile .nm { bottom: calc(var(--w) * .045); padding: 3px 11px; border-radius: 6px; font-size: clamp(11.5px, calc(var(--w) * .058), 15px); color: #ffeccb; background: linear-gradient(#2b130bdb, #140806e6); box-shadow: inset 0 0 0 1px #d9a24c8c; }
+.rtv-stage.table .rtv-tile :is(.rc, .link, .wb, .wh) { inset-inline: 0; margin-inline: auto; width: max-content; top: 7%; }
+.rtv .rtv-stage.table .rtv-tile .wb { width: 40px; }
+.rtv-stage.table .rtv-tile .hd { top: calc(var(--w) * .13); inset-inline-end: 5%; }
+.rtv-stage.table .tbl { right: auto; bottom: auto; border-radius: 50%; background: none !important; box-shadow: none !important; pointer-events: none; transform-origin: 50% 50%; animation: rtv-fade .7s .25s backwards; }
+.rtv-stage.table .tbl::before, .rtv-stage.table .tbl::after { display: none; }
+.rtv-stage.table .tbl .top { position: absolute; top: auto; max-width: none; gap: 0; justify-items: center; font-family: var(--disp); transition: translate 1s var(--ease); scale: 1 var(--up); }
+.rtv-stage.table .tbl .top > * { filter: drop-shadow(0 .035em .01em #140602) drop-shadow(0 0 .12em #140602b3); }
+.rtv-stage.table .tbl .top :is(span, em) { color: transparent !important; background: linear-gradient(#fff6da 12%, #ffd98a 50%, #dc9d42 88%); -webkit-background-clip: text; background-clip: text; text-shadow: none; }
+.rtv-stage.table .tbl .top b { font: 720 var(--px)/1.02 var(--disp); text-align: center; padding: .04em .06em .1em; }
+.rtv-stage.table .tbl .top b span { display: block; white-space: nowrap; }
+.rtv-stage.table .tbl .top em { font: 720 var(--clock)/1.05 var(--disp); font-variant-numeric: tabular-nums; font-style: normal; }
+.rtv-stage.table .tbl .top em.late { background-image: linear-gradient(#ffd9cc, #ff8d73 50%, #d1432c); }
+.rtv-stage.table .tbl .lies { scale: none; opacity: 0; right: auto; left: calc(50% + var(--sx)); top: calc(50% + var(--sy)); transition: opacity .7s, left 1.1s var(--ease), top 1.1s var(--ease); }
+.rtv-stage.table .tbl .lies.held { opacity: 1; }
+.rtv-stage.table .tbl .turns svg { height: calc(var(--r) * 1.02); translate: -50% -17%; filter: drop-shadow(0 calc(var(--r) * .012) calc(var(--r) * .01) #0a0302e6) drop-shadow(0 0 calc(var(--r) * .04) #ffb84a66); }
+.rtv-stage.table .tbl .beam { width: calc(var(--r) * .34); height: calc(var(--r) * .9); }
+.rtv-stage.table:has(> .over .rtv-swordbar) .room { margin-top: 74px; }
+@media (max-width: 800px) { .rtv-stage.table:has(> .over .rtv-swordbar) .room { margin-top: 84px; } }
+/* no graphics card: a table and thrones of plain gradients */
+.rtv-stage.table:not(.carved) .throne { left: calc(var(--w) * -.075); right: calc(var(--w) * -.075); top: calc(var(--w) * -.08); bottom: calc(var(--w) * -.065); border-radius: 50% 50% 4% 4% / calc(var(--w) * .3) calc(var(--w) * .3) 10px 10px; background: linear-gradient(100deg, #45200c, #9a5626 30%, #6b3515 60%, #3a1a0a); box-shadow: inset 0 0 0 2px #e5b45f, inset 0 0 0 4px #3a1a0a, 0 14px 34px #05020ab3; }
+.rtv-stage.table:not(.carved) .throne i { border-radius: inherit; background: none; box-shadow: inset 0 0 0 3px #ffd98a, 0 0 40px #ffb84ab3; }
+.rtv-hall3.flat { background: radial-gradient(60% 50% at 50% 62%, #5a2f2b80, transparent), linear-gradient(#12122e, #241a3d 40%, #17122b); }
+.rtv-hall3 canvas { transition: opacity .6s; }
+.rtv-hall3.flat canvas { opacity: 0; }
+.rtv-hall3.flat ~ .room .tbl { background: radial-gradient(circle, #3a1a0d 0 50%, #e5b45f 50% 51.2%, #0000 51.2%), radial-gradient(circle, #0000 0 83%, #e5b45f 83% 84%, #11132e 84% 88%, #e5b45f 88% 89%, #4a2410 89% 98.5%, #e5b45f 98.5%), repeating-conic-gradient(#8a4e22 0 15deg, #54280f 15deg 30deg) !important; box-shadow: 0 0 60px #05020acc, 0 0 160px #ffb84a40 !important; }
+@media (prefers-reduced-motion: reduce) { .rtv-stage.table .slot, .rtv-stage.table .throne i, .rtv-stage.table .tbl .top { transition: none; } .rtv-hall3, .rtv-stage.table .throne, .rtv-stage.table .tbl { animation: none; } }
