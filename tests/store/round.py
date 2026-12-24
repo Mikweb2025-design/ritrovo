@@ -40,7 +40,7 @@ def seat(x, y, turn, wood, brass, hide, size=1.):
 			u, v = (i + k) * a, (i - k) * b
 			if abs(u) < W / 2 - .05 and abs(v) < H / 2 - .05: o.append(ball(u, -.012, Z + H / 2 + v, .013, brass, (1, .55, 1)))
 	n_ = 28; c = [(-(W / 2 + f) + (W + 2 * f) * q / n_, .06 + .15 * math.sin(math.pi * q / n_) ** 1.5) for q in range(n_ + 1)]; o.append(flat([(W / 2 + f, 0), (-(W / 2 + f), 0)] + c, wood, thick=d * .8, at=(0, 0, Z + H + f - .02)))
-	o += [ring(0, y0 + .004, Z + H + f + .085, .050, .008, brass, (math.pi / 2, 0, 0)), box(0, y0 + .004, Z + H + f + .046, .010, .010, .078, brass, 0), box(0, y0 + .004, Z + H + f + .092, .046, .010, .010, brass, 0)]
+	o += [ring(0, y0 + .004, Z + H + f + .085, .050, .007, brass, (math.pi / 2, 0, 0)), ring(0, y0 + .004, Z + H + f + .085, .026, .004, brass, (math.pi / 2, 0, 0)), ball(0, y0 + .002, Z + H + f + .085, .012, brass, (1, .6, 1))]
 	e = group(o, x, y, turn, 0, size); bpy.context.view_layer.update()
 	return [e.matrix_world @ Vector((a * W / 2, -.012, z)) for a, z in ((-1, Z + H), (1, Z + H), (1, Z), (-1, Z))]
 def table(R, wood, dark, brass):
@@ -51,11 +51,11 @@ def table(R, wood, dark, brass):
 		flat([(r1 * math.cos(a), r1 * math.sin(a)) for a in arc] + [(r0 * math.cos(a), r0 * math.sin(a)) for a in arc[::-1]], tone[i % 2], thick=.0016, at=(0, 0, .7505), rot=(-math.pi / 2, 0, 0)); m = (r0 + r1) / 2; box(m * math.cos(a0), m * math.sin(a0), .7508, r1 - r0, .006, .0014, brass, 0, (0, 0, a0))
 	cyl(0, 0, .10, .42, .55, dark, .30); cyl(0, 0, 0, .95, .10, dark, .80)
 def scene(n, tall):
-	walnut = mat('walnut', (.100, .040, .018), .22, kind='wood', scale=1.5, second=(.042, .016, .008), clear=.6); wood = mat('chair', (.085, .036, .018), .30, kind='woodz', scale=2.2, second=(.050, .021, .011), clear=.4); dark = mat('dark', (.050, .022, .012), .3, clear=.4)
+	walnut = mat('walnut', (.100, .040, .018), .22, kind='wood', scale=1.5, second=(.042, .016, .008), clear=.6); wood = mat('chair', (.115, .046, .020), .28, kind='woodz', scale=3.4, second=(.026, .010, .006), clear=.4); dark = mat('dark', (.050, .022, .012), .3, clear=.4)
 	brass = mat('brass', (.80, .52, .20), .24, 1.); hide = leather('hide', (.075, .0085, .011)); stone = mat('wall', (.23, .20, .18), .9, kind='stone', scale=1.5, second=(.12, .105, .10), bump=.6); floor = mat('floor', (.115, .095, .080), .22, kind='n', scale=2.2, second=(.055, .046, .042), clear=.35); iron = mat('iron', (.02, .02, .022), .4, .8)
 	R = {1: 1.05, 2: 1.20, 3: 1.25, 4: 1.45, 5: 1.70, 6: 2.0, 7: 2.3, 9: 2.9, 11: 3.5}[n]; back = R + 5.2; wide = 2 * back + 4
 	box(0, 0, -.1, wide, 30, .1, floor, 0); box(0, back, 0, wide, .3, 7, stone, 0); box(0, 0, 7, wide, 30, .1, dark, 0); [box(a * wide / 2, 0, 0, .3, 30, 7, stone, 0) for a in (-1, 1)]
-	cool = mat('dusk', (.10, .20, .52), glow=.85)
+	cool = mat('dusk', (.10, .20, .52), glow=.5)
 	for i in range(-3, 4): # tall windows with the last light of the day
 		x = i * 2.6; flat(arch(1.25, 1.55), cool, thick=.02, at=(x, back - .17, 1.75)); [box(x + a, back - .20, 1.75, .035, .05, 2.5, iron, 0) for a in (-.31, 0, .31)]; [box(x, back - .20, z, 1.25, .05, .03, iron, 0) for z in (2.3, 2.85, 3.3)]; box(x, back - .22, 1.63, 1.5, .24, .10, stone, .01)
 		if i < 3: q = x + 1.3; box(q, back - .30, 0, .34, .4, 7, stone, .02); cyl(q, back - .60, 2.45, .05, .10, brass, .07); ball(q, back - .60, 2.62, .035, mat('flame', (1, .55, .18), glow=26), (1, 1, 2)); lamp(q, back - .75, 2.66, 26, (1, .56, .24), .06)
@@ -82,7 +82,7 @@ def scene(n, tall):
 	w, h, y = R * .52, R * .28, .04 * R
 	return dict(seats=[[at(v) for v in q] for q in corners[:n]], mine=[at(v) for v in mine], words=[at((a, b, .753)) for a, b in ((-w, y + h), (w, y + h), (w, y - h), (-w, y - h))], front=at((0, -R, .75)))
 p = bpy.context.preferences.addons['cycles'].preferences
-try: p.compute_device_type = 'METAL'; p.get_devices(); [setattr(d, 'use', True) for d in p.devices]
+try: p.compute_device_type = 'METAL'; p.get_devices(); [setattr(d, 'use', d.type == 'METAL') for d in p.devices]
 except TypeError: pass
 os.makedirs(out, exist_ok=True)
 for name in want:
@@ -92,4 +92,6 @@ for name in want:
 	info = scene(n, tall); s.view_settings.exposure = .45; s.view_settings.view_transform = 'AgX'; s.render.image_settings.file_format = 'JPEG'; s.render.image_settings.quality = 88; s.render.filepath = f'{out}/{name}.jpg'
 	try: s.view_settings.look = 'AgX - Medium High Contrast'
 	except TypeError: pass
-	bpy.ops.render.render(write_still=True); json.dump(info, open(f'{out}/{name}.json', 'w')); print('DONE', name)
+	json.dump(info, open(f'{out}/{name}.json', 'w'))
+	if samples: bpy.ops.render.render(write_still=True) # 0 samples: only where things are
+	print('DONE', name)

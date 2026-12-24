@@ -13,8 +13,7 @@ import { Lamp, Told, useTape } from './tape'
 import { PollAsk, PollView, Questions, usePoll, useQuestions } from './votes'
 import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
-import { pointing, seatStyle, TableTop, Throne, ThroneHall } from './throne-hall'
-import { round } from './throne'
+import { Banquet, pointing, round, seatStyle, TableTop } from './banquet'
 import { Babel, loadPair, type Pair } from './babel'
 import { Rune, wordAt, type Asked } from './rune'
 import { canSpeak, useInterpreter } from './voice'
@@ -326,20 +325,21 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	useEffect(() => { const f = () => { if (!document.hidden) call.wakeCam() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [call])
 	const talked = useRef({ at: 0, sids: '', v: [] as number[] })
 	const main = screens.length ? null : all.find((x) => x.sid === (pin || call.speaking)) ?? all[1] ?? all[0]
-	const mode = mini ? 'mini' : screens.length || board.open ? 'share' : all.length === 1 && layout !== 'table' && layout !== 'wall' && layout !== 'stars' ? 'grid' : layout
+	const own3 = all.findIndex((x) => x.sid === conn.sid), round3 = useMemo(() => (layout === 'table' && !mini ? round(all.length, own3, box.w, box.h) : null), [layout, mini, all.length, own3, box.w, box.h])
+	const mode = mini ? 'mini' : screens.length || board.open ? 'share' : all.length === 1 && layout !== 'table' && layout !== 'wall' && layout !== 'stars' ? 'grid' : layout === 'table' && !round3 ? 'grid' : layout
 	// Held upright, a phone gives one or two people all the room there is.
 	const upright = box.w < 600 && box.h > box.w, between = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x))
 	const ratio = upright && all.length === 1 ? between(box.w / box.h, 9 / 16, 1) : upright && all.length === 2 ? between(box.w / ((box.h - 12) / 2), 3 / 4, 16 / 9) : box.w < 600 && all.length > 1 ? 4 / 5 : 16 / 9
 	const cols = columns(all.length, box.w, box.h, ratio)
 	const rows = Math.ceil(all.length / cols)
 	const tw = Math.floor(Math.min((box.w - (cols - 1) * 12) / cols, ((box.h - (rows - 1) * 12) / rows) * ratio))
-	const round3 = useMemo(() => (mode === 'table' ? round(all.length, box.w, box.h) : null), [mode === 'table', all.length, box.w, box.h]), bend = wall(all.length, box.w, box.h)
+	const bend = wall(all.length, box.w, box.h)
 	// Weighed anew every few seconds, so the sky moves slowly and not with every word.
 	const sky = mode === 'stars' ? constellation(talked.current.sids === all.map((x) => x.sid).join() && now - talked.current.at < 6 ? talked.current.v : (talked.current = { at: now, sids: all.map((x) => x.sid).join(), v: all.map((x) => call.flow.talk.get(x.sid) ?? 0) }).v, box.w, box.h) : []
 	const active = s.points.find((p) => p.state === 'active')
 	// The sword on the table turns the short way round to whoever has the word.
 	const aim = useRef(58), held = all.findIndex((x) => x.sid === sword.held?.to)
-	if (round3) { const to = held < 0 ? 58 : pointing(round3, held); aim.current += ((to - aim.current) % 360 + 540) % 360 - 180 }
+	if (mode === 'table' && round3) { const to = held < 0 ? 58 : pointing(round3, held); aim.current += ((to - aim.current) % 360 + 540) % 360 - 180 }
 	// Night when it begins, dawn when it ends.
 	const total = s.points.filter((p) => p.state !== 'settled').reduce((a, p) => a + p.minutes, 0)
 	const spent = active ? now - active.startedAt - active.minutes * 60 : 0
@@ -404,18 +404,18 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	useEffect(() => { if (s.call?.joust && s.call.joust.state !== 'done') { setMap(false); setJoustAsk(false) } }, [s.call?.joust?.id])
 
 	return <div class={`rtv-stage ${mode}${panel && !mini ? ' with-panel' : ''}${split && !mini ? ' split' : ''}`} ref={stage} onMouseMove={lean}>
-		{round3 && <ThroneHall key="hall3" at={round3} room={room} sids={all.map((x) => x.sid)} glow={{ ring: mood.ring, late: spent > 0, holds: sword.held?.to ?? '' }} lamps={lamps} />}
+		{mode === 'table' && round3 && <Banquet key="hall3" at={round3} room={room} />}
 		{!mini && <Air key={'g' + group} world={world} mood={mood} lamps={lamps} table={() => stage.current?.querySelector('.tbl') ?? null} />}
 		{!mini && <header><div class="ti"><b>{s.room.name}</b><small title={call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}>{s.call ? clock(now - s.call.startedAt) : ''}</small></div>{cast && <OnAir cast={cast} now={now} />}<Lamp s={s} all={all} /><Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
 			<button class="rtv-viewb" data-opens aria-label={t('View')} title={t('View')} aria-expanded={views} onClick={() => { setViews(!views); setMore(false) }}><Icon name={layout} /></button></header>}
 		<div class="room" ref={room} onClick={mini ? expand : undefined}>
 			{mode === 'stars' && <Flow call={call} />}
-			{round3 && <TableTop at={round3} title={active?.title ?? s.room.name} left={active && active.startedAt + active.minutes * 60 - now} turn={aim.current} ruled={!!sword.held}><Sword held={!!sword.held} turn={aim.current} key="sword" /></TableTop>}
+			{mode === 'table' && round3 && <TableTop at={round3} title={active?.title ?? s.room.name} left={active && active.startedAt + active.minutes * 60 - now} ruled={!!sword.held}><Sword held={!!sword.held} turn={aim.current} key="sword" /></TableTop>}
 			{!(board.open && !mini) && screens.map((x) => <div class="rtv-tile screen" data-tile="screen" data-name={x.name} key={'s' + x.sid}><Media stream={x.sid === conn.sid ? ownScreen : call.transport?.remotes.get(x.sid)?.screen ?? null} muted />{!mini && <Pointers call={call} owner={x.sid} me={{ sid: conn.sid, actor: s.me.id, name: s.me.name }} />}{!mini && x.sid === conn.sid && cam && <div class="infront">{call.front ? <><button class="rtv-btn s" onClick={() => call.setFront(call.front!.side === 'left' ? 'right' : 'left')}>{t('Other side')}</button><button class="rtv-btn s" onClick={() => call.setFront(null)}>{t('Step out of the picture')}</button></> : <button class="rtv-btn go s" onClick={() => call.setFront('right')}><Icon name="front" />{t('Stand in front of it')}</button>}</div>}{!mini && <span class="tip">{t('Hold the mouse button to point')}</span>}<span class="nm">{x.sid === conn.sid ? t('Your screen') : t('Screen of {name}', { name: x.name })}</span></div>)}
 			{board.open && !mini && <div class="sheet"><Board x={board} conn={conn} all={all} call={call} /></div>}
 			<div class="tiles" style={mode === 'wall' ? { '--ww': `${bend.width}px` } as any : mode === 'grid' ? { '--tw': `${tw}px`, '--ar': ratio, maxWidth: `${cols * tw + (cols - 1) * 12 + 1}px` } as any : undefined}>
-				{all.map((x, i) => <div key={x.sid} class={'slot' + (mode === 'focus' && x === main ? ' main' : '') + (sword.held?.to === x.sid ? ' holds' : '')} onDblClick={() => { setPin(pin === x.sid ? '' : x.sid); setLayout('focus') }} style={mode === 'stars' && sky[i] ? { left: `${sky[i].x}px`, top: `${sky[i].y}px`, width: `${sky[i].size}px` } as any : round3 ? seatStyle(round3, i) : mode === 'wall' ? { '--x': `${bend.spots[i].x}px`, '--y': `${bend.spots[i].y}px`, '--z': `${bend.spots[i].z}px`, '--turn': `${bend.spots[i].turn}deg` } as any : mode === 'mini' && x !== (main ?? all[1] ?? all[0]) ? { display: 'none' } : undefined}>
-					{round3 && <Throne />}<Tile key="tile" s={x} call={call} me={x.sid === conn.sid} pan={round3 ? Math.max(-1, Math.min(1, (round3.places[i].x / box.w - 0.5) * 2.2)) : mode === 'stars' && sky[i] ? Math.max(-1, Math.min(1, (sky[i].x / box.w - 0.5) * 2)) : mode === 'wall' ? Math.max(-1, Math.min(1, bend.spots[i].x / (box.w / 2))) : undefined} big={mode === 'focus' && x === main} /></div>)}
+				{all.map((x, i) => <div key={x.sid} class={'slot' + (mode === 'focus' && x === main ? ' main' : '') + (sword.held?.to === x.sid ? ' holds' : '')} onDblClick={() => { setPin(pin === x.sid ? '' : x.sid); setLayout('focus') }} style={mode === 'stars' && sky[i] ? { left: `${sky[i].x}px`, top: `${sky[i].y}px`, width: `${sky[i].size}px` } as any : mode === 'table' && round3 ? seatStyle(round3, i) : mode === 'wall' ? { '--x': `${bend.spots[i].x}px`, '--y': `${bend.spots[i].y}px`, '--z': `${bend.spots[i].z}px`, '--turn': `${bend.spots[i].turn}deg` } as any : mode === 'mini' && x !== (main ?? all[1] ?? all[0]) ? { display: 'none' } : undefined}>
+					<Tile key="tile" s={x} call={call} me={x.sid === conn.sid} pan={mode === 'table' && round3 ? Math.max(-1, Math.min(1, (round3.places[i].x / box.w - 0.5) * 2.2)) : mode === 'stars' && sky[i] ? Math.max(-1, Math.min(1, (sky[i].x / box.w - 0.5) * 2)) : mode === 'wall' ? Math.max(-1, Math.min(1, bend.spots[i].x / (box.w / 2))) : undefined} big={mode === 'focus' && x === main} /></div>)}
 			</div>
 		</div>
 		{!mini && <>
