@@ -173,3 +173,10 @@ export function promised(text: string, now: Date): { body: string, due: string }
 /** Who comes next: the first raised hand, otherwise whoever has talked least. */
 export const nextUp = <T extends { sid: string, queue: number, hand?: number | null }>(all: T[], holder: string, talk: Map<string, number>): T | undefined =>
 	all.filter((x) => x.sid !== holder).sort((a, b) => (a.hand ? a.queue || 99 : 1000) - (b.hand ? b.queue || 99 : 1000) || (talk.get(a.sid) ?? 0) - (talk.get(b.sid) ?? 0) || (a.sid < b.sid ? -1 : 1))[0]
+
+/** Cuts what was said into pieces that fit under a picture. */
+export const pieces = (body: string, size = 84) => {
+	const out: string[] = []
+	for (const w of body.split(/\s+/)) { const l = out[out.length - 1]; if (l === undefined || l.length + w.length + 1 > size || (/[.!?…]$/.test(l) && l.length > size * 0.45)) out.push(w); else out[out.length - 1] = l + ' ' + w }
+	return out.filter(Boolean)
+}

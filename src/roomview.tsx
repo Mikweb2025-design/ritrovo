@@ -1,3 +1,4 @@
+import { Chairs, LeaveChair } from './chair'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Bubbles } from './bubbles'
 import { PeoplePicker } from './composer'
@@ -153,6 +154,7 @@ function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
 			<button class={'talk' + (mine?.stance === 'talk' ? ' on' : '')} aria-pressed={mine?.stance === 'talk'} onClick={() => say({ stance: mine?.stance === 'talk' ? '' : 'talk', remark })}><Icon name="chat" /><span><b>{t('Let’s talk')}</b><small>{t('Keep it in the meeting')}</small></span></button>
 		</div>
 		<label class="f"><span>{t('Anything the others should know')}</span><input value={remark} maxLength={1000} onInput={(e) => setRemark(e.currentTarget.value)} onBlur={() => { if (remark !== (mine?.remark ?? '')) say({ remark }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
+		{p.state === 'open' && <LeaveChair conn={conn} p={p} />}
 		<Switch on={!!mine?.callMe} set={(callMe) => say({ callMe })} label={t('Call me when this starts')} hint={t('Stay out until then. Round Table rings you when the topic comes up.')} />
 		{p.stances.filter((x) => x.remark && x.id !== s.me.id).map((x) => <p class="remark" key={x.id}><Avatar id={x.id} name={x.name} size={24} /><span><b>{x.name}</b> {x.remark}</span></p>)}
 	</div>
@@ -181,6 +183,7 @@ export function Points({ conn, s, height = 300 }: { conn: RoomConn, s: State, he
 		{p && conn.member && <PointCard key={p.id} p={p} conn={conn} s={s} />}
 		{conn.member && s.room.state === 'open' && <form class="add" onSubmit={(e) => { e.preventDefault(); add() }}><input value={line} placeholder={t('Add a topic, for example Budget 20')} aria-label={t('Add a topic')} onInput={(e) => setLine(e.currentTarget.value)} /><button class="rtv-ib" aria-label={t('Add')} disabled={!line.trim()}><Icon name="plus" /></button></form>}
 		{(settled.length > 0 || done.length > 0) && <ul class="through">{[...settled, ...done].map((x) => <li key={x.id}><button onClick={() => setPick(x.id)} disabled={x.state === 'done'}><Icon name="check" /><b>{x.title}</b><small>{x.state === 'settled' ? t('settled beforehand') : t('{a} of {b} min', { a: Math.max(1, Math.round(x.spent / 60)), b: x.minutes })}</small></button></li>)}</ul>}
+		<Chairs conn={conn} s={s} />
 		{conn.moderator && s.points.some((x) => x.state === 'open') && <ul class="order" aria-label={t('Order')}>{s.points.filter((x) => x.state === 'open').map((x) => <li key={x.id}><span>{x.title}</span>
 			<button class="rtv-ib" aria-label={t('Move {title} up', { title: x.title })} onClick={() => attempt(() => conn.act('PUT', `/points/${x.id}`, { move: -1 }))}><Icon name="up" /></button>
 			<button class="rtv-ib" aria-label={t('Remove {title}', { title: x.title })} onClick={() => attempt(() => conn.act('DELETE', `/points/${x.id}`))}><Icon name="trash" /></button></li>)}</ul>}

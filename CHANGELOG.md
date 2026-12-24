@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 – 2026-12-24
+
+- New: **your chair speaks for you**. If you can not come, leave up to 90 seconds of video (or only your voice) for a topic. When the meeting gets to that topic your empty chair is offered to the table; one click and you speak to everybody at once, in a beam of light, with your words underneath and translated for whoever wants that
+- New: the answer comes back. Afterwards the others can film a short reply with the camera that is already running, and you get a notification and watch it when you have time
+- Whoever joins in the middle of a video comes in at the right place
+- What you said goes into the transcript and the meeting notes under your own name, if you allow your words to be written down
+- The videos stay in the files of whoever recorded them and can be taken back at any time. An audience in a livestream only ever gets a video that is played to it
+- Better: buttons on dark cards keep their colours in every Nextcloud theme
+
 ## 0.6.0 – 2026-12-24
 
 - New: **livestream**. A few people speak, everybody else watches. Plan one next to “Meeting with a time”, switch it on in the room settings, or turn a running call into one. The server and the media server refuse picture, sound, chat and screens from the audience, not only the buttons

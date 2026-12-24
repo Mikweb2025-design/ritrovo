@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Air, loadWorld } from './air'
 import { Board, useBoard } from './board'
+import { ChairSpeaks, useChair } from './chair'
 import { still } from './gl'
 import { asker, canTranslate, languages, mine as tongue, prepare, useReading } from './lang'
 import { columns } from './logic'
@@ -116,7 +117,7 @@ export function Watch({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	useNow(1000)
 	const now = conn.now(), cast = s.cast!, all = conn.sessions.filter((x) => x.inCall && x.admitted)
 	const [panel, setPanel] = useState(false), [caps, setCaps] = useState(false), [loud, setLoud] = useState(loudness()), [box, setBox] = useState({ w: 1200, h: 700 }), room = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
-	const board = useBoard(call, 0), poll = usePoll(call, 0)
+	const board = useBoard(call, 0), poll = usePoll(call, 0), chair = useChair(call)
 	useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height })); o.observe(room.current!); return () => o.disconnect() }, [])
 	const screens = all.filter((x) => x.screen && (call.transport?.remotes.get(x.sid)?.screen.getTracks().length ?? 0) > 0)
 	const mode = mini ? 'mini' : screens.length || board.open ? 'share' : 'grid'
@@ -138,6 +139,7 @@ export function Watch({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		{!mini && <>
 			<Cheers call={call} />
 			{call.problem === 'link' && <div class="over"><p class="bad" role="alert">{t('The connection failed. Leave and come in again.')}</p></div>}
+			<ChairSpeaks x={chair} call={call} conn={conn} s={s} member={false} />
 			{cast.invited ? <Invited call={call} conn={conn} /> : <OnScreen cast={cast} conn={conn} />}
 			{poll.p && <PollView x={poll} conn={conn} all={all} />}
 			{caps && <section class="rtv-caps" aria-label={t('Captions')}><div class="lines" aria-live="polite">{said.map((l) => { const x = reading(l); return <p key={l.key} class={l.end ? '' : 'now'}><Avatar id={all.find((p) => p.sid === l.sid)?.actor ?? ''} name={l.name} size={34} /><b>{l.name}</b><span dir="auto">{tail(x || l.body)}</span>{x && <small dir="auto">{tail(l.body)}</small>}</p> })}{!said.length && <p class="ear">{t('What is said appears here.')}</p>}</div>

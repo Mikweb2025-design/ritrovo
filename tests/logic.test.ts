@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayIn, nextUp, promised, columns, forecast, freeToGo, pack, parsePoint, seats } from '../src/logic'
+import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, pack, parsePoint, seats } from '../src/logic'
 import type { Point } from '../src/types'
 
 const P = (o: Partial<Point>): Point => ({ id: 1, title: 'x', minutes: 10, owner: '', ownerName: '', state: 'open', startedAt: 0, spent: 0, stances: [], ...o })
@@ -59,4 +59,12 @@ describe('given word', () => {
 describe('who comes next', () => {
 	const p = (sid: string, queue = 0) => ({ sid, queue, hand: queue ? 1 : 0 }), talk = new Map([['a', 50], ['b', 20], ['c', 5]])
 	it('hands first, then the quiet ones', () => { expect(nextUp([p('a'), p('b', 1), p('c')], 'a', talk)?.sid).toBe('b'); expect(nextUp([p('a'), p('b'), p('c')], 'a', talk)?.sid).toBe('c'); expect(nextUp([p('a')], 'a', talk)).toBeUndefined() })
+})
+
+describe('words under a picture', () => {
+	it('cuts at sentences and keeps every word', () => {
+		const said = 'I can not be there today. The budget is fine for me, but please keep the money for the library, because we promised it to the school last spring. Thank you!'
+		const p = pieces(said)
+		expect(p.join(' ')).toBe(said); expect(Math.max(...p.map((x) => x.length))).toBeLessThanOrEqual(84); expect(pieces('')).toEqual([])
+	})
 })

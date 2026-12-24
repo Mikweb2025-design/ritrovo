@@ -94,6 +94,7 @@ class MeetingController extends Base {
 			[$room, $me] = $this->access->moderator($token);
 			$this->access->owned('rtv_points', $id, $room);
 			$this->db->delete('rtv_stances', ['point_id' => $id]);
+			$this->db->delete('rtv_chairs', ['point_id' => $id]);
 			$this->db->delete('rtv_points', ['id' => $id]);
 			$this->meetings->reshape($room, $me);
 			$this->db->bump($room['id']);

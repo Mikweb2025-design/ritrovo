@@ -28,6 +28,7 @@ class UserDeletedListener implements IEventListener {
 		$uid = $event->getUser()->getUID();
 		$this->db->delete('rtv_members', ['uid' => $uid]);
 		$this->db->delete('rtv_stances', ['uid' => $uid]);
+		$this->db->delete('rtv_chairs', ['uid' => $uid]);
 		$this->db->delete('rtv_sessions', ['actor' => $uid]);
 		$this->db->update('rtv_points', ['owner' => ''], ['owner' => $uid]);
 		$this->db->update('rtv_moments', ['assignee' => ''], ['assignee' => $uid]);

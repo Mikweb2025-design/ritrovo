@@ -14,6 +14,7 @@ import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
 import { canSpeak, useInterpreter } from './voice'
 import { Vow } from './vow'
+import { ChairOffer, ChairSpeaks, useChair } from './chair'
 import { CastPanel, Cheers, Curtain, OnAir, OnScreen } from './cast'
 import { columns, constellation, forecast, freeToGo, missed, parsePoint, seats, wall } from './logic'
 import { backName, Looks } from './looks'
@@ -124,7 +125,7 @@ function Rail({ s, conn, now, ready, ask }: { s: State, conn: RoomConn, now: num
 		<ol>{pts.map((p) => {
 			const f = p.state === 'done' ? 1 : p.state === 'active' ? Math.min(1, (now - p.startedAt) / (p.minutes * 60)) : 0
 			return <li key={p.id} class={p.state + (p === active && over > 0 ? ' past' : p === active && over > -60 ? ' soon' : '')} style={{ flexGrow: p.minutes, '--f': f } as any}><button disabled={!conn.member || p.state === 'done'} title={p.state === 'open' ? t('Start this topic') : p.title} onClick={() => attempt(() => conn.act('POST', `/points/${p.id}/go`))}><b>{p.title}</b>{p === active && <time>{over > 0 ? clock(-over) : clock(active.startedAt + active.minutes * 60 - now)}</time>}{p.state === 'open' && <small>{t('{n} min', { n: p.minutes })}</small>}
-				{p.state === 'open' && p.stances.some((x) => x.callMe) && <span class="cm" title={t('Will be called: {names}', { names: p.stances.filter((x) => x.callMe).map((x) => x.name).join(', ') })}><Icon name="bell" /></span>}</button></li>
+				{p.state !== 'done' && s.chairs.some((c) => c.pointId === p.id && !c.playedAt) && <span class="cm" title={t('Somebody left a video for this topic')}><Icon name="chair" /></span>}{p.state === 'open' && p.stances.some((x) => x.callMe) && <span class="cm" title={t('Will be called: {names}', { names: p.stances.filter((x) => x.callMe).map((x) => x.name).join(', ') })}><Icon name="bell" /></span>}</button></li>
 		})}</ol>
 		<div class="fc"><small>{t('Ends about')}</small><b class={late > 60 ? 'late' : ''}>{time(end)}</b></div>
 		{conn.member && active && <button class="rtv-btn s more5" aria-label={t('5 more minutes')} title={t('5 more minutes')} onClick={() => longer(conn, active, now)}>+5</button>}
@@ -245,6 +246,7 @@ export const B = ({ icon, off, on, label, click, badge, cls = '' }: { icon: stri
 export type Layout = 'grid' | 'focus' | 'table' | 'wall' | 'stars'
 const worldName: Record<World, () => string> = { dusk: () => t('Dusk'), aurora: () => t('Northern lights'), sea: () => t('Under the sea'), cosmos: () => t('Among the stars'), rain: () => t('Rain on the window') }
 export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn: RoomConn, s: State, mini: boolean, expand: () => void, leave: (over?: boolean) => void }) {
+	const chair = useChair(call)
 	const gauge = useGauge(call, conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0), [asking, setAsking] = useState(false), [again, setAgain] = useState(false), [agenda, setAgenda] = useState(false)
 	const inGroup = conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0, pulse = usePulse(call, inGroup)
 	useEffect(() => { setAgain(false) }, [inGroup])
@@ -387,6 +389,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			<GroupBar conn={conn} s={s} call={call} mine={group} now={now} open={() => setPanel('groups')} />
 			<CatchUp s={s} call={call} conn={conn} />
 			<Vow call={call} conn={conn} s={s} />
+			{!group && <><ChairOffer x={chair} s={s} all={all} conn={conn} /><ChairSpeaks x={chair} call={call} conn={conn} s={s} member={conn.member} /></>}
 			<TimeUp s={s} conn={conn} now={now} />
 			{polling && <PollAsk ask={poll.ask} close={() => setPolling(false)} />}
 			{poll.p && !polling && !gauge.g && !asking && !board.open && <PollView x={poll} conn={conn} all={all} />}

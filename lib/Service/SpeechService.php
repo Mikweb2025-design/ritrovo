@@ -116,6 +116,21 @@ class SpeechService {
 		return $p !== null && !$p instanceof ISynchronousProvider;
 	}
 
+	/** Writes down one voice outside of a call. Empty when nothing here can do that at once. @return array{0:string,1:string} */
+	public function once(Actor $me, array $up, string $lang): array {
+		$lang = preg_match('/^[a-z]{2,3}$/', $lang) ? $lang : '';
+		if (($up['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($up['tmp_name']) || $up['size'] > self::MAX_PIECE || !$this->isLive()) {
+			return ['', $lang];
+		}
+		$sound = (string)file_get_contents($up['tmp_name']);
+		try {
+			return $this->listen($sound, match (true) { str_starts_with($sound, "\x1A\x45\xDF\xA3") => 'webm', str_starts_with($sound, 'OggS') => 'ogg', default => 'm4a' }, (string)$me->uid, '', $lang);
+		} catch (\Throwable $e) {
+			$this->logger->info('Round Table could not write down a message', ['app' => 'ritrovo', 'exception' => $e]);
+			return ['', $lang];
+		}
+	}
+
 	/** @return array{0:string,1:string} the text and its language */
 	private function listen(string $sound, string $ext, string $uid, string $lang, string $before): array {
 		$own = $this->ai->forSpeech();

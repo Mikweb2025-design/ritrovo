@@ -55,6 +55,19 @@ const parts = {
 		await P.mouse.move(800, 896); await sleep(1200); await shot(A, 'follow')
 		await api(A, 'DELETE', '/r/' + r.token); await Promise.all(all.map((p) => p.close()))
 	},
+	async chair() {
+		const all = await Promise.all(['anna', 'marco', 'sofia', 'jonas'].map((x) => person(x, size))), [A, M, S, J] = all; await A.app()
+		const r = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia', 'jonas'], points: [{ title: 'Stage', minutes: 15 }, { title: 'Boats', minutes: 10 }] })
+		const state = () => api(A, 'GET', `/r/${r.token}/state`); if (!(await state()).points.length) await api(A, 'POST', `/r/${r.token}/points`, { title: 'Stage', minutes: 15 })
+		await M.app('/r/' + r.token); await M.page.locator('.rtv-leave').first().click(); await sleep(1500); await M.page.click('.rtv-studio .go'); await M.page.locator('.rtv-studio .on').waitFor(); await sleep(9000); await M.page.click('.rtv-studio .stop'); await M.page.click('.rtv-studio .go'); await M.page.locator('.rtv-chairs li').waitFor({ timeout: 40000 }); await M.app()
+		const c = (await state()).chairs[0]
+		// The words are written by hand here, so the picture is about something.
+		execFileSync('docker', ['exec', 'nc-ritrovo-db', 'psql', '-U', 'nc', '-d', 'nc', '-qc', `update oc_rtv_chairs set body='I am on the train, so here is my part: take the big stage, I pay for it.', lang='en' where id=${+c.id}`])
+		for (const p of [A, S, J]) await enter(p, r.token)
+		await A.page.waitForFunction(() => document.querySelectorAll('.rtv-tile').length === 3 && !document.querySelector('.rtv-tile .link'), null, { timeout: 25000 })
+		await api(A, 'POST', `/r/${r.token}/points/${c.pointId}/go`); await A.page.locator('.rtv-offer .go').click(); await A.page.locator('.rtv-speaks .words').waitFor(); await A.page.mouse.move(800, 896); await sleep(3200); await shot(A, 'chair')
+		await api(A, 'DELETE', '/r/' + r.token); await Promise.all(all.map((p) => p.close()))
+	},
 	async minutes() {
 		const A = await person('anna', size); await A.app(); const { token: tk } = await api(A, 'POST', '/rooms', { name: 'Harbour concert', kind: 'space', members: ['marco', 'sofia'] })
 		execFileSync('docker', ['exec', '-i', '-u', 'www-data', 'nc-ritrovo', 'php', '--', tk], { input: readFileSync(new URL('minutes.php', import.meta.url)) })

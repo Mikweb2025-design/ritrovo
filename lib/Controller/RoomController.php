@@ -12,6 +12,7 @@ use OCA\Ritrovo\Exception\Refused;
 use OCA\Ritrovo\Service\ProtocolService;
 use OCA\Ritrovo\Service\Access;
 use OCA\Ritrovo\Service\CastService;
+use OCA\Ritrovo\Service\ChairService;
 use OCA\Ritrovo\Service\Actor;
 use OCA\Ritrovo\Service\Db;
 use OCA\Ritrovo\Service\FileService;
@@ -52,6 +53,7 @@ class RoomController extends Base {
 		private ProtocolService $protocol,
 		private GroupService $groups,
 		private CastService $cast,
+		private ChairService $chairs,
 		private Notifier $notifier,
 		private IUserSession $users,
 		private IHasher $hasher,
@@ -165,6 +167,7 @@ class RoomController extends Base {
 				'points' => array_map(fn ($p) => ['id' => $p['id'], 'title' => $p['title'], 'minutes' => $p['minutes'], 'owner' => $p['owner'],
 					'ownerName' => $p['owner'] !== '' ? $this->rooms->name($p['owner']) : '', 'state' => $p['state'], 'startedAt' => $p['started_at'],
 					'spent' => $p['spent'], 'outcome' => $p['outcome'], 'stances' => $stances[$p['id']] ?? []], $raw),
+				'chairs' => $this->chairs->view($room),
 				'startsIn' => (object)Shrink::startsIn($raw, time()),
 				'moments' => array_map(fn ($m) => ['id' => $m['id'], 'callId' => $m['call_id'], 'pointId' => $m['point_id'], 'kind' => $m['kind'], 'body' => $m['body'],
 					'assignee' => $m['assignee'], 'assigneeName' => $m['assignee'] !== '' ? $this->rooms->name($m['assignee']) : '', 'due' => $m['due'],
@@ -189,7 +192,7 @@ class RoomController extends Base {
 			}
 			if (($out['cast']['seat'] ?? false) && !$me->isMember()) {
 				// An audience sees the stage, not what is written behind it.
-				$out = ['messages' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
+				$out = ['chairs' => [], 'messages' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
 				$out['points'] = array_map(fn ($p) => ['stances' => []] + $p, $out['points']);
 				$out['speech']['summary'] = '';
 				// Nor what was said in earlier calls, or before the curtain went up.

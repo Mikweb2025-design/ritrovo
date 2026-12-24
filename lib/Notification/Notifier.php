@@ -49,6 +49,7 @@ class Notifier implements INotifier {
 			'topic_soon' => [$min > 0 ? $l->n('Your topic starts in about %n minute', 'Your topic starts in about %n minutes', $min) : $l->t('Your topic is next'),
 				(string)($p['title'] ?? '') . ' · ' . $room, $l->t('Open'), $link],
 			'invited' => [$l->t('%1$s planned %2$s', [$who, $room]), ($p['points'] ?? 0) > 0 ? $l->t('Settle topics now and the meeting gets shorter.') : '', $l->t('Look at the topics'), $link],
+			'answered' => [$l->t('%1$s answered you', [$who]), (string)($p['title'] ?? '') . ' · ' . $room, $l->t('Watch'), $link],
 			'added' => [$l->t('%1$s added you to %2$s', [$who, $room]), '', $l->t('Open'), $link],
 			'mention' => [$l->t('%1$s mentioned you in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Reply'), $link],
 			'task' => [$l->t('%1$s gave you a task in %2$s', [$who, $room]), (string)($p['title'] ?? ''), $l->t('Open'), $link],

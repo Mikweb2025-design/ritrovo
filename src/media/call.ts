@@ -137,6 +137,8 @@ export class Call {
 	/** What arrives while the connection to a new group is still being made. */
 	private early: [string, any][] = []
 	private scribe: Scribe | null = null
+	/** An absent person is being played: what the loudspeaker says is not what I say. */
+	chair = false
 	/** Sentences are numbered through, also when writing down was off for a while. */
 	private saidUpTo = 0
 	private meters = new Map<string, { track: MediaStreamTrack, level: () => number, stop: () => void, dead: () => boolean }>()
@@ -437,7 +439,7 @@ export class Call {
 		this.rewind.tick(others, this.speaking === this.conn.sid ? '' : this.speaking, this.conn.sessions, this.beat)
 		if (this.whisper && this.beat % 10 === 0) { const w = this.whisper; if (!this.conn.sessions.some((s) => s.sid === w.sid && s.inCall && (s.group ?? 0) === this.group)) this.hangWhisper(false); else w.line.update([w.sid]) }
 		if (this.beat % 40 === 0) { if (this.whisper?.talk) this.transport?.send({ k: 'wh', on: true }); for (const s of this.whisperers) if (!this.conn.sessions.some((x) => x.sid === s && x.inCall) || (s !== this.conn.sid && Date.now() - (this.whAt.get(s) ?? 0) > 10000)) { this.whisperers.delete(s); this.conn.emit() } }
-		const write = !!this.conn.state?.call?.transcript && this.writeMe && !this.group
+		const write = !!this.conn.state?.call?.transcript && this.writeMe && !this.group && !this.chair
 		if (write && !this.scribe && this.conn.callId) {
 			const id = this.conn.callId, base = this.saidUpTo + 1
 			this.scribe = new Scribe(({ sound, at, seconds, draft }) => {

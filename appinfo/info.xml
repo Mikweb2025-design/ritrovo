@@ -25,6 +25,7 @@
 * The room takes its light from the faces, and **night turns to dawn** as the time runs out.
 * **Fair hands:** whoever spoke least comes first. **Silent round:** all answers are turned over at once.
 * Decisions, tasks and open questions with one key; latecomers see what they missed; “nothing left needs you” tells you when you may go.
+* **Your chair speaks for you:** can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.
 * **Livestream:** a few people speak, everybody else watches from a foyer with a countdown. Questions reach the moderators first, who decide what everybody sees, and a raised hand can be brought on stage.
 * **The sword goes round:** whoever holds it has the word and passes it on, raised hands first, then whoever has talked least.
 * **A given word becomes a task:** say “I'll send it tomorrow” and only you are asked whether it should go on your list.
@@ -56,7 +57,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.6.0</version>
+	<version>0.7.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>Ritrovo</namespace>
@@ -67,6 +68,7 @@
 	<bugs>https://github.com/Mikweb2025-design/ritrovo/issues</bugs>
 	<repository type="git">https://github.com/Mikweb2025-design/ritrovo.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/cover.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/chair.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/stream.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/sword.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/front.jpg</screenshot>
@@ -74,7 +76,6 @@
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/follow.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/minutes.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/looks.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/whisper.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/ritrovo/raw/main/docs/store/calendar.jpg</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
