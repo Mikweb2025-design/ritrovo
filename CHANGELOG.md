@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1 – 2026-12-25
+
+- Fixed: right after somebody joined, or when the layout changed, a call could fall back to the large pictures for 45 seconds although small ones were enough. It now returns to the size that fits within a few seconds
+
 ## 0.21.0 – 2026-12-25
 
 - New: **the raven**. You cannot be at a meeting, or only for a part of it? Leave your raven at the table. It listens for your name, for words you choose, for your topics and for decisions, and flies to you with the exact sentence, on whichever page of Nextcloud you are. Answer in a few words and it carries them back to the table, or come in yourself: "While you were away" shows what it heard. Everybody at the table sees the raven, so nobody listens in secret. Names and words need the transcript to be on

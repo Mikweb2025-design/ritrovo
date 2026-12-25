@@ -3,7 +3,7 @@ import { layers, remote, spread, tune, type Remote, type Size, type Tracks, type
 export interface ServerInfo { url: string, backend: string, ticket: string, room: string }
 type Lane = 'video' | 'screen'
 interface Pub { pc: RTCPeerConnection, pending: RTCIceCandidateInit[] }
-interface Sub { pc: RTCPeerConnection, sid: string, pending: RTCIceCandidateInit[], streamId?: string, size?: Size, since?: number, tries?: number, least?: Size, leastAt?: number, bytes?: number }
+interface Sub { pc: RTCPeerConnection, sid: string, pending: RTCIceCandidateInit[], streamId?: string, size?: Size, since?: number, tries?: number, least?: Size, leastAt?: number, pause?: number, bytes?: number, looked?: number }
 
 /**
  * Speaks the protocol of the Nextcloud signaling server, the one Talk uses for large calls:
@@ -125,7 +125,7 @@ export class Sfu implements Transport {
 	crowd(on: boolean) { if (on !== this.others) { this.others = on; this.fan() } }
 	size(sid: string, n: Size) { if (this.sizes.get(sid) !== n) { this.sizes.set(sid, n); const x = this.subs.get('video' + sid); if (x) this.pick(x) } }
 	private pick(x: Sub) {
-		const n = this.sizes.get(x.sid) ?? 1, size: Size = n && this.want.size < 3 ? 3 : n && x.least && Date.now() - x.leastAt! < 45000 ? Math.max(n, x.least) as Size : n, to = this.toRemote.get(x.sid)
+		const n = this.sizes.get(x.sid) ?? 1, size: Size = n && this.want.size < 3 ? 3 : n && x.least && Date.now() < x.leastAt! ? Math.max(n, x.least) as Size : n, to = this.toRemote.get(x.sid)
 		if (x.size === size || !to || x.pc.connectionState !== 'connected') return
 		x.size = size; x.since = Date.now()
 		// The voice keeps coming in any case; only the picture rests while nobody sees it.
@@ -140,14 +140,15 @@ export class Sfu implements Transport {
 
 	/** A picture that should come and does not: a busy or weak device leaves out the small sizes, and the server never offers a larger one by itself. */
 	private async look(x: Sub) {
-		if (x.pc.connectionState !== 'connected' || Date.now() - x.since! < 2200) return
+		if (x.pc.connectionState !== 'connected' || Date.now() - x.since! < 2200 || Date.now() - (x.looked ?? 0) < 2000) return // two looks in quick succession would take any picture for a still one
+		x.looked = Date.now()
 		let bytes = 0
 		try { for (const s of (await x.pc.getStats()).values()) if (s.type === 'inbound-rtp' && s.kind === 'video') bytes += s.bytesReceived ?? 0 } catch { return }
 		const still = bytes === x.bytes; x.bytes = bytes
 		if (this.closed || !this.sizes.get(x.sid) || this.subs.get('video' + x.sid) !== x) return
-		if (!still) { x.tries = 0; if (x.least && Date.now() - x.leastAt! > 45000) { x.least = undefined; this.pick(x) } return }
+		if (!still) { x.tries = 0; if (x.least && Date.now() > x.leastAt!) { x.least = undefined; this.pick(x) } return }
 		x.tries = (x.tries ?? 0) + 1
-		if (x.size! < 3) { x.least = (x.size! + 1) as Size; x.leastAt = Date.now(); this.pick(x) }
+		if (x.size! < 3) { x.least = (x.size! + 1) as Size; x.pause = Math.min(300000, (x.pause ?? 2000) * (x.pause && Date.now() < (x.leastAt ?? 0) ? 1 : 4)); x.leastAt = Date.now() + x.pause; this.pick(x) } // small sizes begin a moment later than large ones; whoever never sends them is asked ever more rarely
 		else if (x.tries < 3 || x.tries % 8 === 0) { x.size = undefined; this.pick(x) }
 		// Taking it anew also interrupts the voice for a moment, so that happens once and not again for a long time: the camera itself may stand still.
 		else if (x.tries === 3 && Date.now() - (this.renewed.get(x.sid) ?? -1e9) > 600000) { this.renewed.set(x.sid, Date.now()); this.ask(x.sid, 'video', true) }

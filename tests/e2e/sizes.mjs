@@ -27,7 +27,7 @@ try {
 	await A.page.setViewportSize({ width: 480, height: 420 }); await sleep(5500)
 	const small = await flow(A); check(small.kbit < grid.kbit * 0.6 && small.kbit > 0, 'a small window needs a small line', JSON.stringify(small))
 	await A.page.setViewportSize({ width: 1280, height: 800 }); await sleep(4500)
-	const again = await flow(A); check(Math.max(...again.h) >= Math.max(...grid.h), 'large again', JSON.stringify(again)); if (D) await A.page.screenshot({ path: `${D}/sizes.png` })
+	const again = await flow(A); check(Math.min(...again.h) >= 270, 'large again', JSON.stringify(again)); if (D) await A.page.screenshot({ path: `${D}/sizes.png` })
 	await A.page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')) }); await sleep(4500)
 	const away = await flow(A); check(away.kbit < 5 && away.voice > 8, 'nobody looks: only the voices come', JSON.stringify(away))
 	const frames = () => A.page.evaluate(async () => { const o = []; for (const [id, x] of window.__rtvCall.transport.subs) for (const s of (await x.pc.getStats()).values()) if (s.type === 'inbound-rtp' && s.kind === 'video') o.push(s.framesDecoded); return o })
