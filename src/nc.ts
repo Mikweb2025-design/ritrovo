@@ -29,7 +29,7 @@ export const asset = (p: string) => {
 }
 export const token = () => window.OC?.requestToken ?? document.head.dataset.requesttoken ?? ''
 
-export function boot(): { token: string, uid: string | null, name: string, chat?: boolean, max?: number, chats?: { chats: import('./types').Talk[], unread: number, asks?: number } | null, state?: import('./types').State, home?: { from: number, data: import('./types').Home } } {
+export function boot(): { token: string, uid: string | null, name: string, herald?: boolean, chat?: boolean, max?: number, chats?: { chats: import('./types').Talk[], unread: number, asks?: number } | null, state?: import('./types').State, home?: { from: number, data: import('./types').Home } } {
 	const el = document.getElementById('initial-state-roundtable-boot') as HTMLInputElement | null
 	try {
 		return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(el!.value), (c) => c.charCodeAt(0))))

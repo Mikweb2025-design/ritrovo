@@ -38,11 +38,11 @@ class MeetingService {
 	// ------------------------------------------------------------------ calls
 
 	public function call(array $room): ?array {
-		return $this->db->one('rtv_calls', ['room_id' => $room['id'], 'ended_at' => 0]);
+		return $this->db->running($room['id']);
 	}
 
 	public function enterCall(array $room, Actor $actor): array {
-		$call = $this->call($room);
+		$call = $this->db->one('rtv_calls', ['room_id' => $room['id'], 'ended_at' => 0]); // two may begin at the same moment
 		if ($call === null) {
 			$last = $this->db->one('rtv_calls', ['room_id' => $room['id']], 'id', true);
 			$call = ['room_id' => $room['id'], 'started_at' => time(), 'ended_at' => 0, 'starter' => $actor->id, 'starter_name' => $actor->name, 'people' => '[]', 'minutes_file' => 0];
@@ -320,7 +320,7 @@ class MeetingService {
 		if (!in_array($kind, self::MOMENTS, true) || $body === '') {
 			throw new Refused('bad_moment', 400);
 		}
-		if ($assignee !== '' && ($kind !== 'task' || !in_array($assignee, $this->rooms->memberIds($room), true))) {
+		if ($assignee !== '' && ($kind !== 'task' || !in_array($assignee, $this->rooms->takers($room), true))) {
 			$assignee = '';
 		}
 		$active = $this->db->one('rtv_points', ['room_id' => $room['id'], 'state' => 'active']);
@@ -331,7 +331,7 @@ class MeetingService {
 		if ($kind === 'decision') {
 			$this->ravens->decided($room, $actor->id, $actor->name, $body);
 		}
-		if ($assignee !== '') {
+		if ($assignee !== '' && !str_starts_with($assignee, 'guest:')) { // they hear of it from the herald
 			if ($assignee === $actor->uid) {
 				$this->takeTask($row, $room, $assignee);
 			} else {

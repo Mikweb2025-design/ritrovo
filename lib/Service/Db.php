@@ -12,12 +12,12 @@ use OCP\IDBConnection;
 
 /** Small typed wrapper around the query builder. Table and column names always come from code, never from input. */
 class Db {
-	public const ROOM_TABLES = ['rtv_guests', 'rtv_shards', 'rtv_mirrors', 'rtv_ravens', 'rtv_tapes', 'rtv_knights', 'rtv_lances', 'rtv_jousts', 'rtv_stars', 'rtv_later', 'rtv_horns', 'rtv_hands', 'rtv_chairs', 'rtv_votes', 'rtv_asks', 'rtv_lines', 'rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
+	public const ROOM_TABLES = ['rtv_scrolls', 'rtv_guests', 'rtv_shards', 'rtv_mirrors', 'rtv_ravens', 'rtv_tapes', 'rtv_knights', 'rtv_lances', 'rtv_jousts', 'rtv_stars', 'rtv_later', 'rtv_horns', 'rtv_hands', 'rtv_chairs', 'rtv_votes', 'rtv_asks', 'rtv_lines', 'rtv_answers', 'rtv_rounds', 'rtv_moments', 'rtv_stances', 'rtv_points', 'rtv_calls', 'rtv_signals',
 		'rtv_sessions', 'rtv_reacts', 'rtv_messages', 'rtv_members'];
 	private const INTS = ['id', 'hue', 'grp', 'guests', 'lobby', 'starts_at', 'ends_at', 'planned_end', 'auto_shrink', 'saved_min', 'rev', 'created_at',
 		'active_at', 'room_id', 'last_read', 'added_at', 'reply_to', 'edited_at', 'deleted', 'message_id', 'invite_id', 'in_call', 'admitted', 'joined_at',
 		'seen_at', 'started_at', 'ended_at', 'minutes_file', 'ord', 'minutes', 'spent', 'rung', 'point_id', 'call_me', 'updated_at', 'call_id', 'round_id',
-		'transcript', 'transcript_file', 'summary_state', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'joust_id', 'jousting', 'knight', 'mirror', 'mirror_id', 'wants', 'quests', 'fate_at', 'before_side', 'after_side', 'crowd', 'short_at', 'turn', 'away', 'realm_line', 'realm_at', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at', 'expire', 'fav', 'hidden', 'thread_id', 'pinned', 'expires_at', 'tape', 'tape_off', 'auto', 'parts', 'bytes', 'tries', 'flags', 'sent_at', 'rang_at', 'home_at'];
+		'transcript', 'transcript_file', 'summary_state', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'joust_id', 'jousting', 'knight', 'mirror', 'mirror_id', 'wants', 'quests', 'fate_at', 'before_side', 'after_side', 'crowd', 'short_at', 'turn', 'away', 'realm_line', 'realm_at', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at', 'expire', 'fav', 'hidden', 'thread_id', 'pinned', 'expires_at', 'tape', 'tape_off', 'auto', 'parts', 'bytes', 'tries', 'flags', 'sent_at', 'rang_at', 'home_at', 'done_at'];
 
 	public function __construct(
 		private IDBConnection $db,
@@ -26,6 +26,7 @@ class Db {
 
 	/** Inserts unless such a row exists already; false when it does. Safe inside a transaction, where a refused insert would undo everything on PostgreSQL. */
 	public function insertNew(string $table, array $row): bool {
+		$this->wrote($table);
 		return $this->db->insertIgnoreConflict($table, $row) > 0;
 	}
 
@@ -84,6 +85,24 @@ class Db {
 		return $row;
 	}
 
+	/** @var array<int,array{0:float,1:?array}> the running call of a room; one request asks for it many times */
+	private array $running = [];
+
+	/** The running call. Remembered for the blink of an eye, and only until something about calls is written. */
+	public function running(int $roomId): ?array {
+		$known = $this->running[$roomId] ?? null;
+		if ($known === null || microtime(true) - $known[0] > 0.3) {
+			$this->running[$roomId] = $known = [microtime(true), $this->one('rtv_calls', ['room_id' => $roomId, 'ended_at' => 0])];
+		}
+		return $known[1];
+	}
+
+	private function wrote(string $table): void {
+		if ($table === 'rtv_calls') {
+			$this->running = [];
+		}
+	}
+
 	public function one(string $table, array $where, string $order = 'id', bool $desc = false): ?array {
 		return $this->all($table, $where, $order, $desc, 1)[0] ?? null;
 	}
@@ -99,6 +118,7 @@ class Db {
 	}
 
 	public function insert(string $table, array $values): int {
+		$this->wrote($table);
 		$q = $this->db->getQueryBuilder();
 		$q->insert($table);
 		foreach ($values as $k => $v) {
@@ -109,6 +129,7 @@ class Db {
 	}
 
 	public function update(string $table, array $values, array $where): int {
+		$this->wrote($table);
 		$q = $this->db->getQueryBuilder();
 		$q->update($table);
 		foreach ($values as $k => $v) {
@@ -124,6 +145,7 @@ class Db {
 				return 0;
 			}
 		}
+		$this->wrote($table);
 		$q = $this->db->getQueryBuilder();
 		$q->delete($table);
 		$this->where($q, $where);

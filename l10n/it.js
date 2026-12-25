@@ -599,11 +599,15 @@ OC.L10N.register(
     "Write them again": "Riscrivi",
     "What did we decide about …?": "Cosa abbiamo deciso su …?",
     "Merlin knows every decision from your rooms.": "Merlino conosce ogni decisione delle tue stanze.",
+    "Your scroll is here": "La tua pergamena è qui",
+    "Read what was decided and seal it.": "Leggi cosa è stato deciso e mettici il sigillo.",
+    "Send the herald": "Manda l'Araldo",
+    "{a} of {b} have sealed their scroll": "{a} su {b} hanno sigillato la loro pergamena",
+    "Everybody gets their own scroll and confirms with one touch.": "Ognuno riceve la sua pergamena e conferma con un tocco.",
     "What you decided, embroidered as a film for everybody who was not there.": "Quello che avete deciso, ricamato in un film per chi non c’era.",
     "Silent round": "Giro silenzioso",
     "What you decide, what has to be done and what stays open collects here. After the call it becomes the meeting notes, mailed to everybody.": "Qui si raccolgono le decisioni, le cose da fare e le domande aperte. Dopo la chiamata diventano il protocollo, spedito a tutti per mail.",
     "Make a poster of it": "Crea un poster",
-    "Mail the meeting notes to everyone": "Invia il protocollo a tutti",
     "Copy the link": "Copia il link",
     "Copy the link for {name}": "Copia il link per {name}",
     "Link copied. It is only for {name}.": "Link copiato. Vale solo per {name}.",
@@ -726,6 +730,21 @@ OC.L10N.register(
     "Hard to hear": "Si sente male",
     "We can move on": "Possiamo andare avanti",
     "A quiet sign, shown without your name": "Un segnale silenzioso, mostrato senza il tuo nome",
+    "The herald is on the way.": "L'Araldo è in viaggio.",
+    "has sealed it before the last tasks came": "ha sigillato prima delle ultime attività",
+    "has sealed it, {when}": "ha sigillato, {when}",
+    "has read it, not sealed yet": "l'ha letta, non ancora sigillata",
+    "is on the way to them": "è in viaggio",
+    "leaves in a moment": "parte tra un attimo",
+    "The mail could not be sent.": "La mail non è partita.",
+    "no mail address": "nessun indirizzo mail",
+    "no mail address; they find it here in the room": "nessun indirizzo mail; la trova qui nella stanza",
+    "only the decisions": "solo le decisioni",
+    "Everybody gets a scroll of their own: what was decided, what they promised, and a seal to say that they have read it. No account needed.": "Ognuno riceve la sua pergamena: cosa è stato deciso, cosa ha promesso e un sigillo per dire che l'ha letta. Non serve un account.",
+    "There has been no meeting here yet.": "Qui non c'è ancora stata nessuna riunione.",
+    "have sealed it": "hanno sigillato",
+    "cannot do:": "non può fare:",
+    "The meeting notes are still being written. The herald waits for them.": "Il protocollo è ancora in scrittura. L'Araldo lo aspetta.",
     "This is not a mail address.": "Questo non è un indirizzo mail.",
     "Names, groups or mail addresses": "Nomi, gruppi o indirizzi mail",
     "Names or groups": "Nomi o gruppi",
@@ -984,6 +1003,28 @@ OC.L10N.register(
     "Write to one person or to a group. When writing takes too long, call everybody to the table.": "Scrivi a una persona o a un gruppo. Se scrivere richiede troppo tempo, chiama tutti alla tavola.",
     "All conversations": "Tutte le conversazioni",
     "To the round table": "Alla tavola rotonda",
+    "by {day}": "entro {day}",
+    "This scroll is no longer there. Ask the person who sent it.": "Questa pergamena non c'è più. Chiedi a chi te l'ha mandata.",
+    "The scroll cannot be opened": "La pergamena non si apre",
+    "{name}, this is your scroll from the round table.": "{name}, questa è la tua pergamena dalla tavola rotonda.",
+    "We wanted this, and reached it": "Lo volevamo, e ci siamo arrivati",
+    "What we came together for": "Perché ci siamo riuniti",
+    "What you promised": "Cosa hai promesso",
+    "You promised nothing this time": "Questa volta non hai promesso nulla",
+    "Nothing is waiting for you. Only read what was decided.": "Non hai niente da fare. Leggi solo cosa è stato deciso.",
+    "I will do it": "Lo faccio",
+    "I cannot": "Non riesco",
+    "What was decided": "Cosa è stato deciso",
+    "Sealed by {names}": "Sigillata da {names}",
+    "What the others do": "Cosa fanno gli altri",
+    "What was talked about": "Di cosa si è parlato",
+    "Sealed. Thank you, {name}.": "Sigillata. Grazie, {name}.",
+    "{name} sees that you have read it.": "{name} vede che l'hai letta.",
+    "Hold the wax to seal it": "Tieni premuta la ceralacca per sigillare",
+    "That says: I have read it, and that is how I remember it.": "Vuol dire: l'ho letta, ed è andata così.",
+    "What do you remember differently?": "Cosa ricordi in modo diverso?",
+    "It goes to everybody in the room, together with your seal.": "Arriva a tutti nella stanza, insieme al tuo sigillo.",
+    "Something is different": "Qualcosa non torna",
     "The AI gave no answer. Try again in a moment.": "L'AI non ha risposto. Riprova tra poco.",
     "The rune is being read …": "Leggo la runa …",
     "Only you see this.": "Lo vedi solo tu.",
@@ -1479,6 +1520,12 @@ OC.L10N.register(
     "Mirror: %s": "Specchio: %s",
     "Everybody means the same.": "Tutti intendono la stessa cosa.",
     "part %s": "parte %s",
+    "Your scroll from “%s”": "La tua pergamena da “%s”",
+    "%1$s, %2$s sends you what was decided and what you promised.": "%1$s, %2$s ti manda cosa è stato deciso e cosa hai promesso.",
+    "You promised, by %s": "L'hai promesso, entro %s",
+    "You promised": "L'hai promesso",
+    "Open the scroll": "Apri la pergamena",
+    "One touch says that you have read it. You need no account. The link is only for you.": "Con un tocco dici che l'hai letta. Non ti serve un account. Il link è solo per te.",
     "Round Table rooms": "Stanze Round Table",
     "This room is not open": "Questa stanza non è aperta",
     "The link is wrong, or the room no longer accepts guests. Ask the person who sent it, or sign in.": "Il link è sbagliato, o la stanza non accetta più ospiti. Chiedi a chi te l'ha mandato o accedi.",
@@ -1618,10 +1665,6 @@ OC.L10N.register(
         "da fare",
         "da fare"
     ],
-    "_Meeting notes sent to %n person_::_Meeting notes sent to %n people_": [
-        "Protocollo inviato a %n persona",
-        "Protocollo inviato a %n persone"
-    ],
     "_%n mail could not be sent. Copy the link and send it yourself._::_%n mails could not be sent. Copy the links and send them yourself._": [
         "%n mail non è partita. Copia il link e mandalo tu.",
         "%n mail non sono partite. Copia i link e mandali tu."
@@ -1646,6 +1689,26 @@ OC.L10N.register(
         "Le vostre versioni sono diverse in %n punto.",
         "Le vostre versioni sono diverse in %n punti."
     ],
+    "_%n scroll could not be mailed. Copy the link and send it yourself._::_%n scrolls could not be mailed. Copy the links and send them yourself._": [
+        "%n pergamena non è partita. Copia il link e mandalo tu.",
+        "%n pergamene non sono partite. Copia i link e mandali tu."
+    ],
+    "_%n promise_::_%n promises_": [
+        "%n promessa",
+        "%n promesse"
+    ],
+    "_%n task belongs to nobody yet. It stands in every scroll._::_%n tasks belong to nobody yet. They stand in every scroll._": [
+        "%n attività non è ancora di nessuno. È scritta in ogni pergamena.",
+        "%n attività non sono ancora di nessuno. Sono scritte in ogni pergamena."
+    ],
+    "_Send it to %n person again_::_Send it to %n people again_": [
+        "Rimanda a %n persona",
+        "Rimanda a %n persone"
+    ],
+    "_Send to %n person_::_Send to %n people_": [
+        "Manda a %n persona",
+        "Manda a %n persone"
+    ],
     "_%n more picture_::_%n more pictures_": [
         "un’altra immagine",
         "altre %n immagini"
@@ -1653,6 +1716,10 @@ OC.L10N.register(
     "_%n file_::_%n files_": [
         "%n file",
         "%n file"
+    ],
+    "_You have not answered to %n promise yet._::_You have not answered to %n promises yet._": [
+        "Non hai ancora risposto a %n promessa.",
+        "Non hai ancora risposto a %n promesse."
     ],
     "_You missed %n minute_::_You missed %n minutes_": [
         "Ti sei perso %n minuto",
@@ -1685,6 +1752,10 @@ OC.L10N.register(
     "_%n minute given back before the meeting_::_%n minutes given back before the meeting_": [
         "%n minuto restituito prima della riunione",
         "%n minuti restituiti prima della riunione"
+    ],
+    "_%n decision is written in it._::_%n decisions are written in it._": [
+        "Contiene %n decisione.",
+        "Contiene %n decisioni."
     ],
     "_%n STUN or TURN server in use._::_%n STUN or TURN servers in use._": [
         "%n server STUN o TURN in uso.",

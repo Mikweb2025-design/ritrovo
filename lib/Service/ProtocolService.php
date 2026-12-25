@@ -190,7 +190,7 @@ class ProtocolService {
 	/** Decisions, tasks and questions go where the people's own ones are, so a task can move to somebody's task list. */
 	private function keep(array $room, array $call, array $x): void {
 		$names = [];
-		foreach ($this->rooms->memberIds($room) as $uid) {
+		foreach ($this->rooms->takers($room) as $uid) {
 			$names[$uid] = mb_strtolower($this->rooms->name($uid));
 		}
 		$member = function (string $who) use ($names): string {
@@ -209,7 +209,12 @@ class ProtocolService {
 			array_map(fn ($b) => ['question', $b, '', ''], $x['open']));
 		$this->db->transaction(function () use ($room, $call, $x, $rows): void {
 			// Written again: the old ones go, except those somebody has already taken into their task list.
-			$this->db->delete('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'], 'actor' => self::WRITER, 'task_uri' => '', 'replaced_by' => 0, 'sealed' => 0, 'fate_at' => 0]);
+			$said = HeraldService::answered($this->db, $call['id']);
+			foreach ($this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'], 'actor' => self::WRITER, 'task_uri' => '', 'replaced_by' => 0, 'sealed' => 0, 'fate_at' => 0]) as $m) {
+				if (!in_array($m['id'], $said, true)) {
+					$this->db->delete('rtv_moments', ['id' => $m['id']]);
+				}
+			}
 			$kept = array_column($this->db->all('rtv_moments', ['call_id' => $call['id'], 'actor' => self::WRITER]), 'body');
 			foreach ($rows as [$kind, $body, $who, $due]) {
 				if (!array_filter($kept, fn ($k) => self::alike((string)$k, $body))) {

@@ -156,6 +156,21 @@ class PageController extends Controller {
 		return $this->prepare(new TemplateResponse(Application::APP_ID, 'main', $this->scripts()));
 	}
 
+	/** The scroll of one person. Whose it is stands behind the #, which no server ever gets to see; the page asks for it itself. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function herald(string $token): Response {
+		$this->state->provideInitialState('boot', $this->place() + ['token' => $token, 'uid' => null, 'name' => '', 'herald' => true]);
+		Util::addStyle(Application::APP_ID, 'roundtable');
+		Util::addStyle(Application::APP_ID, 'scroll');
+		$r = new PublicTemplateResponse(Application::APP_ID, 'main', $this->scripts());
+		$r->setHeaderTitle('Round Table');
+		$r->setFooterVisible(false);
+		$r->addHeader('Referrer-Policy', 'no-referrer');
+		$r->addHeader('X-Robots-Tag', 'noindex, nofollow');
+		return $this->prepare($r);
+	}
+
 	#[PublicPage]
 	#[NoCSRFRequired]
 	#[BruteForceProtection(action: 'roundtable')]

@@ -58,6 +58,7 @@ class RoomController extends Base {
 		IRequest $request,
 		private Access $access,
 		private Db $db,
+		private \OCA\RoundTable\Service\HeraldService $herald,
 		private RoomService $rooms,
 		private MeetingService $meetings,
 		private FileService $files,
@@ -204,6 +205,21 @@ class RoomController extends Base {
 			$out['marks']['blocks'][] = $mark;
 			$out['messages'][] = in_array($mark, $have, true) ? 0 : $b;
 		}
+		// What was said goes the same way: one more sentence is one more sentence, not the whole talk again.
+		// Only for those who say that they can put it together: a page opened before an update can not.
+		$said = in_array('ln', $have, true) ? $out['speech']['lines'] ?? [] : [];
+		if ($said) {
+			$blocks = [];
+			foreach ($said as $l) {
+				$blocks[intdiv($l['id'], 16)][] = $l;
+			}
+			$out['speech']['lines'] = $out['marks']['lines'] = [];
+			foreach ($blocks as $b) {
+				$mark = 'ln' . substr(md5(json_encode($b, JSON_THROW_ON_ERROR)), 0, 12);
+				$out['marks']['lines'][] = $mark;
+				$out['speech']['lines'][] = in_array($mark, $have, true) ? 0 : $b;
+			}
+		}
 		foreach (['pins', 'moments', 'points', 'members', 'rounds'] as $part) {
 			$mark = $part[0] . $part[1] . substr(md5(json_encode($out[$part], JSON_THROW_ON_ERROR)), 0, 12);
 			$out['marks'][$part] = $mark;
@@ -253,6 +269,7 @@ class RoomController extends Base {
 			'tape' => $this->tapes->view($room, $me, $call),
 			'chairs' => $this->chairs->view($room),
 			'raven' => $this->ravens->own($room, $me),
+			'herald' => $this->herald->brief($room, $me, $call),
 			'startsIn' => (object)Shrink::startsIn($raw, time()),
 			'moments' => array_map(fn ($m) => ['id' => $m['id'], 'callId' => $m['call_id'], 'pointId' => $m['point_id'], 'kind' => $m['kind'], 'body' => $m['body'],
 				'assignee' => $m['assignee'], 'assigneeName' => $m['assignee'] !== '' ? $this->rooms->name($m['assignee']) : '', 'due' => $m['due'],
@@ -342,8 +359,11 @@ class RoomController extends Base {
 			if (random_int(0, 7) === 0) {
 				$this->meetings->sweep($room);
 			}
-			$this->groups->tick($room, $this->meetings->call($room));
-			$this->speech->settle($room);
+			$now = $this->meetings->call($room);
+			$this->groups->tick($room, $now);
+			if ($now === null || $now['transcript'] > 0 || random_int(0, 9) === 0) { // while nobody writes along there is hardly anything to finish
+				$this->speech->settle($room);
+			}
 			if ($read > 0 && $me->isMember()) {
 				if ($this->db->update('rtv_members', ['last_read' => $read], ['room_id' => $room['id'], 'uid' => $me->uid, 'last_read' => ['<', $read]]) > 0) {
 					$this->notifier->withdraw($room, 'chat', '', $me->uid);
@@ -612,6 +632,7 @@ class RoomController extends Base {
 				return;
 			}
 			$this->db->delete('rtv_members', ['room_id' => $room['id'], 'uid' => $me->uid]);
+			$this->db->delete('rtv_scrolls', ['room_id' => $room['id'], 'who' => $me->uid]);
 			$this->db->delete('rtv_sessions', ['room_id' => $room['id'], 'actor' => $me->uid]);
 			$this->rooms->forget($room, (string)$me->uid);
 			$this->rooms->system($room, $me, 'left');
@@ -710,6 +731,7 @@ class RoomController extends Base {
 				throw new Refused('owner_stays');
 			}
 			$this->db->delete('rtv_members', ['room_id' => $room['id'], 'uid' => $uid]);
+			$this->db->delete('rtv_scrolls', ['room_id' => $room['id'], 'who' => $uid]);
 			$this->db->delete('rtv_sessions', ['room_id' => $room['id'], 'actor' => $uid]);
 			$this->rooms->forget($room, $uid);
 			$this->db->bump($room['id']);

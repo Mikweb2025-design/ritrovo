@@ -1,4 +1,4 @@
-import{B as me,q as pe,_ as W,u as ne,y as $,x as v,t as q,v as ve,I as ie,c as we}from"./app-B6XL1zBv.mjs";const Y=14,fe=24,ce=t=>{const a=Math.sqrt(t/Y)*1.5;return[a*Math.cos(t*2.39996),a*Math.sin(t*2.39996)]},xe={idea:0,agreed:1,open:2,risk:3},te=`precision highp float; precision highp int;
+import{B as me,q as pe,_ as W,u as ne,y as $,x as v,t as q,v as ve,I as ie,c as we}from"./app-CPqyTGmK.mjs";const Y=14,fe=24,ce=t=>{const a=Math.sqrt(t/Y)*1.5;return[a*Math.cos(t*2.39996),a*Math.sin(t*2.39996)]},xe={idea:0,agreed:1,open:2,risk:3},te=`precision highp float; precision highp int;
 uniform vec4 pl[${Y}]; uniform float grow[${Y}]; uniform int count; uniform vec4 rd[${fe}]; uniform int roads; uniform float time;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }

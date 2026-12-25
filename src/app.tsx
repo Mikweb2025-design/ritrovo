@@ -197,5 +197,6 @@ function App() {
 /** Draws the app. Not while this file is read: its texts may still be on their way. */
 export function begin() {
 	const el = document.getElementById('roundtable')
+	if (el && boot().herald) { document.body.append(layer); render(<Later get={() => import('./scroll').then((m) => m.Scroll)} />, el); return }
 	if (el) { document.body.append(layer); render(<App />, el) }
 }

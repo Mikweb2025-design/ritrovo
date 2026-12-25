@@ -42,6 +42,11 @@ class RoomService {
 	}
 
 	public function name(string $uid): string {
+		if (str_starts_with($uid, 'guest:') && !isset($this->names[$uid])) {
+			// Somebody without an account: the name they gave, or what stands before the @.
+			$g = $this->db->one('rtv_guests', ['actor' => $uid]);
+			return $this->names[$uid] = $g === null ? '?' : ($g['guest_name'] !== '' && $g['guest_name'] !== null ? $g['guest_name'] : (string)strstr($g['email'], '@', true));
+		}
 		return $this->names[$uid] ??= $this->users->getDisplayName($uid) ?? $uid;
 	}
 
@@ -243,6 +248,18 @@ class RoomService {
 		$ids = $this->memberIds($room);
 		$other = array_values(array_diff($ids, [$uid]))[0] ?? null;
 		return $other !== null ? $this->name($other) : (count($ids) === 1 && !str_contains($room['name'], ' & ') ? $this->name($uid) : $room['name']);
+	}
+
+	/** @return string[] everybody who can promise something: members, and those from outside who take part */
+	public function takers(array $room): array {
+		$out = $this->memberIds($room);
+		// Closed to visitors is closed to them here, too; and those who only watched a broadcast are its audience.
+		foreach ($room['guests'] === 1 ? $this->db->all('rtv_guests', ['room_id' => $room['id']] + ($room['cast_on'] > 0 ? ['speaks' => 1] : []), 'id', false, 200) : [] as $g) {
+			if ($g['rsvp'] === 'yes' || ($g['seen_at'] > 0 && $g['rsvp'] !== 'no')) {
+				$out[] = $g['actor'];
+			}
+		}
+		return $out;
 	}
 
 	/** @return string[] */

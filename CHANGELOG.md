@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0 – 2026-12-25
+
+- New: **the herald.** After a meeting everybody gets a scroll of their own, by mail and with or without an account: what was decided, what they themselves promised, what the others do and what stays open. "I will do it" or "I cannot" for each promise, then a hand on the wax, and it is sealed
+- New: whoever looks after the room sees who has read it, who has sealed it and who cannot keep a promise. "Something is different" goes straight into the conversation
+- New: tasks can belong to people without an account, too, also when the AI writes the meeting notes
+- Changed: the herald takes the place of "Mail the meeting notes to everyone". The meeting notes the AI writes after a call are still mailed by themselves
+- Faster: with a long transcript, one new sentence is a load of about 2 kB instead of 50. Each update asks the database less
+
 ## 0.23.1 – 2026-12-25
 
 - Fixed: **somebody without an account who accepts an invitation now belongs to the people of the room,** with a place at the table, and counts like everybody else. Answers given earlier are picked up by the update

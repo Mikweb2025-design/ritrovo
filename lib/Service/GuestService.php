@@ -141,5 +141,7 @@ class GuestService {
 	public function remove(array $room, array $guest): void {
 		$this->db->delete('rtv_guests', ['id' => $guest['id']]);
 		$this->db->delete('rtv_sessions', ['room_id' => $room['id'], 'invite_id' => $guest['id']]);
+		$this->db->delete('rtv_scrolls', ['room_id' => $room['id'], 'who' => $guest['actor']]);
+		$this->db->update('rtv_moments', ['assignee' => ''], ['room_id' => $room['id'], 'assignee' => $guest['actor']]);
 	}
 }

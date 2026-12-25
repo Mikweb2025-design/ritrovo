@@ -1708,5 +1708,81 @@
  "has declined": "hat abgesagt",
  "may come": "kommt vielleicht",
  "was here before": "war schon hier",
- "invited, has not answered yet": "eingeladen, noch keine Antwort"
+ "invited, has not answered yet": "eingeladen, noch keine Antwort",
+ "Your scroll is here": "Deine Schriftrolle ist da",
+ "Read what was decided and seal it.": "Lies, was beschlossen wurde, und siegle sie.",
+ "Send the herald": "Den Herold schicken",
+ "{a} of {b} have sealed their scroll": "{a} von {b} haben ihre Schriftrolle gesiegelt",
+ "Everybody gets their own scroll and confirms with one touch.": "Alle bekommen ihre eigene Schriftrolle und bestätigen mit einer Berührung.",
+ "The herald is on the way.": "Der Herold ist unterwegs.",
+ "has sealed it, {when}": "hat gesiegelt, {when}",
+ "has read it, not sealed yet": "hat sie gelesen, noch nicht gesiegelt",
+ "is on the way to them": "ist unterwegs",
+ "leaves in a moment": "geht gleich los",
+ "The mail could not be sent.": "Die Mail konnte nicht gesendet werden.",
+ "no mail address": "keine Mailadresse",
+ "no mail address; they find it here in the room": "keine Mailadresse; sie finden sie hier im Raum",
+ "only the decisions": "nur die Beschlüsse",
+ "Everybody gets a scroll of their own: what was decided, what they promised, and a seal to say that they have read it. No account needed.": "Alle bekommen eine eigene Schriftrolle: was beschlossen wurde, was sie versprochen haben, und ein Siegel als Zeichen, dass sie sie gelesen haben. Ganz ohne Konto.",
+ "There has been no meeting here yet.": "Hier gab es noch keine Besprechung.",
+ "have sealed it": "haben gesiegelt",
+ "cannot do:": "kann nicht:",
+ "by {day}": "bis {day}",
+ "This scroll is no longer there. Ask the person who sent it.": "Diese Schriftrolle gibt es nicht mehr. Frag die Person, die sie geschickt hat.",
+ "The scroll cannot be opened": "Die Schriftrolle lässt sich nicht öffnen",
+ "{name}, this is your scroll from the round table.": "{name}, das ist deine Schriftrolle von der Tafelrunde.",
+ "We wanted this, and reached it": "Das wollten wir, und wir haben es erreicht",
+ "What we came together for": "Wofür wir zusammenkamen",
+ "What you promised": "Was du versprochen hast",
+ "You promised nothing this time": "Diesmal hast du nichts versprochen",
+ "Nothing is waiting for you. Only read what was decided.": "Auf dich wartet nichts. Lies nur, was beschlossen wurde.",
+ "I will do it": "Mache ich",
+ "I cannot": "Ich kann nicht",
+ "What was decided": "Was beschlossen wurde",
+ "Sealed by {names}": "Gesiegelt von {names}",
+ "What the others do": "Was die anderen tun",
+ "What was talked about": "Worüber gesprochen wurde",
+ "Sealed. Thank you, {name}.": "Gesiegelt. Danke, {name}.",
+ "{name} sees that you have read it.": "{name} sieht, dass du sie gelesen hast.",
+ "Hold the wax to seal it": "Halte das Wachs gedrückt, um zu siegeln",
+ "That says: I have read it, and that is how I remember it.": "Das heißt: Ich habe sie gelesen, und so habe ich es in Erinnerung.",
+ "What do you remember differently?": "Was hast du anders in Erinnerung?",
+ "It goes to everybody in the room, together with your seal.": "Das geht an alle im Raum, zusammen mit deinem Siegel.",
+ "Something is different": "Etwas stimmt nicht",
+ "Your scroll from “%s”": "Deine Schriftrolle von „%s“",
+ "%1$s, %2$s sends you what was decided and what you promised.": "%1$s, %2$s schickt dir, was beschlossen wurde und was du versprochen hast.",
+ "You promised, by %s": "Von dir versprochen, bis %s",
+ "You promised": "Von dir versprochen",
+ "Open the scroll": "Schriftrolle öffnen",
+ "One touch says that you have read it. You need no account. The link is only for you.": "Eine Berührung sagt, dass du sie gelesen hast. Du brauchst kein Konto. Der Link ist nur für dich.",
+ "_%n scroll could not be mailed. Copy the link and send it yourself._::_%n scrolls could not be mailed. Copy the links and send them yourself._": [
+  "%n Schriftrolle konnte nicht gemailt werden. Kopiere den Link und schick ihn selbst.",
+  "%n Schriftrollen konnten nicht gemailt werden. Kopiere die Links und schick sie selbst."
+ ],
+ "_%n promise_::_%n promises_": [
+  "%n Versprechen",
+  "%n Versprechen"
+ ],
+ "_%n task belongs to nobody yet. It stands in every scroll._::_%n tasks belong to nobody yet. They stand in every scroll._": [
+  "%n Aufgabe gehört noch niemandem. Sie steht in jeder Schriftrolle.",
+  "%n Aufgaben gehören noch niemandem. Sie stehen in jeder Schriftrolle."
+ ],
+ "_Send it to %n person again_::_Send it to %n people again_": [
+  "Noch einmal an %n Person schicken",
+  "Noch einmal an %n Personen schicken"
+ ],
+ "_Send to %n person_::_Send to %n people_": [
+  "An %n Person schicken",
+  "An %n Personen schicken"
+ ],
+ "_You have not answered to %n promise yet._::_You have not answered to %n promises yet._": [
+  "Zu %n Versprechen hast du noch nichts gesagt.",
+  "Zu %n Versprechen hast du noch nichts gesagt."
+ ],
+ "_%n decision is written in it._::_%n decisions are written in it._": [
+  "%n Beschluss steht darin.",
+  "%n Beschlüsse stehen darin."
+ ],
+ "has sealed it before the last tasks came": "hat gesiegelt, bevor die letzten Aufgaben kamen",
+ "The meeting notes are still being written. The herald waits for them.": "Das Protokoll wird noch geschrieben. Der Herold wartet darauf."
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 $r = '/api/r/{token}';
 return ['routes' => [
 	['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
+	['name' => 'page#herald', 'url' => '/h/{token}', 'verb' => 'GET'],
 	['name' => 'page#room', 'url' => '/r/{token}', 'verb' => 'GET'],
 
 	['name' => 'home#home', 'url' => '/api/home', 'verb' => 'GET'],
@@ -16,6 +17,12 @@ return ['routes' => [
 	['name' => 'settings#ais', 'url' => '/api/admin/ais', 'verb' => 'POST'],
 	['name' => 'settings#models', 'url' => '/api/admin/models', 'verb' => 'POST'],
 	['name' => 'settings#save', 'url' => '/api/admin', 'verb' => 'POST'],
+
+	['name' => 'herald#open', 'url' => '/api/h/{token}', 'verb' => 'POST'],
+	['name' => 'herald#vow', 'url' => '/api/h/{token}/vow', 'verb' => 'POST'],
+	['name' => 'herald#seal', 'url' => '/api/h/{token}/seal', 'verb' => 'POST'],
+	['name' => 'herald#view', 'url' => $r . '/herald', 'verb' => 'GET'],
+	['name' => 'herald#send', 'url' => $r . '/herald', 'verb' => 'POST'],
 
 	['name' => 'room#info', 'url' => $r . '/info', 'verb' => 'GET'],
 	['name' => 'room#join', 'url' => $r . '/join', 'verb' => 'POST'],

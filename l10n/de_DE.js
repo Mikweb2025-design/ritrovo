@@ -599,11 +599,15 @@ OC.L10N.register(
     "Write them again": "Neu schreiben",
     "What did we decide about …?": "Was haben wir entschieden zu …?",
     "Merlin knows every decision from your rooms.": "Merlin kennt jede Entscheidung aus deinen Räumen.",
+    "Your scroll is here": "Deine Schriftrolle ist da",
+    "Read what was decided and seal it.": "Lies, was beschlossen wurde, und siegle sie.",
+    "Send the herald": "Den Herold schicken",
+    "{a} of {b} have sealed their scroll": "{a} von {b} haben ihre Schriftrolle gesiegelt",
+    "Everybody gets their own scroll and confirms with one touch.": "Alle bekommen ihre eigene Schriftrolle und bestätigen mit einer Berührung.",
     "What you decided, embroidered as a film for everybody who was not there.": "Was ihr beschlossen habt, gestickt als Film für alle, die nicht dabei waren.",
     "Silent round": "Stille Runde",
     "What you decide, what has to be done and what stays open collects here. After the call it becomes the meeting notes, mailed to everybody.": "Hier sammeln sich Beschlüsse, Aufgaben und offene Fragen. Nach dem Anruf wird daraus das Protokoll, das alle per Mail bekommen.",
     "Make a poster of it": "Poster daraus machen",
-    "Mail the meeting notes to everyone": "Protokoll an alle mailen",
     "Copy the link": "Link kopieren",
     "Copy the link for {name}": "Link für {name} kopieren",
     "Link copied. It is only for {name}.": "Link kopiert. Er ist nur für {name}.",
@@ -726,6 +730,21 @@ OC.L10N.register(
     "Hard to hear": "Schlecht zu hören",
     "We can move on": "Wir können weitermachen",
     "A quiet sign, shown without your name": "Ein stilles Zeichen, ohne deinen Namen gezeigt",
+    "The herald is on the way.": "Der Herold ist unterwegs.",
+    "has sealed it before the last tasks came": "hat gesiegelt, bevor die letzten Aufgaben kamen",
+    "has sealed it, {when}": "hat gesiegelt, {when}",
+    "has read it, not sealed yet": "hat sie gelesen, noch nicht gesiegelt",
+    "is on the way to them": "ist unterwegs",
+    "leaves in a moment": "geht gleich los",
+    "The mail could not be sent.": "Die Mail konnte nicht gesendet werden.",
+    "no mail address": "keine Mailadresse",
+    "no mail address; they find it here in the room": "keine Mailadresse; sie finden sie hier im Raum",
+    "only the decisions": "nur die Beschlüsse",
+    "Everybody gets a scroll of their own: what was decided, what they promised, and a seal to say that they have read it. No account needed.": "Alle bekommen eine eigene Schriftrolle: was beschlossen wurde, was sie versprochen haben, und ein Siegel als Zeichen, dass sie sie gelesen haben. Ganz ohne Konto.",
+    "There has been no meeting here yet.": "Hier gab es noch keine Besprechung.",
+    "have sealed it": "haben gesiegelt",
+    "cannot do:": "kann nicht:",
+    "The meeting notes are still being written. The herald waits for them.": "Das Protokoll wird noch geschrieben. Der Herold wartet darauf.",
     "This is not a mail address.": "Das ist keine Mailadresse.",
     "Names, groups or mail addresses": "Namen, Gruppen oder Mailadressen",
     "Names or groups": "Namen oder Gruppen",
@@ -984,6 +1003,28 @@ OC.L10N.register(
     "Write to one person or to a group. When writing takes too long, call everybody to the table.": "Schreib einer Person oder einer Gruppe. Dauert das Schreiben zu lange, ruf alle an den Tisch.",
     "All conversations": "Alle Unterhaltungen",
     "To the round table": "Zum runden Tisch",
+    "by {day}": "bis {day}",
+    "This scroll is no longer there. Ask the person who sent it.": "Diese Schriftrolle gibt es nicht mehr. Frag die Person, die sie geschickt hat.",
+    "The scroll cannot be opened": "Die Schriftrolle lässt sich nicht öffnen",
+    "{name}, this is your scroll from the round table.": "{name}, das ist deine Schriftrolle von der Tafelrunde.",
+    "We wanted this, and reached it": "Das wollten wir, und wir haben es erreicht",
+    "What we came together for": "Wofür wir zusammenkamen",
+    "What you promised": "Was du versprochen hast",
+    "You promised nothing this time": "Diesmal hast du nichts versprochen",
+    "Nothing is waiting for you. Only read what was decided.": "Auf dich wartet nichts. Lies nur, was beschlossen wurde.",
+    "I will do it": "Mache ich",
+    "I cannot": "Ich kann nicht",
+    "What was decided": "Was beschlossen wurde",
+    "Sealed by {names}": "Gesiegelt von {names}",
+    "What the others do": "Was die anderen tun",
+    "What was talked about": "Worüber gesprochen wurde",
+    "Sealed. Thank you, {name}.": "Gesiegelt. Danke, {name}.",
+    "{name} sees that you have read it.": "{name} sieht, dass du sie gelesen hast.",
+    "Hold the wax to seal it": "Halte das Wachs gedrückt, um zu siegeln",
+    "That says: I have read it, and that is how I remember it.": "Das heißt: Ich habe sie gelesen, und so habe ich es in Erinnerung.",
+    "What do you remember differently?": "Was hast du anders in Erinnerung?",
+    "It goes to everybody in the room, together with your seal.": "Das geht an alle im Raum, zusammen mit deinem Siegel.",
+    "Something is different": "Etwas stimmt nicht",
     "The AI gave no answer. Try again in a moment.": "Die KI hat nicht geantwortet. Versuch es gleich noch einmal.",
     "The rune is being read …": "Die Rune wird gelesen …",
     "Only you see this.": "Nur du siehst das.",
@@ -1479,6 +1520,12 @@ OC.L10N.register(
     "Mirror: %s": "Spiegel: %s",
     "Everybody means the same.": "Alle meinen dasselbe.",
     "part %s": "Teil %s",
+    "Your scroll from “%s”": "Deine Schriftrolle von „%s“",
+    "%1$s, %2$s sends you what was decided and what you promised.": "%1$s, %2$s schickt dir, was beschlossen wurde und was du versprochen hast.",
+    "You promised, by %s": "Von dir versprochen, bis %s",
+    "You promised": "Von dir versprochen",
+    "Open the scroll": "Schriftrolle öffnen",
+    "One touch says that you have read it. You need no account. The link is only for you.": "Eine Berührung sagt, dass du sie gelesen hast. Du brauchst kein Konto. Der Link ist nur für dich.",
     "Round Table rooms": "Round Table-Räume",
     "This room is not open": "Dieser Raum ist nicht offen",
     "The link is wrong, or the room no longer accepts guests. Ask the person who sent it, or sign in.": "Der Link ist falsch, oder der Raum nimmt keine Gäste mehr an. Frag nach oder melde dich an.",
@@ -1618,10 +1665,6 @@ OC.L10N.register(
         "Aufgabe",
         "Aufgaben"
     ],
-    "_Meeting notes sent to %n person_::_Meeting notes sent to %n people_": [
-        "Protokoll an %n Person gesendet",
-        "Protokoll an %n Personen gesendet"
-    ],
     "_%n mail could not be sent. Copy the link and send it yourself._::_%n mails could not be sent. Copy the links and send them yourself._": [
         "%n Mail konnte nicht gesendet werden. Kopiere den Link und schicke ihn selbst.",
         "%n Mails konnten nicht gesendet werden. Kopiere die Links und schicke sie selbst."
@@ -1646,6 +1689,26 @@ OC.L10N.register(
         "Eure Fassungen weichen in %n Punkt voneinander ab.",
         "Eure Fassungen weichen in %n Punkten voneinander ab."
     ],
+    "_%n scroll could not be mailed. Copy the link and send it yourself._::_%n scrolls could not be mailed. Copy the links and send them yourself._": [
+        "%n Schriftrolle konnte nicht gemailt werden. Kopiere den Link und schick ihn selbst.",
+        "%n Schriftrollen konnten nicht gemailt werden. Kopiere die Links und schick sie selbst."
+    ],
+    "_%n promise_::_%n promises_": [
+        "%n Versprechen",
+        "%n Versprechen"
+    ],
+    "_%n task belongs to nobody yet. It stands in every scroll._::_%n tasks belong to nobody yet. They stand in every scroll._": [
+        "%n Aufgabe gehört noch niemandem. Sie steht in jeder Schriftrolle.",
+        "%n Aufgaben gehören noch niemandem. Sie stehen in jeder Schriftrolle."
+    ],
+    "_Send it to %n person again_::_Send it to %n people again_": [
+        "Noch einmal an %n Person schicken",
+        "Noch einmal an %n Personen schicken"
+    ],
+    "_Send to %n person_::_Send to %n people_": [
+        "An %n Person schicken",
+        "An %n Personen schicken"
+    ],
     "_%n more picture_::_%n more pictures_": [
         "%n weiteres Bild",
         "%n weitere Bilder"
@@ -1653,6 +1716,10 @@ OC.L10N.register(
     "_%n file_::_%n files_": [
         "%n Datei",
         "%n Dateien"
+    ],
+    "_You have not answered to %n promise yet._::_You have not answered to %n promises yet._": [
+        "Zu %n Versprechen hast du noch nichts gesagt.",
+        "Zu %n Versprechen hast du noch nichts gesagt."
     ],
     "_You missed %n minute_::_You missed %n minutes_": [
         "Du hast %n Minute verpasst",
@@ -1685,6 +1752,10 @@ OC.L10N.register(
     "_%n minute given back before the meeting_::_%n minutes given back before the meeting_": [
         "%n Minute vor dem Treffen zurückgegeben",
         "%n Minuten vor dem Treffen zurückgegeben"
+    ],
+    "_%n decision is written in it._::_%n decisions are written in it._": [
+        "%n Beschluss steht darin.",
+        "%n Beschlüsse stehen darin."
     ],
     "_%n STUN or TURN server in use._::_%n STUN or TURN servers in use._": [
         "%n STUN- oder TURN-Server in Verwendung.",

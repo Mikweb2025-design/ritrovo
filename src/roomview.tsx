@@ -7,7 +7,7 @@ import { enamel } from './table'
 import { AddTopic, TopicList } from './topics'
 import { PeoplePicker } from './composer'
 import { openMinutes } from './logic'
-import { day, n, t, time, url, when } from './nc'
+import { asset, day, n, t, time, url, when } from './nc'
 import { call as api, type RoomConn } from './room'
 import type { Call } from './media/call'
 import type { Invitee, Line, Message, Moment, Person, Point, State } from './types'
@@ -155,7 +155,7 @@ export function Marker({ conn, s, kind, setKind }: { conn: RoomConn, s: State, k
 	return <form class="rtv-marker" onSubmit={async (e) => { e.preventDefault(); if (body.trim() && await attempt(() => conn.act('POST', '/moments', { kind: kind || 'note', body, assignee: who, due }))) { setBody(''); setWho(''); setDue(''); setKind('') } }}>
 		<div class="kinds" role="radiogroup" aria-label={t('What is it?')}>{(Object.keys(KIND) as Moment['kind'][]).map((k) => <button type="button" role="radio" aria-checked={(kind || 'note') === k} key={k} onClick={() => setKind(k)}><Icon name={KIND[k][0]} />{KIND[k][1]()}</button>)}</div>
 		<div class="row"><input ref={input} value={body} maxLength={2000} placeholder={kind === 'decision' ? t('What was decided?') : kind === 'task' ? t('What has to be done?') : kind === 'question' ? t('What stays open?') : t('Write it down')} aria-label={t('Text')} onInput={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') setKind('') }} /><button class="rtv-ib send" aria-label={t('Save')} disabled={!body.trim()}><Icon name="check" /></button></div>
-		{kind === 'task' && <div class="row"><select aria-label={t('Who does it?')} value={who} onChange={(e) => setWho(e.currentTarget.value)}><option value="">{t('Who does it?')}</option>{s.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select><input type="date" aria-label={t('Due')} value={due} onChange={(e) => setDue(e.currentTarget.value)} /></div>}
+		{kind === 'task' && <div class="row"><select aria-label={t('Who does it?')} value={who} onChange={(e) => setWho(e.currentTarget.value)}><option value="">{t('Who does it?')}</option>{[...s.members, ...s.outside].map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select><input type="date" aria-label={t('Due')} value={due} onChange={(e) => setDue(e.currentTarget.value)} /></div>}
 	</form>
 }
 
@@ -243,12 +243,16 @@ function Protocol({ conn, s }: { conn: RoomConn, s: State }) {
 export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 	const [kind, setKind] = useState<Moment['kind'] | ''>('')
 	const groups = useMemo(() => { const g = new Map<number, Moment[]>(); [...s.moments].reverse().forEach((m) => g.set(m.callId, [...(g.get(m.callId) ?? []), m])); return [...g] }, [s.moments])
+	const [herald, setHerald] = useState(false), art = { '--roll': `url(${asset('img/hall/roll.webp')})`, '--skin': `url(${asset('img/hall/skin.webp')})` } as any
 	const [ask, setAsk] = useState(false), [map, setMap] = useState(false), [poster, setPoster] = useState(0), [tap, setTap] = useState(0), last = Math.max(s.speech.lines.length ? s.speech.callId : 0, ...s.moments.map((m) => m.callId))
 	return <div class="rtv-minutes">
 		{poster > 0 && <Later get={() => import('./poster').then((m) => m.Poster)} conn={conn} s={s} call={poster} onClose={() => setPoster(0)} />}
 		{tap > 0 && <Later get={() => import('./tapestry').then((m) => m.Tapestry)} conn={conn} s={s} call={tap} onClose={() => setTap(0)} />}
 		<Marker conn={conn} s={s} kind={kind} setKind={setKind} />
 		{conn.member && <button class="rtv-merl" onClick={() => setAsk(true)}><i /><span><b>{t('What did we decide about …?')}</b><small>{t('Merlin knows every decision from your rooms.')}</small></span></button>}{ask && <AskMerlin conn={conn} close={() => setAsk(false)} />}
+		{s.herald?.mine && <a class="rtv-scrolled" style={art} href={s.herald.mine} target="_blank" rel="noopener"><i /><span><b>{t('Your scroll is here')}</b><small>{t('Read what was decided and seal it.')}</small></span></a>}
+		{conn.moderator && !s.call && last > 0 && <button class="rtv-scrolled" style={art} onClick={() => setHerald(true)}><i /><span><b>{t('Send the herald')}</b><small>{s.herald?.sent ? t('{a} of {b} have sealed their scroll', { a: s.herald.done, b: s.herald.sent }) : t('Everybody gets their own scroll and confirms with one touch.')}</small></span></button>}
+		{herald && <Later get={() => import('./herald').then((m) => m.Herald)} conn={conn} s={s} onClose={() => setHerald(false)} />}
 		<Protocol conn={conn} s={s} />
 		{last > 0 && !s.call && <button class="rtv-merl tap" onClick={() => setTap(last)}><i /><span><b>{t('The tapestry of the meeting')}</b><small>{t('What you decided, embroidered as a film for everybody who was not there.')}</small></span></button>}
 		{s.rounds.filter((r) => r.state === 'revealed').slice(-3).reverse().map((r) => <div class="rtv-card" key={'r' + r.id}><small>{t('Silent round')}</small><h3>{r.question}</h3><ul class="answers">{r.answers.map((a, i) => <li key={i}><b>{a.name}</b> {a.body}</li>)}</ul></div>)}
@@ -258,7 +262,6 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 		{map && <Later get={() => import('./realm').then((m) => m.RealmBox)} s={s} conn={conn} close={() => setMap(false)} />}
 		{!s.call && (s.realm.places.length > 0 || last > 0) && <button class="rtv-btn" onClick={() => setMap(true)}><Icon name="realm" />{t('Map of the realm')}</button>}
 		{last > 0 && <button class="rtv-btn" onClick={() => setPoster(last)}><Icon name="spark" />{t('Make a poster of it')}</button>}
-		{conn.moderator && !s.call && (s.moments.length > 0 || !!s.speech.summary || s.points.some((p) => p.state === 'done')) && <button class="rtv-btn" onClick={() => attempt(async () => { const r = await conn.api('POST', '/minutes'); toast(n('Meeting notes sent to %n person', 'Meeting notes sent to %n people', r.sent)) })}><Icon name="mail" />{t('Mail the meeting notes to everyone')}</button>}
 	</div>
 }
 

@@ -198,15 +198,16 @@ export class RoomConn {
 	get mirrored() { const m = this.state?.call?.mirror; return !!m && m.state !== 'whole' && m.state !== 'broken' }
 	/** The large parts as the server last sent them, each with its mark: what has not changed is not sent again. */
 	private parts: Record<string, { mark: string, is: unknown }> = {}
-	private blocks = new Map<string, Message[]>()
-	private have() { return [...Object.values(this.parts).map((p) => p.mark), ...this.blocks.keys()].join(',') || '0' }
+	private blocks = new Map<string, any[]>()
+	private have() { return [...Object.values(this.parts).map((p) => p.mark), ...this.blocks.keys(), 'ln'].join(',') }
 	/** Puts together again what came and what was there already. */
 	private whole({ marks, ...rest }: any, parts = this.parts, blocks = this.blocks): State {
 		const s = rest as any
 		if (!marks) return s
-		const { blocks: order, ...own } = marks as { blocks: string[] } & Record<string, string>, next = { ...this.parts }
-		for (const [k, mark] of Object.entries(own)) { if (!(k in s)) s[k] = parts[k].is; next[k] = { mark: mark as string, is: s[k] } }
-		this.parts = next; this.blocks = new Map(order.map((mark, i) => [mark, (s.messages[i] || blocks.get(mark)) as Message[]])); s.messages = [...this.blocks.values()].flat()
+		const { blocks: order, lines: said = [], ...own } = marks as any, next = { ...this.parts }
+		for (const [k, mark] of Object.entries<string>(own)) { if (!(k in s)) s[k] = parts[k].is; next[k] = { mark: mark as string, is: s[k] } }
+		const put = (marks: string[], list: any[]) => marks.map((mark, i) => [mark, list[i] || blocks.get(mark)] as [string, any[]]), m = put(order, s.messages), l = put(said, s.speech.lines)
+		this.parts = next; this.blocks = new Map([...m, ...l]); s.messages = m.flatMap((x) => x[1]); if (l.length) s.speech.lines = l.flatMap((x) => x[1]).sort((a, b) => a.at - b.at || a.id - b.id)
 		return s
 	}
 	async refresh() {
