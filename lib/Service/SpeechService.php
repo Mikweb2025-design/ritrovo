@@ -652,17 +652,12 @@ class SpeechService {
 
 	/** Writes the transcript of ended calls as soon as the last words are through. */
 	public function settle(array $room): void {
-		foreach ($this->db->all('rtv_lines', ['room_id' => $room['id'], 'state' => 'better'], 'at', false, 50) as $l) {
-			if ($l['at'] < time() - 43200) {
-				$this->improve($l, '');
-			}
-		}
 		foreach ($this->db->all('rtv_calls', ['room_id' => $room['id'], 'transcript' => [1, 2], 'transcript_file' => 0]) as $call) {
 			if ($call['ended_at'] === 0 || $call['ended_at'] > time() - self::GRACE) {
 				continue;
 			}
 			$open = $this->db->all('rtv_lines', ['call_id' => $call['id'], 'state' => 'wait']);
-			if ($open && $call['ended_at'] > time() - 7200) {
+			if ($open && $call['ended_at'] > time() - 3600) {
 				continue;
 			}
 			foreach ($open as $l) {
@@ -673,11 +668,7 @@ class SpeechService {
 			if ($this->db->update('rtv_calls', ['transcript_file' => -1], ['id' => $call['id'], 'transcript_file' => 0]) !== 1) {
 				continue;
 			}
-			$file = $this->minutes->storeTranscript($room, $call, $this->lines($call['id']));
-			if ($file !== null) {
-				$this->db->update('rtv_calls', ['transcript_file' => $file['fileId']], ['id' => $call['id']]);
-				$this->rooms->post($room, new Actor($file['uid'], $this->rooms->name($file['uid']), $file['uid'], 'member'), 'file', $file['name'], $file + ['transcript' => true]);
-			}
+			$this->fileTranscript($room, $call);
 			$this->db->bump($room['id']);
 			foreach ($this->db->all('rtv_lines', ['call_id' => $call['id'], 'state' => 'draft']) as $l) {
 				$this->db->update('rtv_lines', ['state' => 'better'], ['id' => $l['id']]);
@@ -688,6 +679,22 @@ class SpeechService {
 					$this->improve(['state' => 'better'] + $l, '');
 				}
 			}
+		}
+	}
+
+	private function fileTranscript(array $room, array $call): void {
+		$file = $this->minutes->storeTranscript($room, $call, $this->lines($call['id']));
+		if ($file !== null) {
+			$this->db->update('rtv_calls', ['transcript_file' => $file['fileId']], ['id' => $call['id']]);
+			$this->rooms->post($room, new Actor($file['uid'], $this->rooms->name($file['uid']), $file['uid'], 'member'), 'file', $file['name'], $file + ['transcript' => true]);
+		}
+	}
+
+	/** Files that could not be written when the call ended get another chance, for a day. */
+	public function fileAgain(array $room, array $call): void {
+		if ($this->db->update('rtv_calls', ['transcript_file' => -1], ['id' => $call['id'], 'transcript_file' => MinutesService::FAILED]) === 1) {
+			$this->fileTranscript($room, $call);
+			$this->db->bump($room['id']);
 		}
 	}
 
@@ -704,7 +711,7 @@ class SpeechService {
 		if (!$lines || $call['ended_at'] === 0 || !$this->canSummarise()) {
 			throw new Refused('no_speech', 409);
 		}
-		if ($this->db->update('rtv_calls', ['summary_state' => 1], ['id' => $callId, 'summary_state' => [0, 3]]) !== 1) {
+		if ($this->db->update('rtv_calls', ['summary_state' => 1, 'summary_at' => time()], ['id' => $callId, 'summary_state' => [0, 3]]) !== 1) {
 			return;
 		}
 		$this->db->bump($room['id']);

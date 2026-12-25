@@ -139,7 +139,7 @@ class CalendarService {
 	/** Moves the end or cancels the event as its organiser, so attendees get the usual calendar update. */
 	public function change(array $room, ?int $end, bool $cancel = false): bool {
 		return $this->edit($room, function ($e) use ($end, $cancel): void {
-			if ($end !== null) {
+			if ($end !== null && $e->DTSTART->hasTime()) { // an event for the whole day has no minutes to give back
 				unset($e->DURATION);
 				$e->DTEND = (new DateTimeImmutable('@' . $end))->setTimezone($e->DTSTART->getDateTime()->getTimezone());
 			}

@@ -389,6 +389,8 @@ export class Dresser {
 		gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float')
 		for (const n of ['cam', 'mask', 'own', 'fix', 'cut']) this.texture(n, 1, 1)
 		for (const [n, w, h] of [['scene', 640, 360], ['b1', 320, 180], ['b2', 320, 180], ['trial', 160, 90], ['tiny', TW, TH]] as [string, number, number][]) this.target(n, w, h)
+		// A phone takes the graphics away from a page in the background. Without this the others would see one picture for ever.
+		this.canvas.addEventListener('webglcontextlost', () => { if (!this.over) { this.lost = true; this.onLost() } })
 		this.video.muted = true; this.video.playsInline = true; this.video.srcObject = new MediaStream([raw]); this.video.play().catch(() => {})
 		const G = (window as any).MediaStreamTrackGenerator
 		if (quiet) this.out = raw; else if (G) { const g = new G({ kind: 'video' }); this.writer = g.writable.getWriter(); this.out = g } else this.out = (this.canvas as any).captureStream(30).getVideoTracks()[0]
@@ -557,6 +559,8 @@ export class Dresser {
 		if (now - this.movedAt > 500) { this.draw(); this.cut() } else if (!this.cut() && this.stats.cut < 25) this.draw()
 	}
 
+	lost = false
+	onLost: () => void = () => {}
 	/** A picture was taken and is not shown yet. */
 	private held = false
 	private taken = 0

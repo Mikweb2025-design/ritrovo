@@ -1,5 +1,5 @@
 import { asset, root, token, url } from './nc'
-import { call, wire } from './room'
+import { call, opened, wire } from './room'
 
 /** The chat as an app of its own: installing it, and being told about messages while it is closed. */
 let ask: any = null
@@ -30,7 +30,7 @@ export function ready() {
 	}
 	worker = navigator.serviceWorker.register(url('/chat/worker.js'), { scope: url('/') })
 	worker.catch(() => { /* a browser that does not want one */ })
-	navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.open) dispatchEvent(new CustomEvent('rtv-goto', { detail: e.data.open })) })
+	navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.reads) e.ports[0]?.postMessage(document.hasFocus() && !!opened.get(e.data.reads)?.seen); if (e.data?.open) dispatchEvent(new CustomEvent('rtv-goto', { detail: e.data.open })) })
 }
 export async function install() { if (!ask) return false; const e = ask; ask = null; e.prompt(); return (await e.userChoice).outcome === 'accepted' }
 

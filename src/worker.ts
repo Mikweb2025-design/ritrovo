@@ -27,7 +27,9 @@ me.addEventListener('push', (e) => {
 	e.waitUntil((async () => {
 		const room = String(d.url ?? '').match(/\/(?:r|chat)\/(\w+)/)?.[1]
 		const all = await me.clients.matchAll({ type: 'window', includeUncontrolled: true })
-		if (all.some((c) => c.focused && room && c.url.includes(room))) return // it is being read right now
+		// The address a page was opened with says little: people go from one conversation to the next in it. So it is asked.
+		const reads = (c: Client) => new Promise<boolean>((ok) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = (e) => ok(!!e.data); setTimeout(() => ok(false), 600); c.postMessage({ reads: room }, [port2]) })
+		if (room && (await Promise.all(all.filter((c) => c.focused).map(reads))).includes(true)) return // it is being read right now
 		await me.registration.showNotification(d.title || 'Round Table', { body: d.body ?? '', tag: d.tag, renotify: !!d.tag, icon: d.icon, requireInteraction: !!d.call, data: { url: d.url } } as NotificationOptions)
 	})())
 })

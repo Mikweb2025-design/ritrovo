@@ -94,7 +94,7 @@ export function Toasts() {
 }
 
 const messages: Record<string, () => string> = {
-	offline: () => t('No connection. Trying again …'), bad_password: () => t('That password is not right.'), not_found: () => t('This room does not exist or is closed to you.'),
+	signed_out: () => t('You were signed out. Please load the page again.'), offline: () => t('No connection. Trying again …'), bad_password: () => t('That password is not right.'), not_found: () => t('This room does not exist or is closed to you.'),
 	full: () => t('The room is full.'), between_two: () => t('This conversation belongs to two people. Start a group for more.'), bad_time: () => t('This time is already over.'), moderators_only: () => t('Only moderators can do that.'), round_running: () => t('A silent round is already running.'), file_gone: () => t('This file can not be opened any more. It may have been moved or deleted.'),
 	audience: () => t('This is only open to the people on stage.'), not_live: () => t('The livestream has not begun yet.'), chairs_full: () => t('There is no room for another video here. Take one back first.'), asks_wait: () => t('Three of your questions are still waiting. Give the hosts a moment.'), groups_running: () => t('First bring the groups back.'), cast_on: () => t('Groups do not work in a livestream.'),
 	no_ai: () => t('The AI gave no answer. Try again in a moment.'), nothing_said: () => t('Nothing was said or written down yet.'), no_translation: () => t('This can not be translated right now.'),

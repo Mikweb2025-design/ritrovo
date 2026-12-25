@@ -146,7 +146,7 @@ function App() {
 		rest.then(() => { if (c && c !== callRef.current.conn && c !== shown.current) c.close() })
 		setTimeout(load, 700)
 	}
-	const thrown = !!callConn?.shut
+	const thrown = !!callConn?.shut || (!!callConn?.over && callConn.error === 'not_found')
 	useEffect(() => { if (thrown) leave() }, [thrown])
 	const join = async (tr: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => {
 		if (call) leave()
@@ -175,17 +175,18 @@ function App() {
 	useEffect(() => { document.title = (waiting ? `(${waiting}) ` : '') + (s && token ? `${s.room.name} – Round Table` : chat ? `${t('Chat')} – Round Table` : title) }, [s?.room.name, token, waiting, chat])
 
 	const { Foyer, Invited, Watch, Prejoin, Stage } = kit ?? {} as Kit, wait = <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>
-	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '') + (chat ? ' in-chat' : '')}>
-		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <ChatView key="chat" chats={chats} asks={asks} token={token} conn={right} s={right?.state ?? null} fail={fail} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
+	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '') + (chat ? ' in-chat' : '') + (call && !mini && callConn?.state ? ' under' : '')}>
+		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <ChatView key="chat" chats={chats} asks={asks} token={token} conn={right} s={right?.state ?? null} fail={fail || (right?.over && right.error === 'not_found' ? t('This room does not exist or is closed to you.') : '')} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
 		: !token ? <Part key="home" of="HomeView" home={home} open={open} plan={() => setPlan({})} reload={load} chat={() => open('', false, true)} unread={waiting} />
-			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
+			: fail || (right?.over && right.error === 'not_found') ? <main class="rtv-gate"><p>{fail || t('This room does not exist or is closed to you.')}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: conn?.shut ? <main class="rtv-gate"><h2>{t('You are no longer in this room.')}</h2><button class="rtv-btn go" onClick={() => location.reload()}>{t('Come in again')}</button></main>
 					: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p, i) => { await conn!.open(n, p, i); if (location.hash === '#call') setPre(true) }} />
 					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
 						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <Part of="RoomView" key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close: () => void) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { if (conn) conn.forget = true; conn.close(); open(''); load() }} />
 							: wait}
+		{(callConn ?? conn)?.error === 'signed_out' && createPortal(<p class="rtv-off out" role="alert">{t('You were signed out. What you have not sent yet stays here.')}<button type="button" class="rtv-btn s" onClick={() => location.reload()}>{t('Load again')}</button></p>, layer)}
 		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
-		{plan && <Part of="Composer" people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk: string) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />}
+		{plan && createPortal(<Part of="Composer" people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk: string) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />, layer)}
 		{createPortal(<>
 			{pre && !kit && <div class="rtv-pre"><div class="rtv-wait" aria-label={t('Loading')} /></div>}
 			{kit && pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={() => setPre(false)} /></div>}

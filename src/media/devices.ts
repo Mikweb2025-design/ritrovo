@@ -13,6 +13,18 @@ export async function capture(kind: 'mic' | 'cam', id?: string): Promise<MediaSt
 }
 
 let ctx: AudioContext | null = null
+/** A phone call, Siri or an alarm takes the sound away and does not always give it back. */
+const revive = () => { if (!document.hidden) for (const c of [ctx, inner]) if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {}) }
+if (typeof document !== 'undefined') { for (const e of ['pointerdown', 'touchend', 'click']) document.addEventListener(e, revive, { capture: true, passive: true }); document.addEventListener('visibilitychange', revive) }
+/** Pictures with sound that the browser did not want to start without a touch. */
+const shy = new Set<HTMLMediaElement>()
+export function start(el: HTMLMediaElement, told: () => void) {
+	el.play().catch((e) => {
+		if (e?.name !== 'NotAllowedError') return
+		if (!shy.size) { told(); document.addEventListener('click', () => { const all = [...shy]; shy.clear(); all.forEach((x) => { if (x.isConnected) start(x, told) }) }, { capture: true, once: true }) }
+		shy.add(el)
+	})
+}
 /** Plays voices placed around the table. */
 export const audio = () => {
 	if (!ctx) { const c = ctx = new AudioContext(); (c as any).onerror = () => { deaf = true } }
@@ -27,9 +39,12 @@ let quieter: number[] = []
 /** Voices placed around the table go through here, so all of them can be turned down together. */
 export const speaker = () => { const c = audio(); if (volume?.context !== c) { volume = c.createGain(); volume.gain.value = Math.min(1, ...quieter); volume.connect(c.destination) } return volume }
 export const loudness = () => Math.min(1, ...quieter)
+/** An iPhone does not let a page set the volume. There the others are silent for that moment, or nobody could hear the voice that reads to them. */
+const stilled = new Set<HTMLVideoElement>()
+const still = (x: HTMLVideoElement, on: boolean) => { if (on && !x.muted) { stilled.add(x); x.muted = true } else if (!on && stilled.delete(x)) { x.muted = false; start(x, () => {}) } }
 /** Turns the call down while something else has to be heard. Gives back how to undo it. */
 export function hush(to: number) {
-	const set = () => { const v = loudness(); if (volume) volume.gain.setTargetAtTime(v, volume.context.currentTime, 0.08); document.querySelectorAll<HTMLVideoElement>('.rtv-stage video').forEach((x) => { x.volume = v }) }
+	const set = () => { const v = loudness(); if (volume) volume.gain.setTargetAtTime(v, volume.context.currentTime, 0.08); document.querySelectorAll<HTMLVideoElement>('.rtv-stage video').forEach((x) => { x.volume = v; if (v >= 0.5) still(x, false); else if (x.volume !== v) still(x, true) }) }
 	quieter.push(to); set(); let done = false
 	return () => { if (done) return; done = true; quieter.splice(quieter.indexOf(to), 1); set() }
 }
@@ -46,7 +61,7 @@ export const ears = () => {
 		const c: any = inner
 		c.onerror = () => { if (inner === c) inner = null }
 	}
-	if (inner.state === 'suspended') inner.resume().catch(() => {})
+	if (inner.state !== 'running') inner.resume().catch(() => {})
 	return inner
 }
 

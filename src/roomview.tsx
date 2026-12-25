@@ -92,9 +92,9 @@ export function MomentRow({ m, conn, me }: { m: Moment, conn: RoomConn, me: stri
 /** Writes a decision, task, question or note while the talk goes on. */
 export function Marker({ conn, s, kind, setKind }: { conn: RoomConn, s: State, kind: Moment['kind'] | '', setKind: (k: Moment['kind'] | '') => void }) {
 	const [body, setBody] = useState(''), [who, setWho] = useState(''), [due, setDue] = useState('')
-	const input = useRef<HTMLInputElement>(null)
+	const input = useRef<HTMLInputElement>(null), busy = useRef(false)
 	useEffect(() => { if (kind) input.current?.focus() }, [kind])
-	return <form class="rtv-marker" onSubmit={async (e) => { e.preventDefault(); if (body.trim() && await attempt(() => conn.act('POST', '/moments', { kind: kind || 'note', body, assignee: who, due }))) { setBody(''); setWho(''); setDue(''); setKind('') } }}>
+	return <form class="rtv-marker" onSubmit={async (e) => { e.preventDefault(); if (!body.trim() || busy.current) return; busy.current = true; const ok = await attempt(() => conn.act('POST', '/moments', { kind: kind || 'note', body, assignee: who, due })); busy.current = false; if (ok) { setBody(''); setWho(''); setDue(''); setKind('') } }}>
 		<div class="kinds" role="radiogroup" aria-label={t('What is it?')}>{(Object.keys(KIND) as Moment['kind'][]).map((k) => <button type="button" role="radio" aria-checked={(kind || 'note') === k} key={k} onClick={() => setKind(k)}><Icon name={KIND[k][0]} />{KIND[k][1]()}</button>)}</div>
 		<div class="row"><input ref={input} value={body} maxLength={2000} placeholder={kind === 'decision' ? t('What was decided?') : kind === 'task' ? t('What has to be done?') : kind === 'question' ? t('What stays open?') : t('Write it down')} aria-label={t('Text')} onInput={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') setKind('') }} /><button class="rtv-ib send" aria-label={t('Save')} disabled={!body.trim()}><Icon name="check" /></button></div>
 		{kind === 'task' && <div class="row"><select aria-label={t('Who does it?')} value={who} onChange={(e) => setWho(e.currentTarget.value)}><option value="">{t('Who does it?')}</option>{[...s.members, ...s.outside].map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select><input type="date" aria-label={t('Due')} value={due} onChange={(e) => setDue(e.currentTarget.value)} /></div>}
@@ -241,7 +241,9 @@ export function RoomView({ conn, s, join, inCall, back, gone, rooms, chat }: { c
 	const waiting = conn.sessions.filter((x) => !x.admitted).length
 	const [tab, setTab] = useState<View>(location.hash === '#minutes' ? 'minutes' : /^#m\d/.test(location.hash) ? 'chat' : s.room.kind === 'meeting' || s.points.length || s.call ? 'points' : 'chat')
 	const [settings, setSettings] = useState(false), [others, setOthers] = useState(false)
-	const lastMsg = s.messages[s.messages.length - 1]?.id ?? 0, [read, setRead] = useState(lastMsg)
+	const lastMsg = s.messages[s.messages.length - 1]?.id ?? 0, [read, setRead] = useState(() => (conn.stale ? lastMsg : s.me.lastRead ?? lastMsg)), was = useRef(conn.stale)
+	// What is shown from the last visit knows nothing of what came since.
+	if (was.current && !conn.stale) { was.current = false; if (tab !== 'chat') setRead(s.me.lastRead ?? lastMsg) }
 	useEffect(() => { if (tab === 'chat') setRead(lastMsg) }, [tab, lastMsg])
 	const unread = tab === 'chat' ? 0 : s.messages.filter((m) => m.id > read && m.kind !== 'system' && m.actor !== s.me.id).length
 	const r = s.room

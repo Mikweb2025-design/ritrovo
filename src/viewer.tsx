@@ -8,6 +8,8 @@ import { kindOf } from './kinds'
 
 /** Every request to the server carries the token; without it Nextcloud refuses even a download. */
 export async function load(conn: RoomConn, m: Message): Promise<Blob> {
+	const own = conn.freight.get(m.id)?.file
+	if (own) return own // still on its way
 	const r = await conn.fetch(`/files/${m.id}`)
 	return new Blob([await r.arrayBuffer()], { type: m.meta?.mime ?? 'application/octet-stream' })
 }

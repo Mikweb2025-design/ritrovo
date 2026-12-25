@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.28.1 – 2026-12-25
+
+Calls
+- Fixed: somebody who changed from Wi-Fi to mobile could take the whole meeting off the media server. Now that person finds the way back alone
+- Fixed: after a long sleep of the computer the call stayed at “Connecting …”. It comes back by itself
+- Fixed: two people could stay unconnected when one message was lost on the way
+- Fixed: whoever came later did not always see a screen that was already being shared
+- Fixed: a headset or camera that is unplugged in the call is replaced by another one, or the call says so
+- Fixed on the iPhone: a picture with background that stood still after changing apps, sound that stayed away after a phone call, and a translation that spoke against voices at full volume
+- Fixed: people who are taken out of a room are out of its call at once, also on the media server
+
+Chat
+- Fixed: messages counted as read although only the topics of a room were open
+- Fixed: after a long absence messages could be missing in the middle, or show twice
+- Fixed: a voice message is no longer lost when the line breaks, and a message is no longer sent twice
+- Fixed: when the sign-in ran out, the chat looked alive but was not. Now it says so and keeps what you wrote
+- Fixed: quick double clicks added topics, decisions and planned messages twice
+
+Meeting notes
+- Fixed: notes were lost when their folder was in use at that moment. The app waits, and tries again later if it has to
+- Fixed: one lost piece of speech held back the automatic notes for good
+- Fixed: every later call in a room listed the topics of earlier ones again
+- Fixed: due dates such as “tomorrow” follow the time zone of the people
+
+Faster
+- What lies under a call is not drawn any more
+- The server reads much less for every question of an open window, above all in rooms with many transcripts
+
 ## 0.28.0 – 2026-12-25
 
 - New: voice messages can be read. One touch writes down what was said, for everybody in the conversation

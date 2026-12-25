@@ -10,7 +10,7 @@ export interface Transport {
 	onData: (from: string, data: any) => void
 	setTracks(t: Tracks): void
 	/** who is in the call right now */
-	update(sids: string[]): void
+	update(sids: string[], sharing?: string[]): void
 	signal(from: string, data: any): void
 	send(data: any): void
 	/** How large the picture of somebody is wanted: 0 not at all, 1 small, 2 middle, 3 full. */

@@ -103,7 +103,7 @@ class FileService {
 		$folder = $this->minutes->folder($uid, $room['name']);
 		$name = RoomService::clean(basename(str_replace('\\', '/', (string)$up['name'])), 200) ?: 'file';
 		$in = fopen($up['tmp_name'], 'rb');
-		$file = $folder->newFile($folder->getNonExistingName($name), $in);
+		$file = $this->minutes->free($folder)->newFile($folder->getNonExistingName($name), $in);
 		if (is_resource($in)) {
 			fclose($in);
 		}

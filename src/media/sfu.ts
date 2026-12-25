@@ -3,6 +3,8 @@ import { layers, remote, spread, tune, type Remote, type Size, type Tracks, type
 export interface ServerInfo { url: string, backend: string, ticket: string, room: string }
 type Lane = 'video' | 'screen'
 interface Pub { pc: RTCPeerConnection, pending: RTCIceCandidateInit[] }
+/** So often in a row the way to the server may fail before the whole connection is made anew. */
+const FAILS = 2
 interface Sub { pc: RTCPeerConnection, sid: string, pending: RTCIceCandidateInit[], streamId?: string, size?: Size, since?: number, tries?: number, least?: Size, leastAt?: number, pause?: number, bytes?: number, looked?: number }
 
 /**
@@ -27,6 +29,10 @@ export class Sfu implements Transport {
 	private inside = false // the server counts us as in the call; before that it refuses to give or take streams
 	private asked = new Map<string, number>()
 	private timer = 0
+	private fails = 0
+	/** Something really went through. */
+	proven = false
+	private sharing = new Set<string>()
 
 	constructor(private sid: string, private ice: RTCIceServer[], private info: ServerInfo, private entered: () => Promise<unknown>, private silent = false) {}
 
@@ -82,7 +88,9 @@ export class Sfu implements Transport {
 		} else pc.addTransceiver(this.tracks.screen!, { direction: 'sendonly' })
 		pc.onicecandidate = (e) => { if (e.candidate) this.to(this.own, { type: 'candidate', roomType: lane, payload: { candidate: e.candidate.toJSON() }, to: this.own }) }
 		pc.onconnectionstatechange = () => {
-			if (pc.connectionState === 'connected') { pc.getSenders().forEach((s, i) => { if (lane === 'screen' || !i) tune(s, lane === 'screen' ? 'screen' : 'audio', 1) }); if (lane === 'video') this.fan(true); this.send({ k: 'pub', lane }) }
+			if (pc.connectionState === 'connected') { this.fails = 0; this.proven = true; pc.getSenders().forEach((s, i) => { if (lane === 'screen' || !i) tune(s, lane === 'screen' ? 'screen' : 'audio', 1) }); if (lane === 'video') this.fan(true); this.send({ k: 'pub', lane }) }
+			// Another network: the socket may look alive for minutes and is not.
+			if (pc.connectionState === 'failed' && !this.closed && this.pubs.get(lane) === pub && ++this.fails > FAILS) { this.onLost(); return }
 			if (pc.connectionState === 'failed' && !this.closed && this.pubs.get(lane) === pub) window.setTimeout(() => { if (!this.closed && this.pubs.get(lane) === pub) this.publish(lane) }, 1000)
 		}
 		await pc.setLocalDescription(await pc.createOffer())
@@ -98,7 +106,8 @@ export class Sfu implements Transport {
 		if (!t.screen && this.pubs.has('screen')) { this.pubs.get('screen')!.pc.close(); this.pubs.delete('screen'); this.send({ k: 'unscreen' }) }
 	}
 
-	update(sids: string[]) {
+	update(sids: string[], sharing: string[] = []) {
+		this.sharing = new Set(sharing)
 		this.want = new Set(sids.filter((s) => s !== this.sid))
 		for (const sid of [...this.remotes.keys()]) if (!this.want.has(sid)) this.unsub(sid)
 		for (const sid of this.want) if (!this.remotes.has(sid)) { this.remotes.set(sid, remote(sid)); this.onChange() }
@@ -135,6 +144,8 @@ export class Sfu implements Transport {
 	/** Ask for streams that are still missing; a publisher may simply have been slower than we were. */
 	private nudge() {
 		for (const sid of this.want) this.ask(sid, 'video')
+		// Whoever comes later never heard that a screen is being shared.
+		for (const sid of this.sharing) if (this.want.has(sid)) this.ask(sid, 'screen')
 		this.subs.forEach((x, id) => { if (id.startsWith('video') && x.size) void this.look(x) })
 	}
 

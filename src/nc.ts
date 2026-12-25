@@ -27,7 +27,18 @@ export const asset = (p: string) => {
 	const s = document.querySelector<HTMLScriptElement>('script[src*="/roundtable/js/roundtable-"]')
 	return s ? new URL('../' + p, s.src).toString() : url('/../' + p)
 }
-export const token = () => window.OC?.requestToken ?? document.head.dataset.requesttoken ?? ''
+const given = () => window.OC?.requestToken ?? document.head.dataset.requesttoken ?? ''
+let newer: { for: string, is: string } | null = null
+export const token = () => (newer?.for === given() ? newer!.is : given())
+let asking: Promise<boolean> | null = null
+/** After a long sleep Nextcloud signs in again by itself and wants another token. False when nobody is signed in any more. */
+export const renew = () => (asking ??= (async () => {
+	const old = given(), { token: is } = await (await fetch(window.OC?.generateUrl?.('/csrftoken') ?? root() + '/index.php/csrftoken')).json()
+	if (!is) return false
+	if (boot().uid && !(await fetch(url('/api/chats'), { headers: { requesttoken: is, Accept: 'application/json' } })).ok) return false
+	newer = { for: old, is }
+	return true
+})().catch(() => false).finally(() => { asking = null }))
 
 export function boot(): { token: string, uid: string | null, name: string, herald?: boolean, chat?: boolean, max?: number, chats?: { chats: import('./types').Talk[], unread: number, asks?: number } | null, state?: import('./types').State, home?: { from: number, data: import('./types').Home } } {
 	const el = document.getElementById('initial-state-roundtable-boot') as HTMLInputElement | null
@@ -44,7 +55,7 @@ let clockOf: Intl.DateTimeFormat | null = null, dayOf: Intl.DateTimeFormat | nul
 export const time = (s: number) => (clockOf ??= new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' })).format(s * 1000)
 export const day = (s: number) => (dayOf ??= new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' })).format(s * 1000)
 export const when = (s: number) => {
-	const d = new Date(s * 1000), today = new Date(), tomorrow = new Date(Date.now() + 864e5)
+	const d = new Date(s * 1000), today = new Date(), tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1) // not 24 hours: a day may have 23 or 25
 	if (d.toDateString() === today.toDateString()) return t('Today, {time}', { time: time(s) })
 	if (d.toDateString() === tomorrow.toDateString()) return t('Tomorrow, {time}', { time: time(s) })
 	return `${day(s)}, ${time(s)}`

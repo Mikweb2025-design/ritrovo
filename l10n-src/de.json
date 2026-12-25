@@ -1894,5 +1894,9 @@
  "_Really delete %n message?_::_Really delete %n messages?_": [
   "%n Nachricht wirklich löschen?",
   "%n Nachrichten wirklich löschen?"
- ]
+ ],
+ "You were signed out. What you have not sent yet stays here.": "Du wurdest abgemeldet. Was du noch nicht gesendet hast, bleibt hier.",
+ "Load again": "Neu laden",
+ "You were signed out. Please load the page again.": "Du wurdest abgemeldet. Bitte lade die Seite neu.",
+ "Tap anywhere to hear the others.": "Tippe irgendwohin, um die anderen zu hören."
 }

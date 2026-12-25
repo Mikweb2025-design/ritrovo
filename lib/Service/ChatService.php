@@ -247,7 +247,11 @@ class ChatService {
 			$m = $this->db->one('rtv_members', ['room_id' => $l['room_id'], 'uid' => $l['uid']]);
 			if ($l['message_id'] > 0) {
 				if ($room !== null && ($m !== null || $l['body'] === 'rise')) {
-					$this->recall($room, $l);
+					try {
+						$this->recall($room, $l);
+					} catch (\Throwable) {
+						// one reminder that fails must not hold up the others
+					}
 				}
 				continue;
 			}
@@ -255,11 +259,15 @@ class ChatService {
 				if ($l['thread_id'] > 0 && $this->db->one('rtv_messages', ['id' => $l['thread_id'], 'room_id' => $l['room_id']]) === null) {
 					$l['thread_id'] = 0; // the thread is gone, the words are not
 				}
+				$last = $this->db->one('rtv_messages', ['room_id' => $room['id'], 'actor' => $l['uid']], 'id', true)['id'] ?? 0;
 				try {
 					$this->say($room, new Actor($l['uid'], $this->rooms->name($l['uid']), $l['uid'], $m['role']), 'text', $l['body'], [], 0, $l['thread_id']);
 				} catch (\Throwable) {
-					unset($l['id']);
-					$this->db->insert('rtv_later', ['at' => time() + 600] + $l);
+					// Said already, only the notification failed: then it must not be said again every ten minutes.
+					if (($this->db->one('rtv_messages', ['room_id' => $room['id'], 'actor' => $l['uid']], 'id', true)['id'] ?? 0) === $last) {
+						unset($l['id']);
+						$this->db->insert('rtv_later', ['at' => time() + 600] + $l);
+					}
 				}
 			}
 		}

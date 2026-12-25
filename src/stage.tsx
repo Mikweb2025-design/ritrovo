@@ -34,7 +34,7 @@ import { AddTopic, TopicList } from './topics'
 import { columns, constellation, forecast, freeToGo, missed, wall } from './logic'
 import { backName, Looks } from './looks'
 import { dress, dresser, loadLook, saveLook, type Look } from './media/look'
-import { audio, capture, ears, loudness, speaker, loadPrefs, meter, placed, savePrefs, type Call } from './media/call'
+import { audio, capture, ears, loudness, speaker, loadPrefs, meter, placed, savePrefs, type Call, start } from './media/call'
 import { clock, n, t, time } from './nc'
 import type { RoomConn } from './room'
 import { fit } from './media/fit'
@@ -53,7 +53,7 @@ const OfCast = ({ of, ...p }: { of: keyof typeof import('./cast'), [k: string]: 
 export function Media({ stream, muted, pan, audioOnly, mirror, hidden }: { stream: MediaStream | null, muted?: boolean, pan?: number, audioOnly?: boolean, mirror?: boolean, hidden?: boolean }) {
 	const v = useRef<HTMLVideoElement>(null)
 	const tracks = stream?.getTracks().map((x) => x.id).join() ?? ''
-	useEffect(() => { const el = v.current!; el.srcObject = stream; el.volume = loudness(); if (stream) el.play().catch(() => {}) }, [stream, tracks])
+	useEffect(() => { const el = v.current!; el.srcObject = stream; el.volume = loudness(); if (stream) start(el, () => toast(t('Tap anywhere to hear the others.'))) }, [stream, tracks])
 	useEffect(() => fit(v.current!), [])
 	const chain = useRef<{ p: StereoPannerNode, s: MediaStreamAudioSourceNode } | null>(null)
 	const spatial = pan !== undefined && !muted && placed()

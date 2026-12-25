@@ -100,7 +100,7 @@ export class Call {
 		this.seat = this.conn.seat
 		this.mic = tracks.mic; this.cam = tracks.cam; this.dressed(); this.conn.entering = true
 		this.joinedAt = this.conn.now()
-		audio().resume().catch(() => {}); ears()
+		audio().resume().catch(() => {}); ears(); this.mind('mic'); this.mind('cam')
 		await this.link()
 		if (this.ending) return
 		this.conn.onSignal = (f, d) => { if (d?.w) this.whispered(f, d); else if (this.transport) this.transport.signal(f, d); else this.early.push([f, d]) }
@@ -113,22 +113,23 @@ export class Call {
 	}
 
 	/** Connects with those in the same group. Called again whenever this window is moved to another one. */
-	private async link() {
+	private async link(patient = false) {
 		const turn = ++this.turn
 		const cfg = await this.conn.api('POST', '/media')
 		if (turn !== this.turn) return
-		this.ice = cfg.ice
+		this.ice = cfg.ice; this.sid = this.conn.sid
 		if (cfg.server && !this.conn.live.direct) {
 			const sfu = new Sfu(this.conn.sid, cfg.ice, cfg.server, () => this.conn.api('POST', '/media/entered'), this.seat)
 			try {
 				await sfu.connect()
 				if (turn !== this.turn) { sfu.close(); return }
 				this.direct = () => this.fallback(cfg.ice)
-				sfu.onLost = this.seat ? () => { if (this.transport !== sfu) return; sfu.close(); this.transport = null; this.conn.emit(); this.again(500 + Math.random() * 2500) } : this.direct
+				sfu.onLost = () => { if (this.transport !== sfu) return; sfu.close(); this.transport = null; this.conn.emit(); if (this.seat) return this.again(500 + Math.random() * 2500); this.misses = sfu.proven ? 0 : this.misses + 1; this.rejoin(this.misses) }
 				this.use(sfu)
 			} catch (e) {
 				if (turn !== this.turn) return
 				if (this.seat) { window.setTimeout(() => { if (turn === this.turn && !this.ending) this.link().catch(() => this.lost()) }, 3000); return } // an audience must not pull the stage off the server
+				if (patient) throw e
 				console.warn('roundtable: media server not usable, connecting directly', e)
 				this.conn.live.direct = true
 				this.use(new Mesh(this.conn.sid, cfg.ice, (to, d) => this.conn.signal(to, d)))
@@ -136,9 +137,23 @@ export class Call {
 		} else this.use(new Mesh(this.conn.sid, cfg.ice, (to, d) => this.conn.signal(to, d)))
 	}
 
+	/** The session the transport was made for. */
+	private sid = ''
+	/** One who only changed the network must not pull everybody off the media server: first the way back is tried, a few times. */
+	private misses = 0 // a server that can be reached and lets no picture through counts as well
+	private rejoin(n = 0) {
+		window.setTimeout(() => {
+			if (!this.conn.inCall || this.ending || this.transport || this.conn.over) return
+			this.link(n < 4).then(() => { if (this.problem === 'link') { this.problem = ''; this.conn.emit() } }, () => {
+				if (n >= 4) this.lost()
+				this.rejoin(navigator.onLine && this.conn.error !== 'offline' ? n + 1 : n) // without any network at all no try counts
+			})
+		}, [300, 1500, 3000, 5000][n] ?? 6000)
+	}
+
 	private lost() { this.problem = 'link'; this.conn.emit() }
 	/** An audience finds back to its place by itself, not all in the same second. */
-	private again(ms: number) { window.setTimeout(() => { if (this.conn.inCall && !this.ending && !this.transport) this.link().then(() => { if (this.problem === 'link') { this.problem = ''; this.conn.emit() } }, () => { this.lost(); this.again(4000) }) }, ms) }
+	private again(ms: number) { window.setTimeout(() => { if (this.conn.inCall && !this.ending && !this.transport && !this.conn.over) this.link().then(() => { if (this.problem === 'link') { this.problem = ''; this.conn.emit() } }, () => { this.lost(); this.again(4000) }) }, ms) }
 	/** In a livestream only those on stage have a say; an audience can clap, vote and ask to see the board again. */
 	private heard(from: string, k: string) { return !this.conn.cast || this.conn.sessions.some((s) => s.sid === from) || k === 'react' || (!this.seat && (k === 'vp' || k === 'bq')) }
 
@@ -176,6 +191,14 @@ export class Call {
 	private urgent() { this.conn.urgent = !!this.conn.state?.call?.groups || [...(this.transport?.remotes.values() ?? [])].some((r) => !r.ready) || this.conn.now() - Math.max(this.joinedAt, this.movedAt) < 8 }
 
 	private sync() {
+		if (this.transport && this.sid && this.sid !== this.conn.sid) {
+			// Slept so long that the server gave this window a new name. All lines carry the old one.
+			for (const l of [this.away, this.whisperers]) l.delete(this.sid)
+			this.levels.delete(this.sid); this.hangWhisper()
+			this.transport.close(); this.transport = null; this.direct = null; this.early = []; this.sid = this.conn.sid; this.movedAt = this.conn.now()
+			this.rejoin(); this.conn.emit()
+			return
+		}
 		const own = this.conn.sessions.find((s) => s.sid === this.conn.sid)?.group ?? 0, seat = this.conn.seat
 		if (own !== this.group || seat !== this.seat) {
 			if (seat && !this.seat) { [this.mic, this.cam, this.screen].forEach((x) => x?.stop()); this.hushTone(); this.front?.raw.stop(); this.unfront(); this.mic = this.cam = this.screen = null; this.turns.mic++; this.turns.cam++; this.scribe?.stop(); this.scribe = null; this.recorder?.stop(); this.conn.live.hand = 0; this.flags() }
@@ -184,7 +207,7 @@ export class Call {
 			this.group = own
 			this.transport?.close(); this.transport = null; this.direct = null; this.speaking = ''; this.early = []
 			this.joinedAt = this.joinedAt || this.conn.now(); this.movedAt = this.conn.now()
-			this.link().catch(() => window.setTimeout(() => { if (this.conn.inCall && !this.transport) this.link().catch(() => { this.problem = 'link'; this.conn.emit() }) }, 2000))
+			this.link().catch(() => this.rejoin(1))
 			this.conn.emit()
 			return
 		}
@@ -195,7 +218,7 @@ export class Call {
 		if (this.transport?.kind === 'direct' && !seat && this.conn.cast?.live) here.push(...(this.conn.cast.seats ?? []).map((x) => x.sid))
 		// Oneself is never among the others. Counting that as new made every window ask the server three times a second for the whole call.
 		const fresh = here.some((s) => s !== this.conn.sid && !this.transport?.remotes.has(s))
-		this.transport?.update(here)
+		this.transport?.update(here, this.conn.sessions.filter((s) => s.screen && here.includes(s.sid)).map((s) => s.sid))
 		if (fresh) this.conn.hurry = Date.now() + 5000
 		if (fresh && this.transport instanceof Sfu) { const sfu = this.transport; window.setTimeout(() => { if (this.transport === sfu) sfu.announce() }, 1500) }
 		this.urgent()
@@ -205,6 +228,7 @@ export class Call {
 	private voice() {
 		if (!this.tone) { if (this.blend) { this.blend.src?.disconnect(); this.blend.tone.disconnect(); this.blend.out.stop(); this.blend = null } return this.mic }
 		const a = ears()
+		if (this.blend && this.blend.to.context !== a) { this.blend.out.stop(); this.blend = null } // the sound system failed and began anew
 		if (!this.blend) { const to = a.createMediaStreamDestination(), tone = a.createMediaStreamSource(new MediaStream([this.tone])); tone.connect(to); this.blend = { out: to.stream.getAudioTracks()[0], to, mic: null, src: null, tone } }
 		const b = this.blend
 		if (b.mic !== this.mic) { b.src?.disconnect(); b.mic = this.mic; b.src = this.mic ? a.createMediaStreamSource(new MediaStream([this.mic])) : null; b.src?.connect(b.to) }
@@ -219,6 +243,21 @@ export class Call {
 		this.conn.emit()
 	}
 
+	/** Somebody pulls out the headset or the camera: go on with another one, or at least say so. */
+	private mind(kind: 'mic' | 'cam') {
+		const x = this[kind], raw = kind === 'cam' ? dresser(x)?.raw ?? x : x
+		raw?.addEventListener('ended', () => {
+			if (this[kind] !== x || this.ending || this.seat || document.hidden) return // in the background the way back is `wake`
+			void this.renew(kind)
+		})
+	}
+	private async renew(kind: 'mic' | 'cam') {
+		const x = this[kind]
+		if (kind === 'mic' && !x?.enabled) { this.mic = null; this.push(); this.flags(); return }
+		await (kind === 'mic' ? this.setMic(true) : this.setCam(true))
+		if (this[kind] !== x) return
+		x?.stop(); this[kind] = null; this.push(); this.flags() // nobody may believe that they are heard
+	}
 	/** Whoever changes their mind while a device wakes up gets the last thing they asked for. */
 	private turns = { mic: 0, cam: 0 }
 	async setMic(on: boolean) {
@@ -230,7 +269,7 @@ export class Call {
 			let raw: MediaStreamTrack
 			try { raw = await capture('mic', this.prefs.micId) } catch { if (turn === this.turns.mic) { this.problem = 'mic'; this.conn.emit() } return }
 			if (turn !== this.turns.mic || this.ending) { raw.stop(); return }
-			this.mic?.stop(); this.mic = raw; this.push()
+			this.mic?.stop(); this.mic = raw; this.push(); this.mind('mic')
 		}
 		if (this.mic) this.mic.enabled = on
 		this.prefs.mic = on; savePrefs(this.prefs); this.flags()
@@ -245,17 +284,18 @@ export class Call {
 			try { raw = await capture('cam', this.prefs.camId) } catch { if (turn === this.turns.cam) { this.problem = 'cam'; this.conn.emit() } return }
 			if (turn !== this.turns.cam || this.ending) { raw.stop(); return }
 			this.cam?.stop(); this.cam = null
-			try { this.cam = dress(raw, loadLook()); this.dressed() } catch { raw.stop(); this.problem = 'look'; this.conn.emit(); return }
+			try { this.cam = dress(raw, loadLook()); this.dressed(); this.mind('cam') } catch { raw.stop(); this.problem = 'look'; this.push(); this.flags(); return }
 		} else { this.cam?.stop(); this.cam = null; this.isAway(false) } // the camera light really goes off
 		this.push(); this.prefs.cam = on; savePrefs(this.prefs); this.flags()
 	}
 
 	/** A phone takes the camera away while another app is in front, and does not always give it back. */
 	async wakeCam() {
+		if (this.mic?.readyState === 'ended' && !this.ending) void this.renew('mic')
 		const x = this.cam, raw = x && (dresser(x)?.raw ?? x)
 		if (!x?.enabled || !raw || this.ending) return
 		if (raw.readyState === 'live' && raw.muted) await new Promise((r) => setTimeout(r, 1500))
-		if (this.cam === x && !document.hidden && (raw.readyState === 'ended' || raw.muted)) await this.setCam(true)
+		if (this.cam === x && !document.hidden && (raw.readyState === 'ended' || raw.muted || dresser(x)?.lost)) await this.setCam(true)
 	}
 
 	/** Changes the background or filter while the picture runs. */
@@ -278,6 +318,7 @@ export class Call {
 		if (!d) return
 		d.shift = (this.conn.sessions.filter((s) => s.inCall).findIndex((s) => s.sid === this.conn.sid) + 1) * 0.37
 		d.onAway = (on) => this.isAway(on)
+		d.onLost = () => { if (dresser(this.cam) === d && !document.hidden) void this.setCam(true) } // hidden: `wakeCam` does it
 		d.onFail = () => { this.problem = 'look'; this.conn.emit() }
 	}
 	private isAway(on: boolean) {

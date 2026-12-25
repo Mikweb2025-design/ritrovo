@@ -253,7 +253,7 @@ class RecordingService {
 		$to = $this->minutes->folder($uid, $room['name']);
 		$name = mb_substr(trim(preg_replace('#[\\\\/:*?"<>|\x00-\x1F]+#u', ' ', $room['name']) ?? '', ' .'), 0, 120);
 		$name = trim($name . ' ' . (new \DateTime('@' . $t['started_at']))->setTimezone($zone)->format('Y-m-d H.i') . ($part > 1 ? ' ' . $l->t('part %s', [$part]) : ''));
-		$file = $to->newFile($to->getNonExistingName($name . '.' . $t['kind']));
+		$file = $this->minutes->free($to)->newFile($to->getNonExistingName($name . '.' . $t['kind']));
 		try {
 			$out = $file->fopen('wb');
 			if (!is_resource($out)) {

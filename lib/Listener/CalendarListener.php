@@ -12,6 +12,7 @@ use OCA\RoundTable\Service\CalendarService;
 use OCA\RoundTable\Service\Db;
 use OCA\RoundTable\Service\GuestService;
 use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\MinutesService;
 use OCA\RoundTable\Service\Notifier;
 use OCA\RoundTable\Service\RoomService;
 use OCP\Calendar\Events\AbstractCalendarObjectEvent;
@@ -34,6 +35,7 @@ class CalendarListener implements IEventListener {
 		private IUserManager $users,
 		private LoggerInterface $logger,
 		private GuestService $outside,
+		private MinutesService $minutes,
 	) {
 	}
 
@@ -97,9 +99,11 @@ class CalendarListener implements IEventListener {
 			}
 			return;
 		}
-		$start = $e->DTSTART->getDateTime()->getTimestamp();
-		$end = isset($e->DTEND) ? $e->DTEND->getDateTime()->getTimestamp()
-			: (isset($e->DURATION) ? $e->DTSTART->getDateTime()->add($e->DURATION->getDateInterval())->getTimestamp() : $start + 1800);
+		// An event for the whole day has no zone of its own: midnight is meant where the owner is.
+		$zone = $e->DTSTART->hasTime() ? null : $this->minutes->zone($room['owner']);
+		$start = $e->DTSTART->getDateTime($zone)->getTimestamp();
+		$end = isset($e->DTEND) ? $e->DTEND->getDateTime($zone)->getTimestamp()
+			: (isset($e->DURATION) ? $e->DTSTART->getDateTime($zone)->add($e->DURATION->getDateInterval())->getTimestamp() : $start + 1800);
 		$set = ['cal_uri' => $cal['uri'], 'cal_object' => $o['uri'], 'state' => 'open'];
 		$name = RoomService::clean((string)$e->SUMMARY, 200);
 		if ($name !== '') {

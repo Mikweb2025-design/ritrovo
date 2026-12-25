@@ -47,10 +47,17 @@ class MeetingService {
 			$last = $this->db->one('rtv_calls', ['room_id' => $room['id']], 'id', true);
 			$call = ['room_id' => $room['id'], 'started_at' => time(), 'ended_at' => 0, 'starter' => $actor->id, 'starter_name' => $actor->name, 'people' => '[]', 'minutes_file' => 0];
 			$call['id'] = $this->db->insert('rtv_calls', $call);
-			$this->cast->adopt($room, $call['id']);
-			$this->rooms->system($room, $actor, 'call_started');
+			$first = $this->db->one('rtv_calls', ['room_id' => $room['id'], 'ended_at' => 0], 'id') ?? $call;
+			$mine = $first['id'] === $call['id'];
+			if ($mine) {
+				$this->cast->adopt($room, $call['id']);
+				$this->rooms->system($room, $actor, 'call_started');
+			} else { // somebody else was a blink faster: there is only one call
+				$this->db->delete('rtv_calls', ['id' => $call['id']]);
+				$call = $first;
+			}
 			// Do not ring twice when a call is restarted right away.
-			if ($last === null || $last['ended_at'] < time() - 300) {
+			if ($mine && ($last === null || $last['ended_at'] < time() - 300)) {
 				$later = [];
 				$open = array_column($this->db->all('rtv_points', ['room_id' => $room['id'], 'state' => ['open', 'active']]), 'id');
 				foreach ($this->db->all('rtv_stances', ['room_id' => $room['id'], 'call_me' => 1]) as $s) {
@@ -62,10 +69,13 @@ class MeetingService {
 				$this->notifier->send($ring, 'call', $room, ['by' => $actor->uid ?? '', 'byName' => $actor->name]);
 			}
 		}
-		$people = json_decode($call['people'], true) ?: [];
-		if (!in_array($actor->name, $people, true)) {
-			$people[] = $actor->name;
-			$this->db->update('rtv_calls', ['people' => json_encode($people)], ['id' => $call['id']]);
+		for ($i = 0; $i < 12; $i++) {
+			$was = $this->db->one('rtv_calls', ['id' => $call['id']])['people'] ?? '[]';
+			$people = json_decode($was, true) ?: [];
+			if (in_array($actor->name, $people, true) || $this->db->update('rtv_calls', ['people' => json_encode([...$people, $actor->name])], ['id' => $call['id'], 'people' => $was]) === 1) {
+				break;
+			}
+			usleep(random_int(1000, 9000)); // several come in at once, and nobody may be missing in the notes
 		}
 		if ($actor->isMember()) {
 			$this->notifier->withdraw($room, 'room', '', $actor->uid);
@@ -95,6 +105,48 @@ class MeetingService {
 		$this->freeStatus($actorId);
 		$this->endIfEmpty($room);
 		$this->db->bump($room['id']);
+	}
+
+	/** Whoever is taken out of a room is out of its call as well, also where the voices come from. */
+	public function expel(array $room, array $who): void {
+		$gone = $this->db->all('rtv_sessions', ['room_id' => $room['id']] + $who);
+		if (!$gone) {
+			return;
+		}
+		$this->db->delete('rtv_sessions', ['id' => array_column($gone, 'id')]);
+		$this->db->delete('rtv_signals', ['to_sid' => array_column($gone, 'sid')]);
+		$in = array_filter($gone, fn ($s) => $s['in_call'] === 1);
+		$all = $who === []; // the room goes: every group is emptied at once, and there is no call to finish
+		try {
+			foreach ($all ? array_unique(array_column($in, 'grp')) : [] as $g) {
+				$this->media->parted($this->media->place($room['token'], $g));
+			}
+			foreach ($all ? [] : $in as $s) {
+				$this->media->parted($this->media->place($room['token'], $s['grp']), $s['sid']);
+			}
+		} catch (\Exception $e) { // it does not answer, then it would not answer for the next one either
+			$this->logger->warning('Round Table: the media server did not let somebody go', ['app' => 'roundtable', 'exception' => $e]);
+		}
+		foreach ($in as $s) {
+			$all ? $this->freeStatus($s['actor']) : $this->leftCall($room, $s['actor']);
+		}
+	}
+
+	/** Notes that could not be saved when the call ended. */
+	public function notesAgain(array $room, array $call): void {
+		if ($this->db->update('rtv_calls', ['minutes_file' => 0], ['id' => $call['id'], 'minutes_file' => MinutesService::FAILED]) === 1) {
+			$this->saveNotes($room, ['minutes_file' => 0] + $call);
+			$this->db->bump($room['id']);
+		}
+	}
+
+	private function saveNotes(array $room, array $call): void {
+		$file = $this->minutes->store($room, $call);
+		if ($file !== null) {
+			$this->db->update('rtv_calls', ['minutes_file' => $file['fileId']], ['id' => $call['id']]);
+			$owner = new Actor($file['uid'], $this->rooms->name($file['uid']), $file['uid'], 'member');
+			$this->rooms->post($room, $owner, 'file', $file['name'], $file + ['minutes' => true]);
+		}
 	}
 
 	/** Gives people the status back they had before the call. */
@@ -175,12 +227,7 @@ class MeetingService {
 		$this->notifier->withdraw($room);
 		$this->notifier->withdraw($room, 'horn');
 		$this->ravens->over($room);
-		$file = $this->minutes->store($room, $call);
-		if ($file !== null) {
-			$this->db->update('rtv_calls', ['minutes_file' => $file['fileId']], ['id' => $call['id']]);
-			$owner = new Actor($file['uid'], $this->rooms->name($file['uid']), $file['uid'], 'member');
-			$this->rooms->post($room, $owner, 'file', $file['name'], $file + ['minutes' => true]);
-		}
+		$this->saveNotes($room, $call);
 		$this->db->bump($room['id']);
 	}
 
@@ -204,9 +251,11 @@ class MeetingService {
 		}
 		$settled = Shrink::isSettled($this->db->all('rtv_stances', ['point_id' => $point['id']]), $this->rooms->memberIds($room));
 		if ($settled && $point['state'] === 'open') {
-			$this->db->update('rtv_points', ['state' => 'settled'], ['id' => $point['id']]);
-			$this->rooms->system($room, $actor, 'settled', ['title' => $point['title'], 'minutes' => $point['minutes']]);
-			$this->reshape($room, $actor);
+			// The last two may agree in the same moment; one of them says so.
+			if ($this->db->update('rtv_points', ['state' => 'settled'], ['id' => $point['id'], 'state' => 'open']) === 1) {
+				$this->rooms->system($room, $actor, 'settled', ['title' => $point['title'], 'minutes' => $point['minutes']]);
+				$this->reshape($room, $actor);
+			}
 		} elseif (!$settled && $point['state'] === 'settled') {
 			$this->db->update('rtv_points', ['state' => 'open'], ['id' => $point['id']]);
 			$this->reshape($room, $actor);
@@ -214,7 +263,6 @@ class MeetingService {
 		$this->db->bump($room['id']);
 	}
 
-	/** Recalculates the end of a planned meeting and tells the calendar. */
 	/** Minutes of everything on the agenda, agreed beforehand or not. */
 	public function agenda(array $room): int {
 		return array_sum(array_column($this->points($room), 'minutes'));
@@ -243,6 +291,7 @@ class MeetingService {
 		$this->reshape($room, $actor);
 	}
 
+	/** Recalculates the end of a planned meeting and tells the calendar. */
 	public function reshape(array $room, Actor $actor): void {
 		$room = $this->db->one('rtv_rooms', ['id' => $room['id']]);
 		if ($room['starts_at'] === 0 || $room['starts_at'] <= time() || $room['state'] !== 'open' || $room['auto_shrink'] !== 1) {
@@ -260,7 +309,9 @@ class MeetingService {
 			return;
 		}
 		$saved = intdiv($room['planned_end'] - $end, 60);
-		$this->db->update('rtv_rooms', ['ends_at' => $end, 'saved_min' => $saved], ['id' => $room['id']]);
+		if ($this->db->update('rtv_rooms', ['ends_at' => $end, 'saved_min' => $saved], ['id' => $room['id'], 'ends_at' => $room['ends_at']]) !== 1) {
+			return; // somebody else is just doing it
+		}
 		$ok = $this->calendar->change($room, $end);
 		$this->rooms->system($room, $actor, 'reshaped', ['minutes' => intdiv($end - $room['starts_at'], 60), 'before' => intdiv($room['ends_at'] - $room['starts_at'], 60), 'calendar' => $ok]);
 	}
@@ -300,10 +351,9 @@ class MeetingService {
 	}
 
 	private function ringTopic(array $room, array $point, int $level, int $minutes): void {
-		if ($point['rung'] >= $level) {
+		if ($point['rung'] >= $level || $this->db->update('rtv_points', ['rung' => $level], ['id' => $point['id'], 'rung' => $point['rung']]) !== 1) {
 			return;
 		}
-		$this->db->update('rtv_points', ['rung' => $level], ['id' => $point['id']]);
 		$here = array_column(array_filter($this->rooms->sessions($room), fn ($s) => $s['in_call'] === 1), 'actor');
 		$who = array_column($this->db->all('rtv_stances', ['point_id' => $point['id'], 'call_me' => 1]), 'uid');
 		$who = array_values(array_diff(array_intersect($who, $this->rooms->memberIds($room)), $here));
@@ -350,8 +400,12 @@ class MeetingService {
 		if ($moment['task_uri'] !== '') {
 			return true;
 		}
+		if ($this->db->update('rtv_moments', ['task_uri' => '-'], ['id' => $moment['id'], 'task_uri' => '']) !== 1) {
+			return true; // clicked twice
+		}
 		$uri = $this->calendar->addTask($uid, $moment['body'], $moment['due'], $room['name'] . "\n" . $this->rooms->link($room));
 		if ($uri === null) {
+			$this->db->update('rtv_moments', ['task_uri' => ''], ['id' => $moment['id']]);
 			return false;
 		}
 		$this->db->update('rtv_moments', ['task_uri' => $uri], ['id' => $moment['id']]);

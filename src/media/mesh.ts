@@ -1,6 +1,6 @@
 import { remote, tune, type Remote, type Tracks, type Transport } from './transport'
 
-interface Link { pc: RTCPeerConnection, dc: RTCDataChannel, epoch: string, theirs: string, pending: RTCIceCandidateInit[], r: Remote, retry: number, born: number }
+interface Link { pc: RTCPeerConnection, dc: RTCDataChannel, epoch: string, theirs: string, pending: RTCIceCandidateInit[], r: Remote, retry: number, born: number, down: number }
 
 /**
  * Browser to browser. The side with the greater session id always offers, with three fixed lanes
@@ -15,6 +15,9 @@ export class Mesh implements Transport {
 	private tracks: Tracks = { audio: null, video: null, screen: null }
 	private epoch = Math.random().toString(36).slice(2, 10)
 	private made = 0
+	private waits = new Map<string, number>()
+	/** A slow line gets more time with every try. */
+	private patience(sid: string) { return Math.min(30000, 8000 * 1.5 ** (this.waits.get(sid) ?? 0)) }
 	private timers = new Set<number>()
 
 	constructor(private sid: string, private ice: RTCIceServer[], private out: (to: string, data: any) => void) {}
@@ -40,10 +43,11 @@ export class Mesh implements Transport {
 		for (const sid of want) {
 			const l = this.links.get(sid)
 			// A first message can get lost while somebody changes the group: start over instead of waiting for ever.
-			if (l && this.sid > sid && !l.theirs && !l.r.ready && Date.now() - l.born > 7000) { this.offer(sid); continue }
+			// The same when an offer or its answer is lost between two networks: no state changes then, so nothing else would notice.
+			if (l && this.sid > sid && !l.r.ready && Date.now() - l.down > this.patience(sid)) { this.waits.set(sid, (this.waits.get(sid) ?? 0) + 1); this.offer(sid); continue }
 			if (l) continue
 			if (this.sid > sid) this.offer(sid)
-			else { this.make(sid); this.out(sid, { t: 'hello', epoch: this.epoch }) }
+			else this.out(sid, { t: 'hello', epoch: this.make(sid).epoch })
 		}
 	}
 
@@ -52,7 +56,7 @@ export class Mesh implements Transport {
 		const pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: 'max-bundle' })
 		const r = remote(sid)
 		const dc = pc.createDataChannel('roundtable', { negotiated: true, id: 1 })
-		const l: Link = { pc, dc, epoch: `${this.epoch}.${++this.made}`, theirs: '', pending: [], r, retry: 0, born: Date.now() }
+		const l: Link = { pc, dc, epoch: `${this.epoch}.${++this.made}`, theirs: '', pending: [], r, retry: 0, born: Date.now(), down: Date.now() }
 		dc.onmessage = (e) => { try { this.onData(sid, JSON.parse(e.data)) } catch { /* not ours */ } }
 		pc.onicecandidate = (e) => { if (e.candidate) this.out(sid, { t: 'ice', c: e.candidate.toJSON(), epoch: this.epoch }) }
 		pc.ontrack = (e) => {
@@ -61,9 +65,10 @@ export class Mesh implements Transport {
 			this.onChange()
 		}
 		pc.onconnectionstatechange = () => {
+			if (r.ready && pc.connectionState !== 'connected') l.down = Date.now() + 4000 // it often comes back by itself
 			r.ready = pc.connectionState === 'connected'
 			r.failed = pc.connectionState === 'failed'
-			if (r.ready) { l.retry = 0; this.fit() }
+			if (r.ready) { l.retry = 0; this.waits.delete(sid); this.fit() }
 			if (r.failed && this.links.get(sid) === l && l.retry++ < 6) {
 				const id = window.setTimeout(() => {
 					this.timers.delete(id)
@@ -113,9 +118,10 @@ export class Mesh implements Transport {
 				await l.pc.setRemoteDescription({ type: 'offer', sdp: d.sdp })
 				this.attach(l)
 				await l.pc.setLocalDescription(await l.pc.createAnswer())
-				this.out(from, { t: 'answer', sdp: l.pc.localDescription!.sdp, epoch: this.epoch })
+				this.out(from, { t: 'answer', sdp: l.pc.localDescription!.sdp, epoch: l.epoch, re: d.epoch })
 				await this.drain(l)
-			} else if (d.t === 'answer' && l && l.pc.signalingState === 'have-local-offer') {
+			} else if (d.t === 'answer' && l && (!d.re || d.re === l.epoch) && // not the late answer to an earlier offer
+				 l.pc.signalingState === 'have-local-offer') {
 				l.theirs = d.epoch
 				await l.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp })
 				await this.drain(l)

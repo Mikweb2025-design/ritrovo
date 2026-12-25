@@ -654,13 +654,14 @@ class RoomController extends Base {
 				if ($room['cal_object'] !== '' && $room['starts_at'] > time() && $room['state'] === 'open') {
 					$this->meetings->cancel($room, $me);
 				}
+				$this->meetings->expel($room, []);
 				$this->speech->forgetRoom($room['id']);
 				$this->rooms->delete($room);
 				return;
 			}
 			$this->db->delete('rtv_members', ['room_id' => $room['id'], 'uid' => $me->uid]);
 			$this->db->delete('rtv_scrolls', ['room_id' => $room['id'], 'who' => $me->uid]);
-			$this->db->delete('rtv_sessions', ['room_id' => $room['id'], 'actor' => $me->uid]);
+			$this->meetings->expel($room, ['actor' => $me->uid]);
 			$this->rooms->forget($room, (string)$me->uid);
 			$this->rooms->system($room, $me, 'left');
 			$this->db->bump($room['id']);
@@ -742,7 +743,9 @@ class RoomController extends Base {
 	public function uninvite(string $token, int $id): JSONResponse {
 		return $this->answer(function () use ($token, $id): void {
 			[$room] = $this->access->moderator($token);
-			$this->rooms->uninvite($room, $this->access->owned('rtv_guests', $id, $room));
+			$guest = $this->access->owned('rtv_guests', $id, $room);
+			$this->meetings->expel($room, ['invite_id' => $guest['id']]);
+			$this->rooms->uninvite($room, $guest);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -759,7 +762,7 @@ class RoomController extends Base {
 			}
 			$this->db->delete('rtv_members', ['room_id' => $room['id'], 'uid' => $uid]);
 			$this->db->delete('rtv_scrolls', ['room_id' => $room['id'], 'who' => $uid]);
-			$this->db->delete('rtv_sessions', ['room_id' => $room['id'], 'actor' => $uid]);
+			$this->meetings->expel($room, ['actor' => $uid]);
 			$this->rooms->forget($room, $uid);
 			$this->db->bump($room['id']);
 		});

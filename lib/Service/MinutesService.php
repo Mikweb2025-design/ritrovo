@@ -15,12 +15,17 @@ use OCP\IDateTimeFormatter;
 use OCP\IL10N;
 use OCP\IUserManager;
 use OCP\IUserSession;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use OCP\L10N\IFactory;
 use OCP\Mail\IMailer;
 use Psr\Log\LoggerInterface;
 
 /** Minutes written from what people marked during the call. Nothing is guessed. */
 class MinutesService {
+	/** Instead of the number of a file: it could not be written, the background job tries again. */
+	public const FAILED = -2;
+
 	public function __construct(
 		private Db $db,
 		private RoomService $rooms,
@@ -53,7 +58,7 @@ class MinutesService {
 		return trim(preg_replace('/\s+/u', ' ', $s) ?? '');
 	}
 
-	private function zone(string $uid): \DateTimeZone {
+	public function zone(string $uid): \DateTimeZone {
 		try {
 			return new \DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', 'UTC') ?: 'UTC');
 		} catch (\Throwable) {
@@ -67,7 +72,8 @@ class MinutesService {
 		$l = $this->l10n->get('roundtable', $user ? $this->l10n->getUserLanguage($user) : null);
 		$zone = $this->zone($forUid);
 		$moments = $this->db->all('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0]);
-		$points = $this->db->all('rtv_points', ['room_id' => $room['id']], 'ord');
+		// What an earlier call dealt with is not part of this one.
+		$points = array_values(array_filter($this->db->all('rtv_points', ['room_id' => $room['id']], 'ord'), fn ($p) => $p['state'] !== 'done' || !$call || self::discussed($p, $call)));
 		$label = ['decision' => $l->t('Decision'), 'task' => $l->t('Task'), 'question' => $l->t('Open question'), 'note' => $l->t('Note')];
 		$seals = RiteService::seals($this->db, $moments);
 		$text = function (array $m) use ($label, $seals, $l): string {
@@ -170,6 +176,11 @@ class MinutesService {
 		return $sections;
 	}
 
+	/** Whether a topic was on the table in this very call. Rooms are used again and again, their old topics stay. */
+	public static function discussed(array $p, array $call): bool {
+		return $p['state'] === 'active' || ($p['state'] === 'done' && $p['started_at'] + $p['spent'] >= $call['started_at'] && ($call['ended_at'] === 0 || $p['started_at'] <= $call['ended_at']));
+	}
+
 	/** @param list<string> $names */
 	private function sealed(array $names, IL10N $l): string {
 		return $names ? ' · ' . $l->t('sealed by %s', [implode(', ', array_map($this->line(...), $names))]) : '';
@@ -187,7 +198,7 @@ class MinutesService {
 	public function store(array $room, array $call): ?array {
 		$noted = $this->db->count('rtv_moments', ['room_id' => $room['id'], 'call_id' => $call['id']])
 			+ $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id']]) + $this->db->count('rtv_jousts', ['room_id' => $room['id'], 'call_id' => $call['id'], 'state' => 'done']) + count($this->trials($room, $call, $this->l10n->get('roundtable')))
-			+ $this->db->count('rtv_points', ['room_id' => $room['id'], 'state' => 'done']) + (($call['summary'] ?? '') !== '' ? 1 : 0) + ((string)($call['grail'] ?? '') !== '' ? 1 : 0);
+			+ count(array_filter($this->db->all('rtv_points', ['room_id' => $room['id'], 'state' => 'done']), fn ($p) => self::discussed($p, $call))) + (($call['summary'] ?? '') !== '' ? 1 : 0) + ((string)($call['grail'] ?? '') !== '' ? 1 : 0);
 		if ($noted === 0) {
 			return null;
 		}
@@ -196,7 +207,7 @@ class MinutesService {
 		try {
 			foreach ($call['minutes_file'] > 0 ? $this->root->getUserFolder($uid)->getById($call['minutes_file']) : [] as $f) {
 				if ($f instanceof File && $f->isUpdateable()) {
-					$this->as($uid, fn () => $f->putContent($this->markdown($this->build($room, $call, $uid))));
+					$this->patient(fn () => $this->as($uid, fn () => $f->putContent($this->markdown($this->build($room, $call, $uid)))));
 					return null;
 				}
 			}
@@ -205,10 +216,11 @@ class MinutesService {
 			$when = (new \DateTimeImmutable('@' . $call['started_at']))->setTimezone($this->zone($uid))->format('Y-m-d H.i');
 			$name = $folder->getNonExistingName($when . ' ' . $l->t('Meeting notes') . '.md');
 			$body = $this->markdown($this->build($room, $call, $uid));
-			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
+			$file = $this->as($uid, fn () => $this->free($folder)->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
 			$this->logger->warning('Round Table could not save the minutes', ['app' => 'roundtable', 'exception' => $e]);
+			$this->db->update('rtv_calls', ['minutes_file' => self::FAILED], ['id' => $call['id'], 'minutes_file' => 0]);
 			return null;
 		}
 	}
@@ -253,7 +265,7 @@ class MinutesService {
 			if ($into > 0) {
 				foreach ($this->root->getUserFolder($uid)->getById($into) as $f) {
 					if ($f instanceof File && $f->isUpdateable()) {
-						$this->as($uid, fn () => $f->putContent($body));
+						$this->patient(fn () => $this->as($uid, fn () => $f->putContent($body)));
 						break;
 					}
 				}
@@ -261,15 +273,47 @@ class MinutesService {
 			}
 			$folder = $this->folder($uid, $room['name']);
 			$name = $folder->getNonExistingName($clock($call['started_at'], 'Y-m-d H.i') . ' ' . $l->t('Transcript') . '.md');
-			$file = $this->as($uid, fn () => $folder->newFile($name, $body));
+			$file = $this->as($uid, fn () => $this->free($folder)->newFile($name, $body));
 			return ['fileId' => $file->getId(), 'uid' => $uid, 'name' => $name, 'mime' => 'text/markdown', 'size' => strlen($body)];
 		} catch (\Throwable $e) {
 			$this->logger->warning('Round Table could not save the transcript', ['app' => 'roundtable', 'exception' => $e]);
+			$this->db->update('rtv_calls', ['transcript_file' => self::FAILED], ['id' => $call['id'], 'transcript_file' => -1]);
 			return null;
 		}
 	}
 
+	/**
+	 * Somebody else is writing at the same place for a moment, such as the transcript of the same call.
+	 * That is no reason to lose what was to be kept.
+	 */
+	public function patient(callable $write): mixed {
+		for ($i = 1; ; $i++) {
+			try {
+				return $write();
+			} catch (LockedException $e) {
+				if ($i >= 6) {
+					throw $e;
+				}
+				usleep($i * 120000);
+			}
+		}
+	}
+
+	/**
+	 * Waits until nobody holds the folder. Asked before writing: a write that is refused half way
+	 * leaves locks of its own behind, and every further try of the same request would trip over them.
+	 */
+	public function free(Folder $f): Folder {
+		$this->patient(fn () => $f->lock(ILockingProvider::LOCK_SHARED));
+		$f->unlock(ILockingProvider::LOCK_SHARED);
+		return $f;
+	}
+
 	public function folder(string $uid, string $roomName): Folder {
+		return $this->patient(fn () => $this->make($uid, $roomName));
+	}
+
+	private function make(string $uid, string $roomName): Folder {
 		$node = $this->root->getUserFolder($uid);
 		$safe = trim(preg_replace('#[\\\\/:*?"<>|\x00-\x1F]+#u', ' ', $roomName) ?? '', " .");
 		foreach (['Round Table', mb_substr($safe !== '' ? $safe : 'Room', 0, 80)] as $part) {

@@ -88,10 +88,17 @@ export function Menu({ acts, close }: { acts: (Act | false | null | undefined)[]
 
 /** Passes something on to another conversation. */
 export function Forward({ m, album, conn, close, done = close }: { m: Message, album?: Message[], conn: RoomConn, close: () => void, done?: () => void }) {
-	const [list, setList] = useState<Talk[] | null>(null), [q, setQ] = useState('')
+	const [list, setList] = useState<Talk[] | null>(null), [q, setQ] = useState(''), way = useRef({ to: '', as: '', i: 0, busy: false })
+	const go = (c: Talk) => {
+		const w = way.current, l = album ?? [m]
+		if (w.busy) return
+		if (w.to !== c.token) Object.assign(w, { to: c.token, as: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), i: 0 }) // a second try goes on where the first one stopped
+		w.busy = true
+		void attempt(async () => { for (; w.i < l.length; w.i++) await conn.api('POST', `/messages/${l[w.i].id}/forward`, { to: c.token, album: w.as, n: w.i }); toast(t('Forwarded to {name}', { name: c.name })); done() }).then(() => { w.busy = false })
+	}
 	useEffect(() => { api<{ chats: Talk[] }>('GET', '/chats').then((r) => setList(r.chats)).catch(() => setList([])) }, [])
 	return <Modal title={t('Forward to')} onClose={close}><div class="rtv-picker"><input type="search" ref={focus as any} value={q} placeholder={t('Find a conversation')} aria-label={t('Find a conversation')} onInput={(e) => setQ(e.currentTarget.value)} />
-		{!list ? <div class="rtv-wait" /> : <ul>{list.filter((c) => c.token !== conn.token && c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 40).map((c) => <li key={c.token}><button onClick={() => attempt(async () => { const as = Math.random().toString(36).slice(2, 12).padEnd(8, '0'), l = album ?? [m]; for (let i = 0; i < l.length; i++) await conn.api('POST', `/messages/${l[i].id}/forward`, { to: c.token, album: as, n: i }); toast(t('Forwarded to {name}', { name: c.name })); done() })}><Avatar id={c.with} name={c.name} size={30} /><span>{c.name}</span></button></li>)}</ul>}</div></Modal>
+		{!list ? <div class="rtv-wait" /> : <ul>{list.filter((c) => c.token !== conn.token && c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 40).map((c) => <li key={c.token}><button onClick={() => go(c)}><Avatar id={c.with} name={c.name} size={30} /><span>{c.name}</span></button></li>)}</ul>}</div></Modal>
 }
 
 /** What everybody answers with one touch. */
@@ -177,7 +184,7 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 		const body = text.trim()
 		if (packing || (!body && !full)) return
 		conn.typing(0)
-		if (edit) { if (await attempt(() => conn.act('PUT', `/messages/${edit.id}`, { body }))) leaveEdit(); return }
+		if (edit) { if (await attempt(() => conn.act('PUT', `/messages/${edit.id}`, { body }))) { conn.touch(edit.id, (m) => ({ ...m, body, edited: true })); leaveEdit() } return }
 		const to = reply ?? null
 		if (full && !edit) {
 			// What is written or added while the photos are made ready belongs to the next message.
@@ -194,23 +201,17 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 		setText(''); setReply?.(null); sent()
 		if (!await attempt(() => conn.say(body, to?.id ?? 0, thread))) back(body, to)
 	}
-	const upload = (files: FileList | File[] | null, voice = 0) => attempt(async () => {
-		const list = [...(files ?? [])]
-		sent()
-		setBusy((b) => b + list.length)
-		try { for (const f of list) { const d = new FormData(); d.append('file', f); d.append('thread', String(thread)); if (voice) d.append('voice', String(voice)); await conn.api('POST', '/upload', d); setBusy((b) => b - 1) } } finally { setBusy(0); conn.soon(); conn.poke() }
-	})
 	const wrap = (a: string) => { const e = ta.current!, i = e.selectionStart, j = e.selectionEnd; setText(text.slice(0, i) + a + text.slice(i, j) + a + text.slice(j)); requestAnimationFrame(() => { e.focus(); e.setSelectionRange(i + a.length, j + a.length) }) }
 	const insert = (x: string) => { const e = ta.current, i = e?.selectionStart ?? text.length; setText(text.slice(0, i) + x + text.slice(e?.selectionEnd ?? i)); setPop(''); requestAnimationFrame(() => { e?.focus(); e?.setSelectionRange(i + x.length, i + x.length) }) }
-	const later = (when_: number) => attempt(async () => { await conn.act('POST', '/later', { body: text.trim(), at: when_, thread }); setText(''); setPop(''); toast(t('It will be sent {when}.', { when: when(when_) })) })
+	const waits = useRef(false)
+	const later = (when_: number) => { if (waits.current) return; waits.current = true; void attempt(async () => { await conn.act('POST', '/later', { body: text.trim(), at: when_, thread }); setText(''); setPop(''); toast(t('It will be sent {when}.', { when: when(when_) })) }).then(() => { waits.current = false }) }
 	const waiting = (s.me.later ?? []).filter((l) => l.thread === thread)
 	return <><form onSubmit={(e) => { e.preventDefault(); send() }}>
 		{waiting.map((l) => <p class="ctx" key={l.id}><Icon name="clock" /><span><b>{when(l.at)}</b> {plain(l.body).slice(0, 90)}</span><button type="button" class="rtv-ib" aria-label={t('Do not send')} title={t('Do not send')} onClick={() => attempt(async () => { await conn.act('DELETE', `/later/${l.id}`); if (!text) setText(l.body) })}><Icon name="x" /></button></p>)}
 		{(reply || edit) && <p class="ctx"><Icon name={edit ? 'edit' : 'reply'} /><span><b>{edit ? t('Editing your message') : reply!.name}</b> {plain((edit ?? reply)!.body).slice(0, 90)}</span><button type="button" class="rtv-ib" aria-label={t('Cancel')} onClick={() => { edit ? leaveEdit() : setReply?.(null) }}><Icon name="x" /></button></p>}
-		{busy > 0 && <p class="ctx"><i class="spin" />{n('%n file is on its way', '%n files are on their way', busy)}</p>}
 		{full && <Tray tray={tray} original={original} setOriginal={setOriginal} busy={packing} more={() => (tray.items.every((x) => x.pic || x.film) ? pics : up).current?.click()} />}
 		{hints.length > 0 && <ul class="hints" role="listbox">{hints.map((m, i) => <li key={m.id || 'all'} role="option" aria-selected={i === hint}><button type="button" onMouseDown={(e) => { e.preventDefault(); mention(m) }}><Avatar id={m.id} name={m.name} size={24} />{m.name}</button></li>)}</ul>}
-		{pop === 'voice' ? <Recorder close={() => setPop('')} done={(f, sec) => upload([f], sec)} /> : <>
+		{pop === 'voice' ? <Recorder close={() => setPop('')} done={(f, voice) => { sent(); conn.send([{ file: f, src: '', w: 0, h: 0, voice }], 0, thread) }} /> : <>
 			{conn.member && !edit && <div class="anchor"><button type="button" class="rtv-ib" aria-label={t('Add something')} title={t('Add something')} aria-expanded={pop === 'plus'} onClick={() => setPop(pop === 'plus' ? '' : 'plus')}><Icon name="plus" /></button>
 				{pop === 'plus' && <Menu close={() => setPop('')} acts={[
 					touch() && { icon: 'camera', label: t('Take a photo'), run: () => snap.current?.click() },
@@ -378,6 +379,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	const [drag, setDrag] = useState(false), [away, setAway] = useState(false), [pins, setPins] = useState(false), [missed, setMissed] = useState<string | null>(null), [end, setEnd] = useState(false)
 	const [find, setFind] = useState(false), [picked, setPicked] = useState<number[] | null>(null), [back, setBack] = useState(() => (top ? '' : wall(conn.token)))
 	const list = useRef<HTMLDivElement>(null), stick = useRef(true), busy = useRef(false)
+	useEffect(() => conn.readingHere(list.current!), [conn])
 	// What comes from the last visit knows nothing about what is new; the server's first answer does.
 	const since = useRef(conn.stale ? Infinity : s.me.lastRead ?? 0), old = useRef(conn.stale), names = useMemo(() => s.members.map((m) => m.name), [s.members])
 	if (old.current && !conn.stale) { old.current = false; if (since.current === Infinity) since.current = s.me.lastRead ?? 0 }
@@ -394,8 +396,9 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 		if (whole() || busy.current || end) return
 		busy.current = true
 		const h = l.scrollHeight, y = l.scrollTop
-		try { if (!await conn.back()) setEnd(true) } catch { setEnd(true) }
-		requestAnimationFrame(() => { l.scrollTop = y + l.scrollHeight - h; busy.current = false })
+		let ok = true
+		try { if (!await conn.back()) setEnd(true) } catch { ok = false }
+		requestAnimationFrame(() => { l.scrollTop = y + l.scrollHeight - h; if (ok) busy.current = false; else setTimeout(() => { busy.current = false }, 2000) }) // the line may be back in a moment
 	}
 	const jump = async (id: number) => {
 		stick.current = false

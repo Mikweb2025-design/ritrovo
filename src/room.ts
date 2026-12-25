@@ -1,18 +1,20 @@
-import { boot, token as csrf, url } from './nc'
+import { boot, renew, token as csrf, url } from './nc'
 import type { Message, Session, State } from './types'
 
 export class ApiError extends Error {
 	constructor(public key: string, public status: number) { super(key) }
 }
 
-export async function call<T = any>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+export async function call<T = any>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, signal?: AbortSignal, second = false): Promise<T> {
 	const form = body instanceof FormData
 	const r = await fetch(url('/api' + path), {
-		method, headers: { requesttoken: csrf(), Accept: 'application/json', ...(form || body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+		signal, method, headers: { requesttoken: csrf(), Accept: 'application/json', ...(form || body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
 		body: body === undefined ? undefined : form ? body : JSON.stringify(body),
 	})
 	const data = await r.json().catch(() => ({}))
-	if (!r.ok) throw new ApiError(data.error ?? 'failed', r.status)
+	if (r.status === 412 && !second && await renew()) return call<T>(method, path, body, headers, signal, true)
+	// The sign-in ran out while the page stood open: then nothing works any more until it is loaded again.
+	if (!r.ok) throw new ApiError(data.error ?? (r.status === 412 || (r.status === 401 && boot().uid) ? 'signed_out' : 'failed'), r.status)
 	return data
 }
 
@@ -40,11 +42,13 @@ const road = new Set<number>()
 const wait = (e: BeforeUnloadEvent) => { e.preventDefault() }
 const onRoad = (id: number, on: boolean) => { const was = road.size; on ? road.add(id) : road.delete(id); if (!was && road.size) addEventListener('beforeunload', wait); else if (was && !road.size) removeEventListener('beforeunload', wait) }
 /** Something that is on its way to the server or did not get there. */
-export interface Parcel { file: File, src: string, w: number, h: number }
+export interface Parcel { file: File, src: string, w: number, h: number, voice?: number }
 interface Freight extends Parcel { stop: AbortController, thread: number, replyTo: number }
 
 /** Conversations that were left while files were still on their way, or did not get there. */
 const harbour = new Map<string, RoomConn>()
+/** The conversations this window has open now. */
+export const opened = new Map<string, RoomConn>()
 
 /** What the conversations looked like when they were left: going back shows them at once, the news follow. */
 const kept = new Map<string, State>()
@@ -130,15 +134,24 @@ export class RoomConn {
 	/** The call this window is part of; 0 until the server has confirmed it. */
 	callId = 0
 	private closed = false
-	private out: { to: string, data: any }[] = []
+	/** There is nothing to ask any more until the page is loaded again. */
+	over = false
+	private out: { to: string, data: any, at: number }[] = []
+	/** How many places show the messages of this room right now. Only what is on the screen counts as read. */
+	private views = new Set<HTMLElement>()
+	/** Not what lies under a call that fills the window. */
+	get seen() { return [...this.views].some((x) => !x.closest('.rtv.under')) }
+	readingHere(x: HTMLElement) { this.views.add(x); this.soon(); return () => { this.views.delete(x) } }
+	private asking: { stop: AbortController, at: number } | null = null
 	private flushTimer = 0
 	private subs = new Set<() => void>()
 
 	constructor(public token: string) {
 		if (location.hostname === 'localhost') (window as any).__rtvConn = this // for the tests
-		window.addEventListener('pagehide', this.bye)
+		window.addEventListener('pagehide', this.bye); window.addEventListener('online', this.fresh)
 		const old = harbour.get(token)
 		if (old) { harbour.delete(token); old.heir = this; this.pending = old.pending.filter((x) => old.freight.has(x.id)); this.freight = old.freight; this.road = old.road; this.unwanted = old.unwanted }
+		opened.set(token, this)
 		document.addEventListener('visibilitychange', this.wake)
 	}
 
@@ -151,7 +164,7 @@ export class RoomConn {
 		return r.arrayBuffer()
 	}
 	get headers(): Record<string, string> { return this.sid ? { 'X-RoundTable-Sid': this.sid, 'X-RoundTable-Key': this.key } : {} }
-	api<T = any>(method: string, path: string, body?: unknown) { return call<T>(method, `/r/${this.token}${path}`, body, this.headers) }
+	api<T = any>(method: string, path: string, body?: unknown, signal?: AbortSignal) { return call<T>(method, `/r/${this.token}${path}`, body, this.headers, signal) }
 	/** For answers that are not JSON. */
 	async fetch(path: string, signal?: AbortSignal) { const r = await fetch(url(`/api/r/${this.token}${path}`), { signal, headers: { requesttoken: csrf(), ...this.headers } }); if (!r.ok) throw new ApiError('file_gone', r.status); return r }
 	hurry = 0
@@ -223,8 +236,9 @@ export class RoomConn {
 		if (this.inCall && !this.callId) this.callId = s.call?.id ?? 0
 		const from = s.messages[0]?.id ?? 0, had = (this.state?.messages ?? []).filter((m) => !m.ends || m.ends > s.now)
 		// What was kept from the last visit may have been changed or deleted since: the past is fetched again when somebody goes there.
-		const before = this.stale ? [] : had.filter((m) => !m.thread && m.id < from)
-		if (this.stale) this.older = []
+		// Nothing of what is known reaches up to what came: there is a hole, and what lies before it is fetched again as well.
+		const hole = !this.stale && had.length > 0 && s.messages.length >= 100 && from > this.last, before = this.stale || hole ? [] : had.filter((m) => !m.thread && m.id < from)
+		if (this.stale || hole) this.older = []
 		// This answer may have been on its way when somebody wrote: what is newer than it stays.
 		const newer = had.filter((m) => m.id > Math.max(s.lastId, this.stale ? this.top : 0))
 		if (newer.length) { const ids = new Set(s.messages.map((m) => m.id)); s.messages = [...s.messages, ...newer.filter((m) => !ids.has(m.id))] }
@@ -264,7 +278,23 @@ export class RoomConn {
 			// One after the other, so that they arrive in the order they were written.
 			const sent = this.line.then(() => this.api<Message>('POST', '/messages', { body, replyTo, thread }))
 			this.line = sent.catch(() => {})
-			const m = await sent
+			const m = await sent.catch(async (e) => {
+				// The line broke. The message may have got there all the same, only the answer did not: look before anybody writes it twice.
+				if (e instanceof ApiError) throw e
+				for (const ms of [400, 1500, 4000]) {
+					await new Promise((ok) => setTimeout(ok, ms))
+					if ([...this.keys.values()].includes(id)) return null
+					if (thread) {
+						// Answers in a thread do not come with the state of the room.
+						const l = await this.api<{ messages: Message[] }>('GET', `/messages?thread=${thread}`).then((x) => x.messages, () => null)
+						if (l) { if (l.some((x) => x.actor === this.me && x.body === body && x.at >= p.at - 2)) return null; break }
+						continue
+					}
+					if (await this.refresh().then(() => true, () => false)) { if ([...this.keys.values()].includes(id)) return null; break }
+				}
+				throw e
+			})
+			if (!m) return
 			if (!this.keys.has(m.id)) this.keys.set(m.id, id)
 			this.pending = this.pending.filter((x) => x.id !== id)
 			this.add([m])
@@ -278,12 +308,19 @@ export class RoomConn {
 	}
 
 	/** Sends files. They stand in the conversation at once and fill up while they travel, one after the other. */
-	send(parcels: Parcel[], replyTo = 0, thread = 0) {
+	send(parcels: Parcel[], replyTo = 0, thread = 0): void {
+		if (this.closed) {
+			// Somebody went on to another conversation while the pictures were made ready. Their previews went with the window.
+			parcels = parcels.map((p) => ({ ...p, src: p.src && URL.createObjectURL(p.file) }))
+			const now = opened.get(this.token)
+			if (now?.state) return now.send(parcels, replyTo, thread)
+			harbour.set(this.token, this)
+		}
 		const s = this.state!, album = Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => (x % 36).toString(36)).join('')
 		const all = parcels.map((p, n) => {
 			const id = -Date.now() - n - Math.random()
 			this.freight.set(id, { ...p, stop: new AbortController(), thread, replyTo: n ? 0 : replyTo })
-			return { id, actor: s.me.id, name: s.me.name, kind: 'file', body: p.file.name, meta: { mime: p.file.type || 'application/octet-stream', size: p.file.size, album, n, w: p.w, h: p.h, part: 0 }, replyTo: n ? 0 : replyTo, at: Math.floor(this.now()), edited: false, deleted: false, reacts: [], thread, pinned: false, ends: 0, replies: null } as Message
+			return { id, actor: s.me.id, name: s.me.name, kind: 'file', body: p.file.name, meta: { mime: p.file.type || 'application/octet-stream', size: p.file.size, album, n, w: p.w, h: p.h, part: 0, ...(p.voice ? { voice: p.voice } : {}) }, replyTo: n ? 0 : replyTo, at: Math.floor(this.now()), edited: false, deleted: false, reacts: [], thread, pinned: false, ends: 0, replies: null } as Message
 		})
 		this.pending = [...this.pending, ...all]
 		this.emit()
@@ -303,7 +340,7 @@ export class RoomConn {
 			const at = () => this.keeper
 			if (!at().freight.has(id) || f.stop.signal.aborted) return onRoad(id, false)
 			const d = new FormData()
-			for (const [k, v] of Object.entries({ album: m.meta.album, n: m.meta.n, w: f.w, h: f.h, thread: f.thread, replyTo: f.replyTo })) d.append(k, String(v))
+			for (const [k, v] of Object.entries({ album: m.meta.album, n: m.meta.n, w: f.w, h: f.h, thread: f.thread, replyTo: f.replyTo, voice: f.voice ?? 0 })) d.append(k, String(v))
 			d.append('file', f.file, f.file.name)
 			let shown = 0
 			try {
@@ -345,11 +382,16 @@ export class RoomConn {
 	}
 
 	/** Fetches what was said before. False when there is nothing more. */
-	async back(around = 0) {
+	back(around = 0): Promise<boolean> { const p = this.past.then(() => this.before(around)); this.past = p.catch(() => {}); return p }
+	/** One after the other: two that begin at the same message would bring the same ones twice. */
+	private past: Promise<unknown> = Promise.resolve()
+	private async before(around: number) {
+		if (around && this.older.some((m) => m.id === around)) return true
 		const first = this.older[0] ?? this.state?.messages.find((m) => !m.thread)
 		if (!first) return false
 		const { messages } = await this.api<{ messages: Message[] }>('GET', `/messages?before=${first.id}${around ? '&around=' + around : ''}`)
-		this.older = [...messages, ...this.older]
+		const known = new Set(this.older.map((m) => m.id))
+		this.older = [...messages.filter((m) => !known.has(m.id)), ...this.older]
 		this.emit()
 		return messages.length > 0
 	}
@@ -365,7 +407,9 @@ export class RoomConn {
 	}
 
 	poke: () => void = () => {}
-	private wake = () => { if (!document.hidden) this.soon() }
+	private wake = () => { if (!document.hidden) this.fresh() }
+	/** Awake again, or on another network: a question from before may never be answered. */
+	private fresh = () => { if (this.asking && Date.now() - this.asking.at > 4000) this.asking.stop.abort(); this.soon() }
 	private reached = false
 	private nudged = 0
 	private finished = 0
@@ -389,12 +433,12 @@ export class RoomConn {
 
 	private async loop() {
 		clearTimeout(this.timer)
-		if (this.closed || this.busy || !this.sid) return // not in yet
+		if (this.closed || this.over || this.busy || !this.sid) return // not in yet
 		this.busy = true
 		try {
-			const visible = !document.hidden, read = visible ? this.last : 0
+			const visible = !document.hidden, read = visible && this.seen ? this.last : 0, ask = this.asking = { stop: new AbortController(), at: Date.now() }, dog = setTimeout(() => ask.stop.abort(new ApiError('offline', 0)), 25000)
 			this.live.here = visible
-			const r = await this.api('POST', '/sync', { after: this.last, inCall: this.inCall, callId: this.inCall ? this.callId : 0, live: this.live, read })
+			const r = await this.api('POST', '/sync', { after: this.last, inCall: this.inCall, callId: this.inCall ? this.callId : 0, live: this.live, read }, ask.stop.signal).finally(() => { clearTimeout(dog); this.asking = null })
 			const was = this.error
 			this.error = ''
 			if (read > this.readTo) { this.readTo = read; dispatchEvent(new Event('rtv-chats')) }
@@ -406,6 +450,8 @@ export class RoomConn {
 				if (r.reads) this.reads = r.reads
 				if (r.messages.length || this.sessions.some((x) => x.typing && x.sid !== this.sid)) this.lively = Date.now()
 				if (r.messages.length && this.state) {
+					// As many as the server gives at once: there may be more between them and what is known here.
+					if (r.messages.length >= 100 && this.last) { this.older = []; this.state = { ...this.state, messages: [] } }
 					this.add(r.messages)
 					this.last = Math.max(this.last, ...r.messages.map((m: Message) => m.id))
 				}
@@ -421,8 +467,11 @@ export class RoomConn {
 			const as = JSON.stringify([this.sessions, this.reads, r.messages?.length ? this.last : 0, this.admitted, this.state?.cast, this.state?.tape])
 			if (was || this.inCall || as !== this.seenAs || Date.now() - this.drawn > 20000) { this.seenAs = as; this.drawn = Date.now(); this.emit() }
 		} catch (e) {
-			const key = e instanceof ApiError ? e.key : 'offline'
-			if (key === 'join_first' && (this.member || (boot().uid && !this.came.invite))) {
+			const key = e instanceof ApiError ? e.key : (e as Error)?.name === 'AbortError' ? this.error : 'offline' // given up on purpose, the next one is already under way
+			if (key === 'join_first' && this.member) {
+				// The laptop slept too long: come back quietly with a new session. Not as a visitor, if somebody took this person out meanwhile.
+				if (await this.arrive().catch(() => null) === false) { this.admitted = false; this.shut = true; this.sid = ''; keep(this.token, null) }
+			} else if (key === 'join_first' && boot().uid && !this.came.invite) {
 				// The laptop slept too long: come back quietly with a new session.
 				await this.open().catch(() => {})
 			} else if (key === 'join_first' && this.admitted) {
@@ -432,6 +481,8 @@ export class RoomConn {
 				else if (known !== null) { this.admitted = false; this.shut = true; this.sid = '' }
 			}
 			if (key !== this.error) { this.error = key; this.emit() }
+			// Deleted, taken out, or signed out: asking on and on changes nothing.
+			if ((key === 'not_found' && this.member) || key === 'signed_out') { this.over = true; keep(this.token, null); this.busy = false; this.emit(); return }
 		}
 		this.busy = false
 		if (this.closed) return
@@ -439,12 +490,21 @@ export class RoomConn {
 	}
 
 	signal(to: string, data: any) {
-		this.out.push({ to, data })
+		this.out.push({ to, data, at: Date.now() })
+		this.flush(40)
+	}
+	private flush(ms: number) {
 		clearTimeout(this.flushTimer)
 		this.flushTimer = window.setTimeout(() => {
-			const signals = this.out.splice(0)
-			this.api('POST', '/signal', { signals }).catch(() => { /* the next connection attempt sends it again */ })
-		}, 40)
+			const out = this.out.splice(0)
+			if (!out.length || this.closed) return
+			this.api('POST', '/signal', { signals: out.map(({ to, data }) => ({ to, data })) }).catch((e) => {
+				if (e instanceof ApiError) return
+				// Between two networks: they are still good for a while, and nobody else would send them again.
+				this.out = [...out.filter((x) => Date.now() - x.at < 15000), ...this.out]
+				this.flush(1000)
+			})
+		}, ms)
 	}
 
 	private bye = () => {
@@ -453,9 +513,11 @@ export class RoomConn {
 
 	close() {
 		this.closed = true
-		if (this.error && this.error !== 'offline') this.forget = true
+		if (this.over || (this.error && this.error !== 'offline')) this.forget = true
+		if (opened.get(this.token) === this) opened.delete(this.token)
+		window.removeEventListener('online', this.fresh)
 		if (this.forget) keep(this.token, null)
-		else if (this.state && this.member && !this.stale) keep(this.token, { ...this.state, messages: this.state.messages.slice(-200), me: { ...this.state.me, lastRead: Math.max(this.state.me.lastRead ?? 0, this.last) } })
+		else if (this.state && this.member && !this.stale) keep(this.token, { ...this.state, messages: this.state.messages.slice(-200), me: { ...this.state.me, lastRead: Math.max(this.state.me.lastRead ?? 0, this.readTo) } })
 		clearTimeout(this.timer); clearTimeout(this.nudging)
 		window.removeEventListener('pagehide', this.bye)
 		document.removeEventListener('visibilitychange', this.wake)

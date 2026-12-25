@@ -34,7 +34,12 @@ export function AddTopic({ add, hint, focus, draft }: { add: (p: { title: string
 	const now = parsePoint(line, m)
 	useEffect(() => { if (focus) box.current?.focus() }, [])
 	useEffect(() => draft?.(now), [line, m])
-	const done = async () => { if (now && await add([now]) !== false) { setLine(''); box.current?.focus() } }
+	const busy = useRef(false), typed = useRef(''); typed.current = line
+	const done = async () => {
+		if (!now || busy.current) return
+		busy.current = true
+		try { if (await add([now]) !== false) { if (typed.current === line) setLine(''); box.current?.focus() } } finally { busy.current = false }
+	}
 	return <div class="rtv-addt">
 		<input ref={box} value={line} maxLength={250} placeholder={hint ?? t('Add a topic')} aria-label={t('Add a topic')} onInput={(e) => setLine(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void done() } }}
 			onPaste={(e) => { const s = e.clipboardData?.getData('text') ?? ''; if (s.includes('\n')) { e.preventDefault(); const all = s.split('\n').map((x) => parsePoint(x, m)).filter((x) => x !== null).slice(0, 40); if (all.length) void add(all) } }} />
