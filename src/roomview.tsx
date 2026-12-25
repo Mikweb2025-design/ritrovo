@@ -18,7 +18,8 @@ import { Wells } from './wellcard'
 import { Chat } from './talk'
 
 import { Leave } from './leave'
-import { RoomPortrait, portrait } from './portrait'
+import { RoomPortrait } from './portrait'
+import { portrait } from './token'
 function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
 	const mine = p.stances.find((x) => x.id === s.me.id)
 	const [remark, setRemark] = useState(mine?.remark ?? '')

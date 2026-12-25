@@ -1,4 +1,4 @@
-import { portrait } from './portrait'
+import { portrait } from './token'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Air } from './air'
 import { Showroom } from './hall'

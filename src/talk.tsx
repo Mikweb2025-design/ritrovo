@@ -298,6 +298,7 @@ function Thread({ root, conn, s, names, close }: { root: Message, conn: RoomConn
 		<Typing conn={conn} s={s} where={root.id} /><Write conn={conn} s={s} thread={root.id} edit={edit} setEdit={setEdit} sent={() => {}} /></aside>
 }
 
+const SOME = 40
 /** The conversation of a room, wherever it is shown: on its own, beside the table or during a call. */
 export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: ComponentChildren }) {
 	const [reply, setReply] = useState<Message | null>(null), [edit, setEdit] = useState<Message | null>(null), [thread, setThread] = useState<Message | null>(null)
@@ -308,11 +309,15 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	if (old.current && !conn.stale) { old.current = false; if (since.current === Infinity) since.current = s.me.lastRead ?? 0 }
 	const all = useMemo(() => { const low = s.messages[0]?.id ?? Infinity; return [...conn.older.filter((m) => m.id < low), ...s.messages, ...conn.pending].filter((m) => !m.thread) }, [s.messages, conn.older, conn.pending])
 	const lastId = all[all.length - 1]?.id ?? 0
+	// Of a long conversation only the end is drawn at first. The rest is there as soon as somebody goes up, before they arrive.
+	const [from, setFrom] = useState(() => (all.length > SOME * 1.5 ? all[all.length - SOME].id : 0)), held = useRef<[number, number] | null>(null)
+	const whole = () => { const l = list.current!; if (!from) return false; held.current = [l.scrollTop, l.scrollHeight]; setFrom(0); return true }
+	useLayoutEffect(() => { const l = list.current!; if (!from) { if (held.current) { l.scrollTop = held.current[0] + l.scrollHeight - held.current[1]; held.current = null } } else if (l.scrollHeight < l.clientHeight + 300) whole() }, [from])
 	useLayoutEffect(() => { const l = list.current!; if (stick.current) l.scrollTop = l.scrollHeight }, [lastId, all[all.length - 1]?.reacts.length])
-	useEffect(() => { const l = list.current!, o = new ResizeObserver(() => { if (stick.current) l.scrollTop = l.scrollHeight }); o.observe(l); for (const c of l.children) o.observe(c); return () => o.disconnect() }, [lastId])
+	useEffect(() => { const l = list.current!, o = new ResizeObserver(() => { if (stick.current) l.scrollTop = l.scrollHeight }); o.observe(l); for (const c of l.children) o.observe(c); return () => o.disconnect() }, [lastId, from])
 	const more = async () => {
 		const l = list.current!
-		if (busy.current || end) return
+		if (whole() || busy.current || end) return
 		busy.current = true
 		const h = l.scrollHeight, y = l.scrollTop
 		try { if (!await conn.back()) setEnd(true) } catch { setEnd(true) }
@@ -320,6 +325,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	}
 	const jump = async (id: number) => {
 		stick.current = false
+		if (!document.getElementById('m' + id) && from) { setFrom(0); await new Promise((ok) => setTimeout(ok, 60)) }
 		if (!document.getElementById('m' + id)) { try { await conn.back(id) } catch { /* it is gone */ } await new Promise((ok) => setTimeout(ok, 60)) }
 		let el = document.getElementById('m' + id)
 		if (!el) {
@@ -348,7 +354,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 		let lastDay = '', lastWho = '', lastAt = 0
 		const byId = new Map(all.map((m) => [m.id, m])), { lead, rest } = albums(all)
 		return all.map((m, i) => {
-			if (lengthAgain(all, i)) return null
+			if ((m.id > 0 && m.id < from && !lead.get(m.id)?.some((x) => x.id >= from)) || lengthAgain(all, i)) return null
 			const d = day(m.at), newDay = d !== lastDay
 			lastDay = d
 			const head = <>{newDay && <p class="day" key={'d' + m.id}>{d}</p>}{m.id === fresh && <p class="new" key="new"><span>{t('New')}</span>{count > 9 && s.speech.ai && conn.member && missed === null && <button class="rtv-btn s" onClick={() => run.current.ask()}><Icon name="spark" />{t('What did I miss?')}</button>}</p>}
@@ -360,13 +366,13 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 			lastWho = m.actor; lastAt = m.at
 			return <Fragment key={key}>{head}<Row album={album} today={today} m={m} first={first} conn={conn} s={s} names={names} quote={m.replyTo ? byId.get(m.replyTo) : null} jump={(id) => run.current.jump(id)} answer={setReply} open={setThread} edit={setEdit} seen={album ? album.flatMap((x) => seen[x.id] ?? []) : seen[m.id]} changed={() => { if (conn.older.some((x) => x.id === m.id)) { const from = conn.older[0].id; conn.older = []; conn.back(from + 40).catch(() => {}) } }} /></Fragment>
 		})
-	}, [all, names, fresh, count, missed, seen, s.members, s.me.stars, JSON.stringify(s.me.recalls), s.speech.ai, today])
+	}, [all, from, names, fresh, count, missed, seen, s.members, s.me.stars, JSON.stringify(s.me.recalls), s.speech.ai, today])
 	return <div class={'rtv-chat' + (drag ? ' drag' : '') + (thread ? ' two' : '')} onDragOver={(e) => { if (conn.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); take.current(e.dataTransfer?.files) }}>
 		<section class="main">
 			{top}
 			{s.pins?.length > 0 && <div class={'pins' + (pins ? ' open' : '')}><button onClick={() => (s.pins.length === 1 ? jump(s.pins[0].thread || s.pins[0].id) : setPins(!pins))} aria-expanded={pins}><Icon name="pin" /><span><b>{s.pins[0].name}</b> {plain(s.pins[0].body).slice(0, 110)}</span>{s.pins.length > 1 && <em>{s.pins.length}</em>}</button>
 				{pins && <ul>{s.pins.map((p) => <li key={p.id}><button onClick={() => { setPins(false); jump(p.thread || p.id) }}><b>{p.name}</b> {plain(p.body).slice(0, 160)}</button></li>)}</ul>}</div>}
-			<div class="log" ref={list} role="log" aria-label={t('Messages')} onScroll={(e) => { const l = e.currentTarget, d = l.scrollHeight - l.scrollTop - l.clientHeight; stick.current = d < 60; if ((d > 500) !== away) setAway(d > 500); if (l.scrollTop < 240 && all.length >= 60) more() }}>
+			<div class="log" ref={list} role="log" aria-label={t('Messages')} onScroll={(e) => { const l = e.currentTarget, d = l.scrollHeight - l.scrollTop - l.clientHeight; stick.current = d < 60; if ((d > 500) !== away) setAway(d > 500); if (l.scrollTop < (from ? 900 : 240) && all.length >= 60) more() }}>
 				{rows}
 			</div>
 			{away && <button class="down rtv-ib" aria-label={t('To the newest message')} title={t('To the newest message')} onClick={() => { const l = list.current!; stick.current = true; l.scrollTo({ top: l.scrollHeight, behavior: 'smooth' }) }}><Icon name="up" /></button>}

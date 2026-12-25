@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0 – 2026-12-25
+
+- Faster: a long conversation opens about twice as quickly, in the chat and beside a call. Only its end is drawn at first; the rest is there before you have scrolled up
+- Faster: the chat loads less when it opens. New groups, details and pictures of a group come when they are needed
+
 ## 0.26.0 – 2026-12-25
 
 - New: **the well.** Will it work? Everybody throws a coin in secret: how sure they are, and why. Until the day you choose, only who has thrown one is known. Then the coins rise, and the table sees who felt it best

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { t, url } from './nc'
+import { portrait } from './token'
 import { pixels, type Pixels } from './pixels'
 import { ApiError, call, csrfHeaders } from './room'
 import { Icon, Modal, attempt, toast } from './ui'
 
-export const portrait = (token: string, mark?: string) => (mark ? url(`/api/r/${token}/picture`) + `?v=${mark}` : '')
 export async function setPortrait(token: string, picture: Blob) {
 	const d = new FormData(); d.append('file', picture, 'picture.jpg')
 	const r = await fetch(url(`/api/r/${token}/picture`), { method: 'POST', headers: csrfHeaders(), body: d })
