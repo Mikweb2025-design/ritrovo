@@ -65,6 +65,7 @@ const List = memo(function List({ chats, asks, active, open, tables }: { asks: n
 		<div class="flt">{([['asks', 'question', t('To answer')], ['unread', 'mail', t('Unread')], ['mentions', 'at', t('Mentions')], ['stars', 'star', t('Starred')]] as [Filter, string, string][]).map(([k, i, l]) => <button key={k} aria-pressed={f === k} onClick={() => pick(k)}><Icon name={i} />{l}{k === 'asks' && asks > 0 && <em>{asks}</em>}</button>)}</div>
 		<div class="scroll">
 			{!chats ? <div class="rtv-wait" aria-label={t('Loading')} /> : f === 'mentions' || f === 'stars' || f === 'asks' ? <Results key={f === 'asks' ? f + asks : f} what={f} q="" open={open} /> : <>
+				{f === 'unread' && all.some((c) => c.unread > 0) && <button class="allread" onClick={() => attempt(async () => { await api('PUT', '/chats/read'); dispatchEvent(new Event('rtv-chats')) })}><Icon name="check" />{t('Mark everything as read')}</button>}
 				{part(t('Favourites'), all.filter((c) => c.fav))}
 				{part(t('People'), all.filter((c) => !c.fav && c.kind === 'direct'))}
 				{part(t('Groups and tables'), all.filter((c) => !c.fav && c.kind !== 'direct'), !s && !f && <button class="make" onClick={() => setFresh('group')}><Icon name="plus" />{t('New group')}</button>)}
@@ -118,7 +119,7 @@ export function ChatView({ chats, asks, token, conn, s, fail, open, tables, join
 				: !s || !conn || !r ? <div class="rtv-wait" aria-label={t('Loading')} />
 					: <><header><button class="rtv-ib back" aria-label={t('All conversations')} onClick={() => open('')}><Icon name="back" /></button>
 						<button class="who" title={t('Details')} aria-expanded={info} onClick={() => setInfo(!info)}>{c && <Face c={c} size={40} />}<span class="ti"><h2>{c ? title(c) : r.name}</h2><p>{sub}</p></span></button>
-						<div class="acts">{!two && <button class="rtv-ib" aria-label={t('To the round table')} title={t('To the round table')} onClick={() => go(token)}><Icon name="table" /></button>}
+						<div class="acts"><button class="rtv-ib seekit" aria-label={t('Search in this conversation')} title={t('Search in this conversation')} onClick={() => dispatchEvent(new Event('rtv-find'))}><Icon name="search" /></button>{!two && <button class="rtv-ib" aria-label={t('To the round table')} title={t('To the round table')} onClick={() => go(token)}><Icon name="table" /></button>}
 							{!inCall && !c?.self && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name="cam" /><span>{s.call ? t('Join') : t('Call')}</span></button>}
 							<button class="rtv-ib" aria-label={t('Details')} title={t('Details')} aria-expanded={info} onClick={() => setInfo(!info)}><Icon name="info" /></button></div></header>
 						<div class="body"><Chat key={token} conn={conn} s={s} />{info && <Later get={() => side().then((x) => x.Details)} conn={conn} s={s} c={c} close={() => setInfo(false)} left={left} open={(tk: string) => { setInfo(false); open(tk) }} />}</div></>}</main>

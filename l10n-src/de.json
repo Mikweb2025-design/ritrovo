@@ -1864,5 +1864,35 @@
   "Als du dir in diesem Raum sicher warst, lagst du {a} von %n Mal richtig.",
   "Wenn du dir in diesem Raum sicher warst, lagst du {a} von %n Mal richtig."
  ],
- "Only people of this room and invited guests can throw a coin.": "Eine Münze können nur Leute aus diesem Raum und eingeladene Gäste werfen."
+ "Only people of this room and invited guests can throw a coin.": "Eine Münze können nur Leute aus diesem Raum und eingeladene Gäste werfen.",
+ "Plain": "Schlicht",
+ "Select several": "Mehrere auswählen",
+ "Swipe a message to the right to answer it. Hold it to see everything else.": "Wisch eine Nachricht nach rechts, um zu antworten. Halte sie gedrückt für alles andere.",
+ "Search in this conversation": "In dieser Unterhaltung suchen",
+ "Listening for you …": "Hört für dich zu …",
+ "Hide the text": "Text ausblenden",
+ "Read it instead": "Lieber lesen",
+ "No words could be understood.": "Es war nichts zu verstehen.",
+ "Written down by a machine": "Von einer Maschine aufgeschrieben",
+ "Mark everything as read": "Alles als gelesen markieren",
+ "{n} of {all}": "{n} von {all}",
+ "Nothing found": "Nichts gefunden",
+ "Further up": "Weiter oben",
+ "Further down": "Weiter unten",
+ "Close the search": "Suche schließen",
+ "Selected messages": "Ausgewählte Nachrichten",
+ "Stop selecting": "Auswahl beenden",
+ "Files can only be passed on by whoever shared them.": "Dateien kann nur weitergeben, wer sie geteilt hat.",
+ "Message from {name}": "Nachricht von {name}",
+ "Background of this conversation": "Hintergrund dieser Unterhaltung",
+ "Only you see it, on this device.": "Nur du siehst ihn, auf diesem Gerät.",
+ "This is too long to be written down.": "Das ist zu lang zum Aufschreiben.",
+ "_%n selected_::_%n selected_": [
+  "%n ausgewählt",
+  "%n ausgewählt"
+ ],
+ "_Really delete %n message?_::_Really delete %n messages?_": [
+  "%n Nachricht wirklich löschen?",
+  "%n Nachrichten wirklich löschen?"
+ ]
 }

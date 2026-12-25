@@ -54,7 +54,14 @@ class H(http.server.BaseHTTPRequestHandler):
             t = json.dumps({"fill": round(n * 100 / 3), "left": "" if n > 2 else "The budget is still open." if n else "Date, place and budget are open."})
         print("pen", t[:90], flush=True)
         s.out({"stop_reason": "end_turn", "content": [{"type": "text", "text": t}]} if claude else {"choices": [{"message": {"content": t}}]})
-    def do_GET(s): s.ai(b"")
+    def do_GET(s):
+        # A page somebody links to, with a picture.
+        if s.path.split("?")[0] == "/page":
+            o = f'<html><head><meta property="og:title" content="The long table in the garden"><meta property="og:description" content="Twelve seats, four lanterns &amp; a view of the lake."><meta property="og:image" content="http://{s.headers["Host"]}/pic.jpg"></head></html>'.encode(); k = "text/html"
+        elif s.path == "/pic.jpg": o = open(__file__.replace("tests/speech/speech.py", "img/places/garden.jpg"), "rb").read(); k = "image/jpeg"
+        else: return s.ai(b"")
+        s.send_response(200); s.send_header("Content-Type", k); s.send_header("Content-Length", str(len(o))); s.end_headers(); s.wfile.write(o)
+    def do_HEAD(s): s.send_response(200); s.send_header("Content-Type", "text/html"); s.send_header("Content-Length", "400"); s.end_headers()
     def do_POST(s):
         b = s.rfile.read(int(s.headers["Content-Length"]))
         if s.path.startswith("/v1/"): return s.ai(b)

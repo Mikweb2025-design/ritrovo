@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.28.0 – 2026-12-25
+
+- New: voice messages can be read. One touch writes down what was said, for everybody in the conversation
+- New: search in a conversation, also far up and in threads, from place to place. Ctrl+F or the magnifying glass
+- New: select several messages to copy, forward, star or delete them together
+- New: links show where they lead, with title and picture. Nextcloud looks them up, so no foreign site learns who reads
+- New: on a phone, swipe a message to the right to answer it, or hold it to see everything else
+- New: a background for each conversation, from the castle hall to the wall of books
+- New: mark everything as read
+- Better: one’s own messages are calmer, with the time at their end
+
 ## 0.27.0 – 2026-12-25
 
 - Faster: a long conversation opens about twice as quickly, in the chat and beside a call. Only its end is drawn at first; the rest is there before you have scrolled up

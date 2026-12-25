@@ -65,6 +65,22 @@ class ChatService {
 		return array_intersect($rooms($uid), $rooms($other)) !== [];
 	}
 
+	/** Marks everything somebody has as read. @return int in how many conversations something was new */
+	public function readAll(string $uid): int {
+		$rooms = array_column($this->db->all('rtv_rooms', ['id' => array_column($this->db->all('rtv_members', ['uid' => $uid]), 'room_id')]), null, 'id');
+		$new = array_keys(array_filter($this->db->unread($uid, array_keys($rooms))));
+		foreach ($new as $id) {
+			// The very last one, even when it was deleted again: it counts as unread as well.
+			$top = $this->db->all('rtv_messages', ['room_id' => $id], 'id', true, 1)[0]['id'] ?? 0;
+			$this->db->update('rtv_members', ['last_read' => $top], ['room_id' => $id, 'uid' => $uid, 'last_read' => ['<', $top]]);
+			$this->notifier->withdraw($rooms[$id], 'chat', '', $uid);
+			if ($rooms[$id]['kind'] === 'direct') {
+				Db::$moved[$id] = true; // the other one sees that it was read
+			}
+		}
+		return count($new);
+	}
+
 	/** @return array{now:int,chats:list<array>,unread:int} */
 	public function list(string $uid): array {
 		$this->due();
@@ -315,6 +331,17 @@ class ChatService {
 		$this->notifier->withdraw($room, 'nudge', (string)$m['id'], $me->uid);
 		$this->db->bump($room['id']);
 		$this->wave($room, array_column($this->db->all('rtv_members', ['room_id' => $room['id']]), 'uid'));
+	}
+
+	/** The first address in a message that leads somewhere else than to a table here. */
+	public static function link(string $body): string {
+		preg_match_all('#https?://[^\s<>"]+[^\s<>".,;:!?)*_~]#i', $body, $all);
+		foreach ($all[0] as $url) {
+			if (!preg_match('#/apps/roundtable/(r|chat)/\w+#', $url) && strlen($url) < 1000) {
+				return $url;
+			}
+		}
+		return '';
 	}
 
 	public function closeAsk(array $room, array $m): void {

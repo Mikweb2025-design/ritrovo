@@ -4,6 +4,7 @@ import { FileCard } from './files'
 import { InstallLink } from './install'
 import { Leave } from './leave'
 import { Light, Snap, isPic } from './light'
+import { Walls } from './chatmore'
 import { boot, n, t } from './nc'
 import { People, PeoplePicker } from './people'
 import { PickPortrait, RoomPortrait, setPortrait } from './portrait'
@@ -44,9 +45,11 @@ export function Details({ conn, s, c, close, left, open }: { open: (t: string) =
 	const levels: [Level, string][] = [['all', t('Every message')], ['mention', t('Only what concerns me')], ['none', t('Nothing')]]
 	return <aside class="rtv-details" aria-label={t('Details')}><header><h3>{t('Details')}</h3><button class="rtv-ib" aria-label={t('Close')} onClick={close}><Icon name="x" /></button></header><div class="scroll">
 		{!two && conn.moderator && <RoomPortrait token={conn.token} mark={s.room.picture} fresh={() => conn.refresh()} />}
+		<button class="rtv-btn s seekit" onClick={() => { close(); dispatchEvent(new Event('rtv-find')) }}><Icon name="search" />{t('Search in this conversation')}</button>
 		<label class="f"><span>{t('Tell me about')}</span><select value={s.me.notify} onChange={(e) => mine({ notify: e.currentTarget.value })}>{levels.map(([k, l]) => <option value={k} key={k}>{l}</option>)}</select></label>
 		<Switch on={!!s.me.fav} set={(fav) => mine({ fav })} label={t('Favourite')} />
 		{canPush() && push !== 'no' && <Switch on={push === 'on'} set={async (on) => setPushed(await setPush(on))} label={t('Notifications on this device')} hint={t('For all conversations, even when the app is closed.')} />}
+		<Walls token={conn.token} />
 		{conn.moderator && <label class="f"><span>{t('New messages disappear')}</span><select value={s.room.expire} onChange={(e) => attempt(() => conn.act('PUT', '', { expire: +e.currentTarget.value }))}>{([[0, t('never')], [86400, t('after a day')], [604800, t('after a week')], [2592000, t('after a month')]] as [number, string][]).map(([k, l]) => <option value={k} key={k}>{l}</option>)}</select></label>}
 		{!two && <details open={s.members.length < 7}><summary>{n('%n person', '%n people', s.members.length + s.outside.length)}</summary><People conn={conn} s={s} /></details>}
 		{pics.length > 0 && <details open><summary>{t('Photos and videos')} ({pics.length})</summary><div class="wall">{pics.slice(0, 60).map((m) => <Snap key={m.id} m={m} conn={conn} on={false} go={() => setLook(m.id)} />)}</div></details>}{look > 0 && <Light conn={conn} start={look} own={pics} close={() => setLook(0)} />}

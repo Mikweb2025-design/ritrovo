@@ -525,6 +525,30 @@ class RoomController extends Base {
 		});
 	}
 
+	/** A voice message as words, for whoever can not listen now. Written down once, then there for everybody. */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 40, period: 300)]
+	public function words(string $token, int $id): JSONResponse {
+		return $this->answer(function () use ($token, $id): array {
+			[$room, $me] = $this->access->member($token);
+			$m = $this->access->owned('rtv_messages', $id, $room);
+			[$meta, $file] = $this->sharedFile($token, $id);
+			if (empty($meta['voice'])) {
+				throw new Refused('not_found', 404);
+			}
+			if (!isset($meta['words'])) {
+				$words = $this->speech->read($file, (string)$me->uid);
+				$meta['words'] = $words;
+				// It may have been deleted while it was being listened to. Then nothing of it comes back.
+				if ($this->db->update('rtv_messages', ['meta' => json_encode($meta, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)], ['id' => $id, 'deleted' => 0]) === 0) {
+					throw new Refused('not_found', 404);
+				}
+				$this->db->bump($room['id']);
+			}
+			return ['words' => $meta['words']];
+		});
+	}
+
 	/** Pictures that were sent together are shown together. */
 	private static function album(string $album, int $n): array {
 		return preg_match('/^[a-z0-9]{6,20}$/', $album) ? ['album' => $album, 'n' => max(0, min(200, $n))] : [];

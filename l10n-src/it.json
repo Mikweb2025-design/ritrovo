@@ -1864,5 +1864,35 @@
   "Quando eri sicuro in questa stanza: {a} su %n giusta.",
   "Quando eri sicuro in questa stanza: {a} su %n giuste."
  ],
- "Only people of this room and invited guests can throw a coin.": "Solo chi fa parte della stanza e gli ospiti invitati possono lanciare una moneta."
+ "Only people of this room and invited guests can throw a coin.": "Solo chi fa parte della stanza e gli ospiti invitati possono lanciare una moneta.",
+ "Plain": "Semplice",
+ "Select several": "Seleziona più messaggi",
+ "Swipe a message to the right to answer it. Hold it to see everything else.": "Scorri un messaggio verso destra per rispondere. Tienilo premuto per tutto il resto.",
+ "Search in this conversation": "Cerca in questa conversazione",
+ "Listening for you …": "Ascolto per te …",
+ "Hide the text": "Nascondi il testo",
+ "Read it instead": "Leggi invece di ascoltare",
+ "No words could be understood.": "Non si capisce nessuna parola.",
+ "Written down by a machine": "Scritto da una macchina",
+ "Mark everything as read": "Segna tutto come letto",
+ "{n} of {all}": "{n} di {all}",
+ "Nothing found": "Nessun risultato",
+ "Further up": "Più in alto",
+ "Further down": "Più in basso",
+ "Close the search": "Chiudi la ricerca",
+ "Selected messages": "Messaggi selezionati",
+ "Stop selecting": "Annulla la selezione",
+ "Files can only be passed on by whoever shared them.": "Solo chi ha condiviso un file può inoltrarlo.",
+ "Message from {name}": "Messaggio di {name}",
+ "Background of this conversation": "Sfondo di questa conversazione",
+ "Only you see it, on this device.": "Lo vedi solo tu, su questo dispositivo.",
+ "This is too long to be written down.": "È troppo lungo per essere scritto.",
+ "_%n selected_::_%n selected_": [
+  "%n selezionato",
+  "%n selezionati"
+ ],
+ "_Really delete %n message?_::_Really delete %n messages?_": [
+  "Eliminare davvero %n messaggio?",
+  "Eliminare davvero %n messaggi?"
+ ]
 }

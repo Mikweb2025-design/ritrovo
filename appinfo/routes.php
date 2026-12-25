@@ -137,6 +137,7 @@ return ['routes' => [
 
 	['name' => 'chat#chats', 'url' => '/api/chats', 'verb' => 'GET'],
 	['name' => 'chat#direct', 'url' => '/api/chats/direct', 'verb' => 'POST'],
+	['name' => 'chat#readAll', 'url' => '/api/chats/read', 'verb' => 'PUT'],
 	['name' => 'chat#shortcut', 'url' => '/api/chats/{what}', 'verb' => 'GET', 'requirements' => ['what' => 'stars|mentions|search|asks']],
 	['name' => 'chat#pushKey', 'url' => '/api/push', 'verb' => 'GET'],
 	['name' => 'chat#pushOn', 'url' => '/api/push', 'verb' => 'POST'],
@@ -155,6 +156,8 @@ return ['routes' => [
 	['name' => 'chat#remind', 'url' => $r . '/messages/{id}/remind', 'verb' => 'POST'],
 	['name' => 'chat#star', 'url' => $r . '/messages/{id}/star', 'verb' => 'POST'],
 	['name' => 'chat#forward', 'url' => $r . '/messages/{id}/forward', 'verb' => 'POST'],
+	['name' => 'chat#card', 'url' => $r . '/messages/{id}/card', 'verb' => 'GET'],
+	['name' => 'room#words', 'url' => $r . '/messages/{id}/words', 'verb' => 'POST'],
 	['name' => 'chat#translate', 'url' => $r . '/messages/{id}/translate', 'verb' => 'POST'],
 	['name' => 'chat#catchup', 'url' => $r . '/catchup', 'verb' => 'POST'],
 	['name' => 'chat#shared', 'url' => $r . '/shared', 'verb' => 'GET'],

@@ -57,7 +57,11 @@ export function Voice({ m, conn }: { m: Message, conn: RoomConn }) {
 		playing = a.current; a.current.playbackRate = speed; await a.current.play()
 	})
 	const faster = () => { const s = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1; setSpeed(s); if (a.current) a.current.playbackRate = s }
-	return <div class="rtv-voice"><button class="go" aria-label={on ? t('Pause') : t('Play the voice message')} onClick={play}>{on ? <i class="pause" /> : <Icon name="play" />}</button>
+	const [got, setGot] = useState<string>(), said = (m.meta?.words ?? got) as string | undefined, [open, setOpen] = useState(false), [busy, setBusy] = useState(false), can = conn.member && m.id > 0 && !!conn.state?.speech.live
+	const read = () => { if (said !== undefined) return setOpen(!open); setBusy(true); void attempt(async () => { const { words } = await conn.api<{ words: string }>('POST', `/messages/${m.id}/words`); setGot(words); conn.touch(m.id, (x) => ({ ...x, meta: { ...x.meta, words } })); setOpen(true) }).then(() => setBusy(false)) }
+	return <><div class="rtv-voice"><button class="go" aria-label={on ? t('Pause') : t('Play the voice message')} onClick={play}>{on ? <i class="pause" /> : <Icon name="play" />}</button>
 		<input type="range" min={0} max={len} step={0.1} value={Math.min(at, len)} aria-label={t('Position')} style={{ '--p': `${Math.min(100, at / len * 100)}%` } as any} onInput={(e) => { const v = +e.currentTarget.value; setAt(v); if (a.current) a.current.currentTime = v }} />
 		<time>{clock(on || at ? at : len)}</time><button class="sp" aria-label={t('Speed')} onClick={faster}>{speed}×</button></div>
+		{(can || said !== undefined) && <button class="rd" aria-expanded={open} disabled={busy} onClick={read}><Icon name="doc" />{busy ? t('Listening for you …') : open ? t('Hide the text') : t('Read it instead')}</button>}
+		{open && said !== undefined && <div class="said" dir="auto">{said || t('No words could be understood.')}{said && <small>{t('Written down by a machine')}</small>}</div>}</>
 }

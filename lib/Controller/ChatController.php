@@ -20,6 +20,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\IRequest;
 
 /** The chat: conversations next to and beyond the tables. */
@@ -32,6 +33,7 @@ class ChatController extends Base {
 		private ChatService $chat,
 		private PushService $push,
 		private Ai $ai,
+		private IReferenceManager $references,
 		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -116,6 +118,47 @@ class ChatController extends Base {
 			if ($set) {
 				$this->db->update('rtv_members', $set, ['room_id' => $room['id'], 'uid' => $me->uid]);
 			}
+		});
+	}
+
+	/** Everything has been seen, in all conversations at once. */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function readAll(): JSONResponse {
+		return $this->answer(function (): array {
+			return ['n' => $this->chat->readAll((string)$this->userId)];
+		});
+	}
+
+	/**
+	 * What a link in a message leads to. Nextcloud looks it up, with the rights of whoever reads,
+	 * so no browser tells a foreign site that its link was seen here.
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 120, period: 60)]
+	public function card(string $token, int $id): JSONResponse {
+		return $this->answer(function () use ($token, $id): array {
+			[$room] = $this->access->member($token);
+			$m = $this->access->owned('rtv_messages', $id, $room);
+			$url = $m['deleted'] || $m['kind'] !== 'text' ? '' : ChatService::link($m['body']);
+			if ($url === '') {
+				return ['title' => ''];
+			}
+			try {
+				$ref = $this->references->resolveReference($url);
+			} catch (\Throwable) {
+				$ref = null;
+			}
+			if ($ref === null || !$ref->getAccessible()) {
+				return ['title' => ''];
+			}
+			$cut = fn (?string $x, int $n) => mb_strimwidth(trim((string)preg_replace('/\s+/u', ' ', html_entity_decode((string)$x, ENT_QUOTES | ENT_HTML5))), 0, $n, '…');
+			$title = $cut($ref->getTitle(), 160);
+			$image = (string)$ref->getImageUrl();
+			// Pictures come from this Nextcloud only.
+			$at = parse_url($image) ?: [];
+			$own = isset($at['path']) && !str_starts_with($at['path'], '//') && (!isset($at['host']) || $at['host'] === parse_url('//' . $this->request->getServerHost(), PHP_URL_HOST));
+			return ['title' => $title === $url ? '' : $title, 'text' => $cut($ref->getDescription(), 240), 'image' => $own ? $at['path'] . (isset($at['query']) ? '?' . $at['query'] : '') : '', 'url' => $url, 'host' => preg_replace('/^www\./', '', (string)parse_url($url, PHP_URL_HOST))];
 		});
 	}
 

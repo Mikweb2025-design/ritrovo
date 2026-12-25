@@ -10,6 +10,7 @@ namespace OCA\RoundTable\Service;
 use OCA\RoundTable\AppInfo\Application;
 use OCA\RoundTable\Exception\Refused;
 use OCP\AppFramework\Services\IAppConfig;
+use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\ICacheFactory;
@@ -127,11 +128,35 @@ class SpeechService {
 		}
 		$sound = (string)file_get_contents($up['tmp_name']);
 		try {
-			return $this->listen($sound, match (true) { str_starts_with($sound, "\x1A\x45\xDF\xA3") => 'webm', str_starts_with($sound, 'OggS') => 'ogg', default => 'm4a' }, (string)$me->uid, '', $lang);
+			return $this->listen($sound, self::kind($sound), (string)$me->uid, '', $lang);
 		} catch (\Throwable $e) {
 			$this->logger->info('Round Table could not write down a message', ['app' => 'roundtable', 'exception' => $e]);
 			return ['', $lang];
 		}
+	}
+
+	/** Writes down a voice message. Empty when nobody can be understood in it. */
+	public function read(File $f, string $uid): string {
+		if (!$this->isLive()) {
+			throw new Refused('no_speech', 409);
+		}
+		if ($f->getSize() > self::MAX_PIECE) {
+			throw new Refused('too_long', 413);
+		}
+		$sound = $f->getContent();
+		try {
+			$text = $this->listen($sound, self::kind($sound), $uid, '', '')[0];
+		} catch (Refused $e) {
+			throw $e;
+		} catch (\Throwable $e) {
+			$this->logger->info('Round Table could not write down a voice message', ['app' => 'roundtable', 'exception' => $e]);
+			throw new Refused('ai_failed', 502);
+		}
+		return mb_substr($text, 0, 8000);
+	}
+
+	private static function kind(string $sound): string {
+		return match (true) { str_starts_with($sound, "\x1A\x45\xDF\xA3") => 'webm', str_starts_with($sound, 'OggS') => 'ogg', default => 'm4a' };
 	}
 
 	/** @return array{0:string,1:string} the text and its language */
