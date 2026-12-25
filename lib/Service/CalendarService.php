@@ -183,6 +183,14 @@ class CalendarService {
 		}
 	}
 
+	/** Reads what those invited have answered so far. */
+	public function replies(array $room): void {
+		$e = $this->event($room);
+		if ($e !== null) {
+			Server::get(GuestService::class)->replies($room, $e->select('ATTENDEE'));
+		}
+	}
+
 	/** Whom the calendar's mail did not reach. @return string[] addresses in small letters */
 	public function unsent(array $room): array {
 		return $this->attendees($room, true);
@@ -190,23 +198,27 @@ class CalendarService {
 
 	/** @return string[] */
 	private function attendees(array $room, bool $missed = false): array {
+		$out = [];
+		foreach ($this->event($room)?->select('ATTENDEE') ?? [] as $a) {
+			if (!$missed || preg_match('/^[35]/', (string)($a['SCHEDULE-STATUS'] ?? ''))) {
+				$out[] = preg_replace('/^mailto:/', '', strtolower((string)$a));
+			}
+		}
+		return $out;
+	}
+
+	private function event(array $room): ?\Sabre\VObject\Component {
 		if ($room['cal_object'] === '') {
-			return [];
+			return null;
 		}
 		try {
 			$embedded = new EmbeddedCalDavServer(false);
 			$server = $embedded->getServer();
 			$server->getPlugin('auth')->setCurrentPrincipal($this->principal($room['owner']));
 			$old = $server->tree->getNodeForPath('calendars/' . $room['owner'] . '/' . $room['cal_uri'] . '/' . $room['cal_object'])->get();
-			$out = [];
-			foreach (Reader::read(is_resource($old) ? (string)stream_get_contents($old) : (string)$old)->VEVENT->ATTENDEE ?? [] as $a) {
-				if (!$missed || preg_match('/^[35]/', (string)($a['SCHEDULE-STATUS'] ?? ''))) {
-					$out[] = preg_replace('/^mailto:/', '', strtolower((string)$a));
-				}
-			}
-			return $out;
+			return Reader::read(is_resource($old) ? (string)stream_get_contents($old) : (string)$old)->VEVENT;
 		} catch (\Throwable) {
-			return [];
+			return null;
 		}
 	}
 
@@ -260,7 +272,8 @@ class CalendarService {
 		foreach ($this->users->getByEmail((string)preg_replace('/^mailto:/i', '', $row['organizer'])) as $user) {
 			$path = $backend->getCalendarObjectByUID($this->principal($user->getUID()), $row['uid']);
 			[$uri, $object] = explode('/', (string)$path, 2) + ['', ''];
-			if ($object === '' || $rooms->one('rtv_rooms', ['owner' => $user->getUID(), 'cal_object' => $object]) === null) {
+			$room = $object === '' ? null : $rooms->one('rtv_rooms', ['owner' => $user->getUID(), 'cal_object' => $object]);
+			if ($room === null) {
 				continue;
 			}
 			$cal = $backend->getCalendarByUri($this->principal($user->getUID()), $uri);
@@ -287,6 +300,7 @@ class CalendarService {
 			} finally {
 				self::$writing = false;
 			}
+			Server::get(GuestService::class)->replies($room, $new->VEVENT->select('ATTENDEE'));
 			return true;
 		}
 		return false;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 – 2026-12-25
+
+- Fixed: **somebody without an account who accepts an invitation now belongs to the people of the room,** with a place at the table, and counts like everybody else. Answers given earlier are picked up by the update
+- New: the people list says who has accepted, declined or may come. This also works for people invited in the calendar itself
+
 ## 0.23.0 – 2026-12-25
 
 - New: **invite anybody by mail, with or without an account.** Write the address wherever people are chosen: when planning a meeting, in a new group, in the people list and at the horn. Several pasted at once work, and so do the contacts from your address book

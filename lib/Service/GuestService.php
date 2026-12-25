@@ -9,6 +9,7 @@ namespace OCA\RoundTable\Service;
 
 use OCA\RoundTable\Exception\Refused;
 use OCP\IURLGenerator;
+use OCP\IUserManager;
 use OCP\Security\ISecureRandom;
 
 /** People from outside: invited by mail, each with a link that opens the door for them alone. */
@@ -19,6 +20,7 @@ class GuestService {
 		private Db $db,
 		private ISecureRandom $random,
 		private IURLGenerator $urls,
+		private IUserManager $users,
 	) {
 	}
 
@@ -91,8 +93,48 @@ class GuestService {
 
 	/** @return list<array> for those who look after the room */
 	public function view(array $room): array {
-		return array_map(fn ($g) => ['id' => $g['id'], 'email' => $g['email'], 'name' => $g['guest_name'], 'post' => $g['post'], 'sentAt' => $g['sent_at'], 'seenAt' => $g['seen_at'],
+		return array_map(fn ($g) => ['id' => $g['id'], 'actor' => $g['actor'], 'email' => $g['email'], 'name' => $g['guest_name'], 'post' => $g['post'], 'reply' => (string)$g['rsvp'], 'sentAt' => $g['sent_at'], 'seenAt' => $g['seen_at'],
 			'link' => $this->link($room, $g)], $this->db->all('rtv_guests', ['room_id' => $room['id']], 'id', true, self::MOST));
+	}
+
+	/**
+	 * What the calendar says they answered. Whoever was invited in the calendar itself and accepts belongs to it too.
+	 * @param iterable $attendees the ATTENDEE lines of the event
+	 */
+	public function replies(array $room, iterable $attendees): void {
+		$known = array_column($this->db->all('rtv_guests', ['room_id' => $room['id']]), null, 'email');
+		$moved = false;
+		foreach ($attendees as $a) {
+			$mail = mb_strtolower((string)preg_replace('/^mailto:/i', '', (string)$a));
+			$reply = ['ACCEPTED' => 'yes', 'DECLINED' => 'no', 'TENTATIVE' => 'maybe'][strtoupper((string)($a['PARTSTAT'] ?? ''))] ?? '';
+			$g = $known[$mail] ?? null;
+			if ($g === null && $reply === 'yes' && count($known) < self::MOST && !in_array(strtoupper((string)($a['CUTYPE'] ?? '')), ['ROOM', 'RESOURCE'], true)
+				&& RoomService::emails([$mail]) === [$mail] && !$this->users->getByEmail($mail)) {
+				$g = $this->add($room, $room['owner'], [$mail => RoomService::clean((string)($a['CN'] ?? ''), 60)])[0] ?? null;
+				if ($g !== null) {
+					$known[$mail] = $g;
+					$this->db->update('rtv_guests', ['post' => 'cal', 'sent_at' => time()], ['id' => $g['id']]);
+				}
+			}
+			if ($g !== null && (string)$g['rsvp'] !== $reply) {
+				$this->db->update('rtv_guests', ['rsvp' => $reply], ['id' => $g['id']]);
+				$moved = true;
+			}
+		}
+		if ($moved) {
+			$this->db->bump($room['id']);
+		}
+	}
+
+	/** Those who said yes or were here already: they take part like everybody else. Addresses are only for those who look after the room. */
+	public function taking(array $room, bool $all): array {
+		$out = [];
+		foreach ($this->db->all('rtv_guests', ['room_id' => $room['id']], 'id', false, self::MOST) as $g) {
+			if ($g['rsvp'] === 'yes' || ($g['seen_at'] > 0 && $g['rsvp'] !== 'no')) {
+				$out[] = ['id' => $g['actor'], 'name' => $g['guest_name'] !== '' ? $g['guest_name'] : ($all ? $g['email'] : (string)strstr($g['email'], '@', true)), 'yes' => $g['rsvp'] === 'yes'];
+			}
+		}
+		return $out;
 	}
 
 	/** The link opens nothing any more, and whoever is inside through it is out. */

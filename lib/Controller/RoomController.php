@@ -19,6 +19,7 @@ use OCA\RoundTable\Service\RealmService;
 use OCA\RoundTable\Service\RecordingService;
 use OCA\RoundTable\Service\RiteService;
 use OCA\RoundTable\Service\Access;
+use OCA\RoundTable\Service\CalendarService;
 use OCA\RoundTable\Service\CastService;
 use OCA\RoundTable\Service\ChairService;
 use OCA\RoundTable\Service\ChatService;
@@ -81,6 +82,7 @@ class RoomController extends Base {
 		private ChatService $chat,
 		private RecordingService $tapes,
 		private GuestService $outside,
+		private CalendarService $calendar,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -244,6 +246,7 @@ class RoomController extends Base {
 			'me' => ['id' => $me->id, 'name' => $me->name, 'role' => $me->role] + $this->mine($room, $me),
 			'pins' => $this->rooms->views($this->db->all('rtv_messages', ['room_id' => $room['id'], 'pinned' => 1], 'id', true, 30)),
 			'members' => $members,
+			'outside' => $this->outside->taking($room, $me->isModerator()),
 			'points' => array_map(fn ($p) => ['id' => $p['id'], 'title' => $p['title'], 'minutes' => $p['minutes'], 'owner' => $p['owner'],
 				'ownerName' => $p['owner'] !== '' ? $this->rooms->name($p['owner']) : '', 'state' => $p['state'], 'startedAt' => $p['started_at'],
 				'spent' => $p['spent'], 'outcome' => $p['outcome'], 'stances' => $stances[$p['id']] ?? []], $raw),
@@ -280,7 +283,7 @@ class RoomController extends Base {
 		}
 		if (($out['cast']['seat'] ?? false) && !$me->isMember()) {
 			// An audience sees the stage, not what is written behind it.
-			$out = ['chairs' => [], 'messages' => [], 'pins' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
+			$out = ['chairs' => [], 'outside' => [], 'messages' => [], 'pins' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
 			$out['points'] = array_map(fn ($p) => ['stances' => []] + $p, $out['points']);
 			$out['speech']['summary'] = '';
 			$out['realm'] = ['can' => false, 'places' => []];
@@ -670,6 +673,7 @@ class RoomController extends Base {
 	public function invited(string $token): JSONResponse {
 		return $this->answer(function () use ($token): array {
 			[$room] = $this->access->moderator($token);
+			$this->calendar->replies($room);
 			return $this->outside->view($room);
 		});
 	}

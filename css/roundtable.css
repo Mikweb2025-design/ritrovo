@@ -509,3 +509,4 @@ dialog.rtv-light { width: 100vw; height: 100dvh; max-width: none; max-height: no
 @media (max-width: 420px) { .rtv-room .rtv-outside ul { grid-template-columns: minmax(0, 1fr); } }
 .rtv-people li[role=option] small { color: var(--color-text-maxcontrast); }
 .rtv-outside .ad { display: block; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 800px) { .rtv-members .rtv-out:has(.rtv-ib) { grid-column: span 2; } }

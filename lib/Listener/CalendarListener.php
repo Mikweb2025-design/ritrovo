@@ -10,6 +10,7 @@ namespace OCA\RoundTable\Listener;
 use OCA\RoundTable\Service\Actor;
 use OCA\RoundTable\Service\CalendarService;
 use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\GuestService;
 use OCA\RoundTable\Service\MeetingService;
 use OCA\RoundTable\Service\Notifier;
 use OCA\RoundTable\Service\RoomService;
@@ -32,6 +33,7 @@ class CalendarListener implements IEventListener {
 		private Notifier $notifier,
 		private IUserManager $users,
 		private LoggerInterface $logger,
+		private GuestService $outside,
 	) {
 	}
 
@@ -121,6 +123,7 @@ class CalendarListener implements IEventListener {
 				$this->rooms->system($room, $me, 'moved', ['at' => $start]);
 			}
 		}
+		$this->outside->replies($room, $e->select('ATTENDEE'));
 		$known = $this->rooms->memberIds($room);
 		$new = [];
 		foreach ($e->select('ATTENDEE') as $a) {

@@ -1,4 +1,4 @@
-import{u as k,_ as y,x as e,I as w,t as a,E as _,y as z,C as M,B as T,T as L,J as B}from"./app-Dv09bhKF.mjs";import{u as K}from"./keys-W15PKHPp.mjs";const D=l=>`#version 300 es
+import{u as k,_ as y,x as e,I as w,t as a,E as _,y as z,C as M,B as T,T as L,J as B}from"./app-B6XL1zBv.mjs";import{u as K}from"./keys-BKewjfJc.mjs";const D=l=>`#version 300 es
 precision highp float; uniform vec3 res; uniform float time, near, crack, fall, hit, rage; out vec4 o;
 float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y), mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z); }

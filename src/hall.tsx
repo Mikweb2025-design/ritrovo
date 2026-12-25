@@ -41,7 +41,7 @@ export function Hall({ conn, s, picked, pick, people, talk }: { conn: RoomConn, 
 	const small = b.w < 520, most = 13
 	const R = Math.max(86, Math.min(b.w / (small ? 3.3 : 3.6), b.h / 2.5)), hall = { x: b.w / 2, y: Math.max(R * 1.03, b.h * 0.42), R }
 	const here = new Map(conn.sessions.filter((x) => x.admitted).map((x) => [x.actor, x.inCall]))
-	const all = [...s.members].sort((a, b) => +(b.id === s.me.id) - +(a.id === s.me.id)), shown = all.slice(0, most), rest = all.length - shown.length
+	const all = [...s.members].sort((a, b) => +(b.id === s.me.id) - +(a.id === s.me.id)).map((m) => ({ id: m.id, name: m.name, out: false })).concat(s.outside.filter((g) => g.id !== s.me.id).map((g) => ({ id: g.id, name: g.name, out: true }))), shown = all.slice(0, most), rest = all.length - shown.length
 	const open = s.points.filter((p) => p.state === 'open'), empty = !s.points.some((p) => p.state === 'open' || p.state === 'active')
 	const invite = rest > 0 || (conn.member && s.room.state === 'open')
 	// I sit at the front and the others follow around the table; a small round still sits at a full table
@@ -49,7 +49,7 @@ export function Hall({ conn, s, picked, pick, people, talk }: { conn: RoomConn, 
 	const last = [...s.messages].reverse().find((m) => m.kind !== 'system' && !m.deleted)
 	const seats = shown.map((m) => {
 		const done = open.length > 0 && open.every((q) => q.stances.some((z) => z.id === m.id && z.stance)), on = here.has(m.id), inCall = !!here.get(m.id)
-		return { m, done, on, inCall, state: inCall ? 3 : done ? 2 : on ? 1 : 0, say: `${m.id === s.me.id ? t('You') : m.name}: ${inCall ? t('in the call') : done ? t('has answered every topic') : open.length ? t('has not answered yet') : on ? t('is here') : t('is away')}` }
+		return { m, done, on, inCall, state: inCall ? 3 : done ? 2 : on ? 1 : 0, say: `${m.id === s.me.id ? t('You') : m.name}: ${inCall ? t('in the call') : done ? t('has answered every topic') : on && m.out ? t('is here') : m.out ? t('has accepted') : open.length ? t('has not answered yet') : on ? t('is here') : t('is away')}` }
 	})
 	const place = (i: number) => i * Math.floor(count / Math.max(1, sitting))
 	const state = Array(count).fill(4) as number[]; seats.forEach((x, i) => { state[place(i)] = x.state })
@@ -57,7 +57,7 @@ export function Hall({ conn, s, picked, pick, people, talk }: { conn: RoomConn, 
 	return <section class="rtv-hall" ref={box}>
 		{b.w > 0 && <Table3D hall={{ ...hall, seats: count, turn, state }} points={s.points} members={s.members} picked={picked} onPick={pick}>
 			{empty && <p class="bare" style={{ left: hall.x + 'px', top: hall.y + 'px', width: R * 1.1 + 'px' }}>{s.points.length ? t('Every topic is done.') : t('The table is empty. Add what you want to talk about.')}</p>}
-			{seats.map(({ m, done, on, inCall, say }, i) => { const p = spot(i); return <button key={m.id} class={'seat' + (done ? ' done' : '') + (inCall ? ' call' : on ? ' here' : '')} style={{ left: p.x + 'px', top: p.y + 'px' }} aria-label={say} title={say} onClick={people}><Avatar id={m.id} name={m.name} size={Math.round(p.d)} />{done && <span class="tick"><Icon name="check" /></span>}<em>{m.id === s.me.id ? t('You') : m.name.split(' ')[0]}</em></button> })}
+			{seats.map(({ m, done, on, inCall, say }, i) => { const p = spot(i); return <button key={m.id} class={'seat' + (done ? ' done' : '') + (inCall ? ' call' : on ? ' here' : '')} style={{ left: p.x + 'px', top: p.y + 'px' }} aria-label={say} title={say} onClick={people}><Avatar id={m.out ? '' : m.id} name={m.name} size={Math.round(p.d)} />{done && <span class="tick"><Icon name="check" /></span>}<em>{m.id === s.me.id ? t('You') : m.name.split(' ')[0]}</em></button> })}
 			{invite && (() => { const p = spot(shown.length), say = rest > 0 ? n('%n more person', '%n more people', rest) : t('Invite somebody'); return <button class="seat free" style={{ left: p.x + 'px', top: p.y + 'px' }} aria-label={say} title={say} onClick={people}><b style={{ width: p.d + 'px', height: p.d + 'px' }}>{rest > 0 ? '+' + rest : '+'}</b></button> })()}
 		</Table3D>}
 		{last && <button class="last" onClick={talk}><Icon name="chat" /><span><b>{last.name}</b> {last.kind === 'file' ? last.meta?.name ?? t('File') : last.body}</span><em>{t('Conversation')}</em></button>}

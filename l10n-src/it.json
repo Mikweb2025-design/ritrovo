@@ -1703,5 +1703,10 @@
  "At the moment nobody without an account can come in. It is switched off in the settings of the room.": "Al momento chi non ha un account non può entrare: è disattivato nelle impostazioni della stanza.",
  "These are too many at once: 50 addresses at a time, 200 for a room.": "Sono troppi insieme: 50 indirizzi per volta, 200 per stanza.",
  "You are no longer in this room.": "Non sei più in questa stanza.",
- "Come in again": "Entra di nuovo"
+ "Come in again": "Entra di nuovo",
+ "has accepted": "ha accettato",
+ "has declined": "ha rifiutato",
+ "may come": "forse viene",
+ "was here before": "è già stato qui",
+ "invited, has not answered yet": "invito mandato, non ha ancora risposto"
 }
