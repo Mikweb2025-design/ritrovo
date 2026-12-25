@@ -24,6 +24,7 @@ use OCA\RoundTable\Service\ChairService;
 use OCA\RoundTable\Service\ChatService;
 use OCA\RoundTable\Service\Actor;
 use OCA\RoundTable\Service\Db;
+use OCA\RoundTable\Service\GuestService;
 use OCA\RoundTable\Service\FileService;
 use OCA\RoundTable\Service\GroupService;
 use OCA\RoundTable\Service\MeetingService;
@@ -79,6 +80,7 @@ class RoomController extends Base {
 		private IPreview $previews,
 		private ChatService $chat,
 		private RecordingService $tapes,
+		private GuestService $outside,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -86,8 +88,8 @@ class RoomController extends Base {
 	/** What somebody with only the link may know. */
 	#[PublicPage]
 	#[BruteForceProtection(action: 'roundtable')]
-	public function info(string $token): JSONResponse {
-		return $this->answer(function () use ($token): array {
+	public function info(string $token, #[\SensitiveParameter] string $invite = ''): JSONResponse {
+		return $this->answer(function () use ($token, $invite): array {
 			$room = $this->access->room($token);
 			$uid = $this->users->getUser()?->getUID();
 			$member = $uid !== null && $this->access->memberRole($room, $uid) !== null;
@@ -95,7 +97,8 @@ class RoomController extends Base {
 				throw new Refused('not_found', 404);
 			}
 			$call = $this->meetings->call($room);
-			return ['name' => $room['name'], 'member' => $member, 'password' => !$member && $room['pass_hash'] !== '', 'lobby' => $room['lobby'] === 1,
+			$guest = $member ? null : $this->outside->find($room, $invite);
+			return ['name' => $room['name'], 'member' => $member, 'password' => !$member && $guest === null && $room['pass_hash'] !== '', 'lobby' => $guest === null && ($room['lobby'] === 1 || $invite !== ''), 'known' => $guest['guest_name'] ?? null,
 				'startsAt' => $room['starts_at'], 'endsAt' => $room['ends_at'], 'state' => $room['state'], 'hue' => $room['hue'], 'live' => $call !== null && $this->cast->live($room), 'cast' => $this->cast->on($room),
 				'owner' => $this->rooms->name($room['owner']), 'taped' => $this->tapes->told($room, $call)];
 		});
@@ -105,13 +108,14 @@ class RoomController extends Base {
 	#[AnonRateLimit(limit: 30, period: 60)]
 	#[UserRateLimit(limit: 120, period: 60)]
 	#[BruteForceProtection(action: 'roundtable')]
-	public function join(string $token, string $name = '', string $password = '', bool $member = false, string $have = ''): JSONResponse {
+	public function join(string $token, string $name = '', string $password = '', bool $member = false, string $have = '', #[\SensitiveParameter] string $invite = ''): JSONResponse {
 		$known = $member;
-		return $this->answer(function () use ($token, $name, $password, $known, $have): array {
+		return $this->answer(function () use ($token, $name, $password, $known, $have, $invite): array {
 			$room = $this->access->room($token);
 			$user = $this->users->getUser();
 			$role = $user !== null ? $this->access->memberRole($room, $user->getUID()) : null;
 			$member = $role !== null;
+			$guest = $member ? null : $this->outside->find($room, $invite);
 			if (!$member) {
 				if ($known && $room['guests'] === 1) {
 					return ['member' => false]; // comes in by the door, like every visitor
@@ -119,7 +123,7 @@ class RoomController extends Base {
 				if ($room['guests'] !== 1) {
 					throw new Refused('not_found', 404);
 				}
-				if ($room['pass_hash'] !== '' && !$this->hasher->verify($password, $room['pass_hash'])) {
+				if ($guest === null && $room['pass_hash'] !== '' && !$this->hasher->verify($password, $room['pass_hash'])) {
 					throw new Refused('bad_password');
 				}
 			}
@@ -132,10 +136,13 @@ class RoomController extends Base {
 			}
 			$sid = $this->random->generate(24, ISecureRandom::CHAR_ALPHANUMERIC);
 			$key = $this->random->generate(40, ISecureRandom::CHAR_ALPHANUMERIC);
-			$admitted = $member || $room['lobby'] !== 1;
+			$admitted = $member || $guest !== null || ($room['lobby'] !== 1 && $invite === ''); // whose invitation is gone has to knock
 			$this->db->insert('rtv_sessions', ['room_id' => $room['id'], 'sid' => $sid, 'key_hash' => hash('sha256', $key),
-				'actor' => $user !== null ? $user->getUID() : 'guest:' . strtolower($this->random->generate(16, ISecureRandom::CHAR_ALPHANUMERIC)),
-				'actor_name' => $name, 'in_call' => 0, 'admitted' => (int)$admitted, 'live' => '', 'joined_at' => time(), 'seen_at' => time()]);
+				'actor' => $user !== null ? $user->getUID() : ($guest['actor'] ?? 'guest:' . strtolower($this->random->generate(16, ISecureRandom::CHAR_ALPHANUMERIC))),
+				'actor_name' => $name, 'invite_id' => $guest['id'] ?? 0, 'speaks' => $guest['speaks'] ?? 0, 'in_call' => 0, 'admitted' => (int)$admitted, 'live' => '', 'joined_at' => time(), 'seen_at' => time()]);
+			if ($guest !== null) {
+				$this->db->update('rtv_guests', ['seen_at' => time()] + ($guest['guest_name'] === '' ? ['guest_name' => $name] : []), ['id' => $guest['id']]);
+			}
 			if (!$admitted) {
 				$this->db->bump($room['id']);
 			}
@@ -612,11 +619,13 @@ class RoomController extends Base {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 40, period: 3600)]
 	public function addMembers(string $token, array $members = []): JSONResponse {
-		return $this->answer(function () use ($token, $members): void {
+		return $this->answer(function () use ($token, $members): array {
 			[$room, $me] = $this->access->moderator($token);
 			if ($room['kind'] === 'direct') {
 				throw new Refused('between_two');
 			}
+			[$members, $mails] = GuestService::split($members);
+			$this->outside->fits($mails, $room['id']);
 			$new = array_values(array_diff($this->rooms->expand($members, $me->uid), $this->rooms->memberIds($room)));
 			foreach ($new as $uid) {
 				$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
@@ -627,6 +636,12 @@ class RoomController extends Base {
 				$this->rooms->invite($room, (string)$me->uid, $new, []);
 				$this->db->bump($room['id']);
 			}
+			$bad = 0;
+			if ($mails) {
+				$bad = $this->rooms->inviteGuests($room, (string)$me->uid, $mails);
+				$this->db->bump($room['id']);
+			}
+			return ['added' => count($new), 'invited' => count($mails), 'unsent' => $bad];
 		});
 	}
 
@@ -643,11 +658,40 @@ class RoomController extends Base {
 			if (!$list) {
 				throw new Refused('bad_mail', 400);
 			}
-			if ($room['guests'] !== 1) {
-				$this->db->update('rtv_rooms', ['guests' => 1], ['id' => $room['id']]);
-				$this->db->bump($room['id']);
-			}
-			return ['sent' => $this->rooms->invite($room, (string)$me->uid, [], $list)];
+			$this->outside->fits(array_fill_keys($list, ''), $room['id']);
+			$bad = $this->rooms->inviteGuests($room, (string)$me->uid, array_fill_keys($list, ''));
+			$this->db->bump($room['id']);
+			return ['sent' => count($list) - $bad, 'unsent' => $bad];
+		});
+	}
+
+	/** Who was invited by mail. Addresses are only for those who look after the room. */
+	#[NoAdminRequired]
+	public function invited(string $token): JSONResponse {
+		return $this->answer(function () use ($token): array {
+			[$room] = $this->access->moderator($token);
+			return $this->outside->view($room);
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 40, period: 3600)]
+	public function inviteAgain(string $token, int $id): JSONResponse {
+		return $this->answer(function () use ($token, $id): array {
+			[$room, $me] = $this->access->moderator($token);
+			$guest = $this->access->owned('rtv_guests', $id, $room);
+			$bad = $this->rooms->inviteAgain($room, (string)$me->uid, $guest);
+			$this->db->bump($room['id']);
+			return ['unsent' => $bad];
+		});
+	}
+
+	#[NoAdminRequired]
+	public function uninvite(string $token, int $id): JSONResponse {
+		return $this->answer(function () use ($token, $id): void {
+			[$room] = $this->access->moderator($token);
+			$this->rooms->uninvite($room, $this->access->owned('rtv_guests', $id, $room));
+			$this->db->bump($room['id']);
 		});
 	}
 

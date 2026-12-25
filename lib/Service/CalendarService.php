@@ -170,6 +170,46 @@ class CalendarService {
 		});
 	}
 
+	/** Takes somebody out of the event; the calendar tells them. */
+	public function uninvite(array $room, string $email): void {
+		if (in_array($email, $this->attendees($room), true)) {
+			$this->edit($room, function ($e) use ($email): void {
+				foreach ($e->select('ATTENDEE') as $a) {
+					if (strcasecmp((string)$a, 'mailto:' . $email) === 0) {
+						$e->remove($a);
+					}
+				}
+			});
+		}
+	}
+
+	/** Whom the calendar's mail did not reach. @return string[] addresses in small letters */
+	public function unsent(array $room): array {
+		return $this->attendees($room, true);
+	}
+
+	/** @return string[] */
+	private function attendees(array $room, bool $missed = false): array {
+		if ($room['cal_object'] === '') {
+			return [];
+		}
+		try {
+			$embedded = new EmbeddedCalDavServer(false);
+			$server = $embedded->getServer();
+			$server->getPlugin('auth')->setCurrentPrincipal($this->principal($room['owner']));
+			$old = $server->tree->getNodeForPath('calendars/' . $room['owner'] . '/' . $room['cal_uri'] . '/' . $room['cal_object'])->get();
+			$out = [];
+			foreach (Reader::read(is_resource($old) ? (string)stream_get_contents($old) : (string)$old)->VEVENT->ATTENDEE ?? [] as $a) {
+				if (!$missed || preg_match('/^[35]/', (string)($a['SCHEDULE-STATUS'] ?? ''))) {
+					$out[] = preg_replace('/^mailto:/', '', strtolower((string)$a));
+				}
+			}
+			return $out;
+		} catch (\Throwable) {
+			return [];
+		}
+	}
+
 	private function edit(array $room, callable $how): bool {
 		if ($room['cal_object'] === '') {
 			return false;

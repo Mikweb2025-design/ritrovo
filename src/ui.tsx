@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { hueOf, initials } from './logic'
-import { root, t } from './nc'
+import { n, root, t } from './nc'
 
 /** As ref: puts the cursor there when the element appears. The attribute autofocus only works once per page. */
 export const focus = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
@@ -102,7 +102,7 @@ const messages: Record<string, () => string> = {
 	ask_two: () => t('A question needs at least two different answers.'), ask_over: () => t('This question is closed.'),
 	knight_what: () => t('Say in one sentence what he shall challenge.'), knight_here: () => t('The black knight is already here.'), ai_failed: () => t('The AI service did not answer. Try again in a moment.'),
 	two_sides: () => t('A joust needs two different proposals.'), joust_running: () => t('A joust is already running.'), joust_alone: () => t('A joust needs at least two people at the table.'), nobody_chose: () => t('Nobody has chosen a side yet.'),
-	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), name_missing: () => t('A name is missing.'),	still_planned: () => t('A meeting of this room is still in your calendar. Call it off first, then you can leave.'), no_picture: () => t('This picture can not be opened. Please take another one.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
+	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), many_mails: () => t('These are too many at once: 50 addresses at a time, 200 for a room.'), name_missing: () => t('A name is missing.'),	still_planned: () => t('A meeting of this room is still in your calendar. Call it off first, then you can leave.'), no_picture: () => t('This picture can not be opened. Please take another one.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
 }
 export const explain = (e: unknown) => (messages[(e as any)?.key] ?? (() => t('That did not work. Please try again.')))()
 /** A number that runs to its new value, so a shorter meeting is seen getting shorter. */
@@ -130,3 +130,6 @@ export function Later({ get, ...props }: { get: () => Promise<any>, [k: string]:
 	return C ? <C {...props} /> : null
 }
 export const stale = () => t('This part could not be loaded. Reload the page, Round Table may have been updated.')
+
+/** Says so when an invitation did not leave; the people list has the links to send by hand. */
+export const unsent = (many = 0) => { if (many) toast(n('%n mail could not be sent. Copy the link under “People” and send it yourself.', '%n mails could not be sent. Copy the links under “People” and send them yourself.', many)) }

@@ -13,7 +13,7 @@
 * **Topics at a round table.** Set the minutes of every topic; each gets a place at the table, as wide as its time. People say “Fine with me” or “Let's talk”. When everyone agrees, the place fills with gold and closes, and the calendar entry gets shorter for all.
 * **Call me when this starts.** Only one topic concerns you? Stay out. Round Table rings you, on any page of Nextcloud, when it comes up.
 * **Inside the Calendar app:** add a Round Table video call to any event, in the small window or the full editor. The room follows when the event is moved, renamed or deleted.
-* **Invitations by mail** with the link, for colleagues and for people without an account.
+* **Invite anybody by mail, with or without an account.** People from outside get a link of their own that lets them straight in, from any browser. You see whether the mail left and who has been here.
 * **Templates** for ten kinds of meetings, and your own.
 * Shows whether everyone is free, writes the event into the calendar and sends the invitations.
 
@@ -79,7 +79,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.22.0</version>
+	<version>0.23.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>RoundTable</namespace>

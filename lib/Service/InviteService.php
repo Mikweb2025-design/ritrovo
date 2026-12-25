@@ -30,20 +30,38 @@ class InviteService {
 		private IConfig $config,
 		private IJobList $jobs,
 		private LoggerInterface $logger,
+		private GuestService $outside,
 	) {
 	}
 
-	/** @param list<array{email:string,name:string,uid:string}> $to */
-	public function send(array $room, string $link, string $by, array $to): void {
+	/** @param list<array{email:string,name:string,uid:string,guest?:int}> $to @return int how many could not be sent */
+	public function send(#[\SensitiveParameter] array $room, string $link, string $by, #[\SensitiveParameter] array $to): int {
+		$bad = 0;
 		foreach (array_slice($to, 0, self::AT_ONCE) as $one) {
-			$this->mail($room, $link, $by, $one);
+			$bad += (int)!$this->mail($room, $link, $by, $one);
 		}
 		foreach (array_chunk(array_slice($to, self::AT_ONCE), 5) as $rest) {
 			$this->jobs->add(InviteJob::class, ['room' => $room['id'], 'link' => $link, 'by' => $by, 'to' => $rest]);
 		}
+		return $bad;
 	}
 
-	public function mail(array $room, string $link, string $by, array $to): bool {
+	public function mail(#[\SensitiveParameter] array $room, string $link, string $by, #[\SensitiveParameter] array $to): bool {
+		if (isset($to['guest'])) {
+			$guest = $this->db->one('rtv_guests', ['id' => $to['guest'], 'room_id' => $room['id']]);
+			if ($guest === null) {
+				return true; // taken back before the mail was written
+			}
+			$link = $this->outside->link($room, $guest);
+		}
+		$ok = $this->post($room, $link, $by, $to);
+		if (isset($to['guest'])) {
+			$this->db->update('rtv_guests', $ok ? ['post' => 'sent', 'sent_at' => time()] : ['post' => 'failed'], ['id' => $to['guest']]);
+		}
+		return $ok;
+	}
+
+	private function post(#[\SensitiveParameter] array $room, #[\SensitiveParameter] string $link, string $by, #[\SensitiveParameter] array $to): bool {
 		if (!$this->mailer->validateMailAddress($to['email'])) {
 			return false;
 		}
@@ -74,7 +92,7 @@ class InviteService {
 		}
 		$t->addBodyButton($l->t('Join the video call'), $link);
 		if ($user === null) {
-			$t->addBodyText($l->t('You need no account and no program, only a browser.') . ($room['pass_hash'] !== '' ? ' ' . $l->t('The room has a password. Ask %s for it.', [$name]) : ''));
+			$t->addBodyText($l->t('You need no account and no program, only a browser.') . (isset($to['guest']) ? ' ' . $l->t('This link is only for you and lets you straight in.') : '') . ($room['pass_hash'] !== '' && !isset($to['guest']) ? ' ' . $l->t('The room has a password. Ask %s for it.', [$name]) : ''));
 		}
 		$t->addFooter('', $l->getLanguageCode());
 		try {

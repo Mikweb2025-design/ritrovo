@@ -48,16 +48,17 @@ function Rooms({ rooms, active, open, plan, close }: { rooms: HomeRoom[], active
 	</nav>
 }
 
-function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string) => Promise<unknown> }) {
+function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string, invite: string) => Promise<unknown> }) {
 	const [info, setInfo] = useState<any>(null), [err, setErr] = useState('')
 	const [name, setName] = useState(() => { try { return localStorage.getItem('roundtable.name') ?? '' } catch { return '' } }), [pw, setPw] = useState('')
-	useEffect(() => { api('GET', `/r/${token}/info`).then(setInfo).catch((e) => setErr(explain(e))) }, [])
+	const code = location.hash.match(/^#i=(\w{32})$/)?.[1] ?? '' // the link from an invitation opens the door for this person
+	useEffect(() => { api('POST', `/r/${token}/info`, { invite: code }).then((i) => { if (i.known) setName((x: string) => x || i.known); setInfo(i) }).catch((e) => setErr(explain(e))) }, [])
 	if (!info) return <div class="rtv-gate">{err ? <p>{err}</p> : <div class="rtv-wait" />}</div>
-	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('roundtable.name', name) } catch { /* private window */ } try { await onIn(name, pw) } catch (x) { setErr(explain(x)) } }}>
+	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('roundtable.name', name) } catch { /* private window */ } try { await onIn(name, pw, code) } catch (x) { setErr(explain(x)) } }}>
 		{info.cast && <span class={'rtv-onair' + (info.live ? ' on' : '')}><i /><b>{info.live ? t('LIVE') : t('Livestream')}</b></span>}<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && !info.cast && ' ' + t('The call is running.')}</p>
 		{!start.uid && <label class="f"><span>{t('Your name')}</span><input ref={focus} required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
 		{info.password && <label class="f"><span>{t('Password')}</span><input type="password" required value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>}
-		{info.taped && <p class="warn" role="note"><span><b>{info.taped === 1 ? t('Every meeting in this room is recorded.') : t('This meeting is being recorded right now.')}</b> {t('Whoever takes part can be seen and heard in it. Afterwards the film is in the chat of this room.')}</span></p>}
+		{info.taped > 0 && <p class="warn" role="note"><span><b>{info.taped === 1 ? t('Every meeting in this room is recorded.') : t('This meeting is being recorded right now.')}</b> {t('Whoever takes part can be seen and heard in it. Afterwards the film is in the chat of this room.')}</span></p>}
 		{err && <p class="warn" role="alert">{err}</p>}
 		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : info.cast ? t('Take a seat') : t('Come in')}</button></form></div>
 }
@@ -142,6 +143,8 @@ function App() {
 		rest.then(() => { if (c && c !== callRef.current.conn && c !== shown.current) c.close() })
 		setTimeout(load, 700)
 	}
+	const thrown = !!callConn?.shut
+	useEffect(() => { if (thrown) leave() }, [thrown])
 	const join = async (tr: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => {
 		if (call) leave()
 		const [kit] = await Promise.all([fetchKit(), conn!.entered])
@@ -173,7 +176,8 @@ function App() {
 		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <ChatView key="chat" chats={chats} asks={asks} token={token} conn={right} s={right?.state ?? null} fail={fail} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
 		: !token ? <HomeView home={home} open={open} plan={() => setPlan({})} reload={load} chat={() => open('', false, true)} unread={waiting} />
 			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
-				: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p) => { await conn!.open(n, p); if (location.hash === '#call') setPre(true) }} />
+				: conn?.shut ? <main class="rtv-gate"><h2>{t('You are no longer in this room.')}</h2><button class="rtv-btn go" onClick={() => location.reload()}>{t('Come in again')}</button></main>
+					: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p, i) => { await conn!.open(n, p, i); if (location.hash === '#call') setPre(true) }} />
 					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
 						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <RoomView key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { if (conn) conn.forget = true; conn.close(); open(''); load() }} />
 							: wait}

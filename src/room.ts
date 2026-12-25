@@ -182,8 +182,12 @@ export class RoomConn {
 		return true
 	}
 
-	async open(name = '', password = '') {
-		const j = await call('POST', `/r/${this.token}/join`, { name, password })
+	private came = { name: '', invite: '' }
+	/** The way in is closed: the invitation was taken back, or a visitor was away too long. */
+	shut = false
+	async open(name = '', password = '', invite = '') {
+		this.came = { name, invite }
+		const j = await call('POST', `/r/${this.token}/join`, { name, password, invite })
 		this.sid = j.sid; this.key = j.key; this.admitted = j.admitted
 		if (this.admitted) await this.refresh()
 		this.loop()
@@ -415,9 +419,14 @@ export class RoomConn {
 			if (was || this.inCall || as !== this.seenAs || Date.now() - this.drawn > 20000) { this.seenAs = as; this.drawn = Date.now(); this.emit() }
 		} catch (e) {
 			const key = e instanceof ApiError ? e.key : 'offline'
-			if (key === 'join_first' && boot().uid) {
+			if (key === 'join_first' && (this.member || (boot().uid && !this.came.invite))) {
 				// The laptop slept too long: come back quietly with a new session.
 				await this.open().catch(() => {})
+			} else if (key === 'join_first' && this.admitted) {
+				// A visitor comes back the same way only while the invitation stands.
+				const { name, invite } = this.came, known = invite && await call('POST', `/r/${this.token}/info`, { invite }).then((i) => !!i.known, () => null)
+				if (known) await this.open(name, '', invite).catch(() => {})
+				else if (known !== null) { this.admitted = false; this.shut = true; this.sid = '' }
 			}
 			if (key !== this.error) { this.error = key; this.emit() }
 		}

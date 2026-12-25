@@ -1,4 +1,4 @@
-import{_ as ue,u as H,y as at,C as Ze,aB as nt,v as _e,t as C,x as $,I as Be,$ as ot,az as it,d as st,F as rt,D as lt,h as Ge}from"./app-COhhdIOt.mjs";import{b as ct}from"./voice-TgFf9n1g.mjs";import"./look-Cfn5SQVo.mjs";const xe=["#d8c39a","#2b2230","#a8322a","#c98a2b","#2f5b6e","#5c7a45","#7a4a78","#e6b84a","#7c5533","#e9d2ae","#8fa9a6","#c56b45","#8c1622"],N=640,B=860,ft=`#version 300 es
+import{_ as ue,u as H,y as at,C as Ze,aB as nt,v as _e,t as C,x as $,I as Be,$ as ot,az as it,d as st,F as rt,D as lt,h as Ge}from"./app-Dv09bhKF.mjs";import{b as ct}from"./voice-UutEWat6.mjs";import"./look-DiKdM2M6.mjs";const xe=["#d8c39a","#2b2230","#a8322a","#c98a2b","#2f5b6e","#5c7a45","#7a4a78","#e6b84a","#7c5533","#e9d2ae","#8fa9a6","#c56b45","#8c1622"],N=640,B=860,ft=`#version 300 es
 precision highp float;
 uniform vec2 res, strip; uniform float time, cam, front, zoom, glow; uniform vec3 inks[13]; uniform sampler2D img; out vec4 o;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

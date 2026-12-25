@@ -466,11 +466,9 @@
  "Remove": "Entfernen",
  "Everybody you invite gets the link by mail.": "Alle Eingeladenen bekommen den Link per Mail.",
  "Add a Round Table video call": "Round Table-Videoanruf hinzufügen",
- "Invite people without an account by mail": "Personen ohne Konto per Mail einladen",
  "Send the invitation by mail too": "Einladung auch per Mail senden",
  "Everybody gets the link to the video call by mail.": "Alle bekommen den Link zum Videoanruf per Mail.",
  "The invitation is on its way by mail.": "Die Einladung ist per Mail unterwegs.",
- "Invite by mail: name@example.org": "Per Mail einladen: name@example.org",
  "Invite": "Einladen",
  "The meeting moved to {when}": "Die Besprechung ist jetzt: {when}",
  "This is not a mail address.": "Das ist keine Mailadresse.",
@@ -1676,5 +1674,34 @@
  "_%n person was reminded._::_%n people were reminded._": [
   "%n Person wurde erinnert.",
   "%n Personen wurden erinnert."
- ]
+ ],
+ "Link copied. It is only for {name}.": "Link kopiert. Er ist nur für {name}.",
+ "Invited by mail": "Per Mail eingeladen",
+ "was here {when}": "war hier: {when}",
+ "The mail could not be sent. Copy the link and send it yourself.": "Die Mail konnte nicht gesendet werden. Kopiere den Link und schicke ihn selbst.",
+ "The mail is being sent": "Die Mail wird gesendet",
+ "invited, has not been here yet": "eingeladen, war noch nicht hier",
+ "Copy the link": "Link kopieren",
+ "Copy the link for {name}": "Link für {name} kopieren",
+ "Send the mail again": "Mail noch einmal senden",
+ "Send the mail to {name} again": "Mail an {name} noch einmal senden",
+ "Take the invitation back": "Einladung zurücknehmen",
+ "Take the invitation of {name} back": "Einladung von {name} zurücknehmen",
+ "For somebody without an account here, just write the mail address. The link in the mail is all they need.": "Für jemanden ohne Konto schreib einfach die Mailadresse. Der Link in der Mail genügt.",
+ "Names, groups or mail addresses": "Namen, Gruppen oder Mailadressen",
+ "Invite by mail, needs no account": "Per Mail einladen, ohne Konto",
+ "This link is only for you and lets you straight in.": "Dieser Link ist nur für dich und lässt dich direkt hinein.",
+ "_%n mail could not be sent. Copy the link and send it yourself._::_%n mails could not be sent. Copy the links and send them yourself._": [
+  "%n Mail konnte nicht gesendet werden. Kopiere den Link und schicke ihn selbst.",
+  "%n Mails konnten nicht gesendet werden. Kopiere die Links und schicke sie selbst."
+ ],
+ "The mail could not be sent. Send the link yourself.": "Die Mail ging nicht raus. Schicke den Link selbst.",
+ "_%n mail could not be sent. Copy the link under “People” and send it yourself._::_%n mails could not be sent. Copy the links under “People” and send them yourself._": [
+  "%n Mail konnte nicht gesendet werden. Kopiere den Link unter „Personen“ und schicke ihn selbst.",
+  "%n Mails konnten nicht gesendet werden. Kopiere die Links unter „Personen“ und schicke sie selbst."
+ ],
+ "At the moment nobody without an account can come in. It is switched off in the settings of the room.": "Zurzeit kommt niemand ohne Konto herein. Das ist in den Einstellungen des Raums ausgeschaltet.",
+ "These are too many at once: 50 addresses at a time, 200 for a room.": "Das sind zu viele auf einmal: 50 Adressen pro Mal, 200 pro Raum.",
+ "You are no longer in this room.": "Du bist nicht mehr in diesem Raum.",
+ "Come in again": "Wieder eintreten"
 }

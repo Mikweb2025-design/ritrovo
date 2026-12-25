@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.0 – 2026-12-25
+
+- New: **invite anybody by mail, with or without an account.** Write the address wherever people are chosen: when planning a meeting, in a new group, in the people list and at the horn. Several pasted at once work, and so do the contacts from your address book
+- New: everybody invited gets a link of their own. It lets them straight in, without a password and without knocking. Whoever only has the plain link of the room still has to knock
+- New: the people list shows who was invited, whether the mail left, and who has been here. Copy the link to send it by any other way, send the mail again, or take the invitation back
+- Better: when the mail server refuses a mail, Round Table says so instead of keeping silent
+- Fixed: a stray 0 above the button on the page where guests come in
+- Fixed: Enter in a half-written name no longer sends the form
+
 ## 0.22.0 – 2026-12-25
 
 - New: **the mirror**. Everybody nods, and everybody means something else. Hold up the mirror: each person writes in a minute what they think was agreed, unseen by the others. Then the mirror breaks into as many pieces as there are people, each with a face, and shows where your versions really differ: another day, another person, another amount. Choose what is right and the pieces grow together again. The decision is completed with what you cleared up, and what you leave open is kept as an open question. An AI finds the differences and does not learn who wrote what; without one you compare the versions yourselves. Guests at the table write too

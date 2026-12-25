@@ -10,7 +10,7 @@ import { openMinutes } from './logic'
 import { day, n, t, time, url, when } from './nc'
 import { call as api, type RoomConn } from './room'
 import type { Call } from './media/call'
-import type { Line, Message, Moment, Person, Point, State } from './types'
+import type { Invitee, Line, Message, Moment, Person, Point, State } from './types'
 import { Avatar, Icon, Later, Modal, Switch, attempt, toast, useNow } from './ui'
 import { canTranslate, home, languages, mine, prepare, asker, useReading, type Readable } from './lang'
 import { AskMerlin } from './merlin'
@@ -262,17 +262,31 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 	</div>
 }
 
+/** Who was invited by mail: whether the mail left, whether they were here, and their own link to send by any other way. */
+function Outside({ conn, fresh }: { conn: RoomConn, fresh: number }) {
+	const [list, setList] = useState<Invitee[]>([]), load = () => conn.api('GET', '/invited').then(setList).catch(() => {})
+	useEffect(() => { void load() }, [conn.token, fresh])
+	if (!list.length) return null
+	const copy = (g: Invitee) => attempt(async () => { await navigator.clipboard.writeText(g.link); toast(t('Link copied. It is only for {name}.', { name: g.name || g.email })) })
+	return <section class="rtv-outside"><h4>{t('Invited by mail')}</h4>{!conn.state!.room.guests && <p class="hint">{t('At the moment nobody without an account can come in. It is switched off in the settings of the room.')}</p>}<ul>{list.map((g) => <li key={g.id} class={g.post === 'failed' ? 'bad' : ''}><i class="out"><Icon name="mail" /></i><p><b dir="auto" title={g.email}>{g.name || g.email}</b><small>{g.name && <span class="ad">{g.email}</span>}{g.seenAt ? t('was here {when}', { when: when(g.seenAt) }) : g.post === 'failed' ? t('The mail could not be sent. Send the link yourself.') : g.post === 'wait' ? t('The mail is being sent') : t('invited, has not been here yet')}</small></p>
+		<button class={g.post === 'failed' && !g.seenAt ? 'rtv-btn s go' : 'rtv-ib'} title={t('Copy the link')} aria-label={t('Copy the link for {name}', { name: g.name || g.email })} onClick={() => copy(g)}><Icon name="link" />{g.post === 'failed' && !g.seenAt && t('Link')}</button>
+		<button class="rtv-ib" title={t('Send the mail again')} aria-label={t('Send the mail to {name} again', { name: g.name || g.email })} onClick={() => attempt(async () => { const r = await conn.api('POST', `/invited/${g.id}`); await load(); toast(r.unsent ? t('The mail could not be sent. Copy the link and send it yourself.') : t('The invitation is on its way by mail.')) })}><Icon name="again" /></button>
+		<button class="rtv-ib" title={t('Take the invitation back')} aria-label={t('Take the invitation of {name} back', { name: g.name || g.email })} onClick={() => attempt(async () => { await conn.act('DELETE', `/invited/${g.id}`); await load() })}><Icon name="x" /></button></li>)}</ul></section>
+}
+
 export function People({ conn, s }: { conn: RoomConn, s: State }) {
-	const [add, setAdd] = useState<Person[]>([]), [mails, setMails] = useState('')
+	const [add, setAdd] = useState<Person[]>([]), [fresh, setFresh] = useState(0)
+	const invite = () => attempt(async () => { const r = await conn.api('POST', '/members', { members: add.map((p) => p.id) }); setAdd([]); setFresh((x) => x + 1); void conn.refresh(); if (r.unsent) toast(n('%n mail could not be sent. Copy the link and send it yourself.', '%n mails could not be sent. Copy the links and send them yourself.', r.unsent)); else if (r.invited) toast(t('The invitation is on its way by mail.')) })
 	const here = new Set(conn.sessions.map((x) => x.actor))
 	const guests = conn.sessions.filter((x) => x.actor.startsWith('guest:') || !s.members.some((m) => m.id === x.actor))
 	return <div class="rtv-members">
 		{conn.moderator && guests.filter((g) => !g.admitted).map((g) => <div class="knock" key={g.sid}><Avatar id="" name={g.name} size={34} /><p><b>{g.name}</b><small>{t('is waiting outside')}</small></p><button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: false }))}>{t('No')}</button><button class="rtv-btn s go" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: true }))}>{t('Let in')}</button></div>)}
-		{conn.moderator && <div class="addp"><PeoplePicker value={add} set={setAdd} exclude={s.members.map((m) => m.id)} />{add.length > 0 && <button class="rtv-btn go" onClick={() => attempt(async () => { await conn.act('POST', '/members', { members: add.map((p) => p.id) }); setAdd([]) })}>{t('Add')}</button>}</div>}
-		{conn.moderator && <form class="rtv-bymail" onSubmit={async (e) => { e.preventDefault(); const emails = mails.split(/[\s,;]+/).filter(Boolean); if (emails.length && await attempt(() => conn.act('POST', '/invite', { emails }))) { setMails(''); toast(t('The invitation is on its way by mail.')) } }}><input type="text" inputMode="email" value={mails} placeholder={t('Invite by mail: name@example.org')} aria-label={t('Invite people without an account by mail')} onInput={(e) => setMails(e.currentTarget.value)} /><button class="rtv-btn s go" disabled={!mails.includes('@')}>{t('Invite')}</button></form>}
+		{conn.moderator && <div class="addp"><PeoplePicker mail value={add} set={setAdd} exclude={s.members.map((m) => m.id)} /><button class="rtv-btn go" disabled={!add.length} onClick={invite}>{t('Invite')}</button></div>}
+		{conn.moderator && <small class="hint">{t('For somebody without an account here, just write the mail address. The link in the mail is all they need.')}</small>}
 		<ul>{s.members.map((m) => <li key={m.id}><span class={here.has(m.id) ? 'here' : ''}><Avatar id={m.id} name={m.name} size={34} /></span><p><b>{m.name}</b><small>{m.role === 'owner' ? t('Owner') : m.role === 'moderator' ? t('Moderator') : here.has(m.id) ? t('here now') : ''}</small></p>
 			{conn.moderator && m.role !== 'owner' && m.id !== s.me.id && <button class="rtv-ib" aria-label={t('Remove {name}', { name: m.name })} onClick={() => attempt(() => conn.act('DELETE', `/members/${encodeURIComponent(m.id)}`))}><Icon name="x" /></button>}</li>)}
 			{guests.filter((g) => g.admitted).map((g) => <li key={g.sid}><span class="here"><Avatar id="" name={g.name} size={34} /></span><p><b>{g.name}</b><small>{t('Guest')}</small></p></li>)}</ul>
+		{conn.moderator && s.room.kind !== 'direct' && <Outside conn={conn} fresh={fresh + s.room.rev} />}
 	</div>
 }
 
@@ -321,7 +335,7 @@ export function RoomView({ conn, s, join, inCall, back, gone, rooms, chat }: { c
 			{back && <button class="rtv-ib back" aria-label={t('Back to today')} title={t('Back to today')} onClick={back}><Icon name="back" /></button>}
 			<div class="ti">{r.picture && conn.member && <img class="rtv-roompic" src={portrait(conn.token, r.picture)} alt="" />}<h1>{rooms ? <button aria-expanded={others} title={t('Other rooms')} onClick={() => setOthers(!others)}>{r.name}<Icon name="up" /></button> : r.name}</h1><p>{r.state === 'cancelled' ? t('Called off. The time is yours.') : r.startsAt ? <>{when(r.startsAt)} · <b>{t('{n} min', { n: min })}</b>{r.savedMin > 0 && <span class="gain">{n('%n minute given back', '%n minutes given back', r.savedMin)}</span>}</> : n('%n person', '%n people', s.members.length)}</p>
 				{others && rooms!(() => setOthers(false))}</div>
-			<div class="rtv-tabs" role="tablist" onKeyDown={step}>{views.map(([k, ic, l, b]) => <button role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} key={k} onClick={() => setTab(k)}><Icon name={ic} /><span>{l}</span>{b > 0 && <i class="dot">{b}</i>}</button>)}</div>
+			<div class="rtv-tabs" role="tablist" onKeyDown={step}>{views.map(([k, ic, l, b]) => <button role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} aria-label={l} title={l} key={k} onClick={() => setTab(k)}><Icon name={ic} /><span>{l}</span>{b > 0 && <i class="dot">{b}</i>}</button>)}</div>
 			<div class="acts">
 				{chat && tab === 'chat' && <button class="rtv-ib" aria-label={t('Open in the chat')} title={t('Open in the chat')} onClick={chat}><Icon name="forward" /></button>}
 				<button class="rtv-ib" aria-label={t('Copy link')} title={t('Copy link')} onClick={copy}><Icon name="link" /></button>

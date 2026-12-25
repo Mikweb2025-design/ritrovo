@@ -136,6 +136,9 @@ class CastService {
 		if ($this->db->update('rtv_sessions', ['speaks' => $speaks], ['id' => $s['id']] + ($own && $on ? ['speaks' => 2] : [])) !== 1 && $own && $on) {
 			throw new Refused('not_found', 404);
 		}
+		if ($s['invite_id'] > 0 && $speaks !== 2) {
+			$this->db->update('rtv_guests', ['speaks' => $speaks], ['id' => $s['invite_id']]);
+		}
 		if ($member !== null && $speaks !== 2) {
 			$this->db->update('rtv_members', ['speaks' => $speaks], ['id' => $member['id']]); // stays so after a lost connection
 		}

@@ -4,31 +4,49 @@ import { AddTopic, Minutes } from './topics'
 import { n, t, when } from './nc'
 import { call } from './room'
 import type { Person } from './types'
-import { Avatar, Icon, Modal, Switch, attempt, focus } from './ui'
+import { Avatar, Icon, Modal, Switch, attempt, focus, unsent } from './ui'
 
-export function PeoplePicker({ value, set, exclude = [] }: { value: Person[], set: (p: Person[]) => void, exclude?: string[] }) {
+const MAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]{2,}$/
+/** Somebody from outside, from what was typed: an address, or "Some Body <address>". */
+const outsider = (x: string): Person | null => { const m = x.trim().match(/^(.*?)\s*<([^>]+)>$/), mail = (m ? m[2] : x).trim().toLowerCase(), name = m ? m[1].replace(/"/g, '').trim() : ''; return MAIL.test(mail) ? { id: `mail:${mail}${name ? ' ' + name : ''}`, name: name || mail, mail } : null }
+
+/** With `mail`, people without an account can be chosen, too. */
+export function PeoplePicker({ value, set, exclude = [], mail }: { value: Person[], set: (p: Person[]) => void, exclude?: string[], mail?: boolean }) {
 	const [q, setQ] = useState('')
-	const [hits, setHits] = useState<Person[]>([])
+	const [hits, setHits] = useState<Person[]>([]), [asked, setAsked] = useState(''), input = useRef<HTMLInputElement>(null)
 	const [open, setOpen] = useState(false)
 	const [at, setAt] = useState(0)
 	useEffect(() => {
 		if (!open) return
-		const i = setTimeout(() => call<Person[]>('GET', '/people?q=' + encodeURIComponent(q)).then((h) => { setHits(h); setAt(0) }).catch(() => setHits([])), 160)
+		const i = setTimeout(() => call<Person[]>('GET', '/people?q=' + encodeURIComponent(q) + (mail ? '&mail=1' : '')).then((h) => { setHits(h); setAsked(q); setAt(0) }).catch(() => setHits([])), 160)
 		return () => clearTimeout(i)
 	}, [q, open])
-	const list = hits.filter((h) => !value.some((v) => v.id === h.id) && !exclude.includes(h.id)).slice(0, 7)
+	const has = (h: Person) => value.some((v) => v.id === h.id || (!!h.mail && v.mail === h.mail)), typed = mail ? outsider(q) : null
+	// What was found for the letters before is no answer to a whole address.
+	const found = (typed && asked !== q ? [] : hits).filter((h) => !has(h) && !exclude.includes(h.id)).slice(0, 7), list = typed && !has(typed) && !found.some((h) => h.mail === typed.mail) ? [...found, typed] : found
+	/** Several addresses at once, as they come out of a mail program. */
+	const take = (x: string) => {
+		const parts = x.split(/[,;\n]+/).flatMap((p) => (p.includes('<') || !p.includes('@') ? [p] : p.split(/\s+/))).filter((p) => p.trim()), all = parts.map(outsider), fresh = all.filter((p, i): p is Person => !!p && !has(p) && all.findIndex((y) => y?.mail === p.mail) === i)
+		if (!all.some(Boolean)) return false
+		if (fresh.length) set([...value, ...fresh])
+		setQ(parts.filter((_, i) => !all[i]).map((p) => p.trim()).join(', ')); setOpen(false) // what is no address stays, to be put right
+		return true
+	}
+	useEffect(() => { input.current?.setCustomValidity(mail && q.includes('@') && !typed ? t('This is not a mail address.') : '') })
 	const add = (p: Person) => { set([...value, p]); setQ(''); setOpen(false) } // the list would cover what comes next; a click or a letter brings it back
 	return <div class="rtv-people">
-		{value.map((p) => <span class="chip" key={p.id}><Avatar id={p.group ? '' : p.id} name={p.name} size={22} />{p.name}<button type="button" aria-label={t('Remove {name}', { name: p.name })} onClick={() => set(value.filter((x) => x !== p))}><Icon name="x" /></button></span>)}
-		<input value={q} placeholder={value.length ? '' : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits"
-			onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onInput={(e) => { setQ(e.currentTarget.value); setOpen(true) }}
+		{value.map((p) => <span class="chip" key={p.id}>{p.mail ? <Icon name="mail" /> : <Avatar id={p.group ? '' : p.id} name={p.name} size={22} />}{p.name}<button type="button" aria-label={t('Remove {name}', { name: p.name })} onClick={() => set(value.filter((x) => x !== p))}><Icon name="x" /></button></span>)}
+		<input ref={input} value={q} placeholder={value.length ? '' : mail ? t('Names, groups or mail addresses') : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits"
+			onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => { if (mail && q.includes('@')) take(q); setTimeout(() => setOpen(false), 150) }} onPaste={(e) => { const x = e.clipboardData?.getData('text') ?? ''; if (mail && x.includes('@') && take(x)) e.preventDefault() }} onInput={(e) => { const x = e.currentTarget.value; if (mail && /[,;\s]$/.test(x) && take(x)) return; setQ(x); setOpen(true) }} // phones send no key for the comma
 			onKeyDown={(e) => {
 				if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setAt(Math.min(at + 1, list.length - 1)) }
 				if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, at - 1)) }
+				if (e.key === 'Enter' && typed && !found.length) { e.preventDefault(); take(q); return }
+				if (e.key === 'Enter' && q.trim()) e.preventDefault() // a half-written name must not send the form
 				if (e.key === 'Enter' && open && list[at]) { e.preventDefault(); add(list[at]) }
 				if (e.key === 'Backspace' && !q && value.length) set(value.slice(0, -1))
 			}} />
-		{open && list.length > 0 && <ul id="rtv-hits" role="listbox">{list.map((p, i) => <li key={p.id} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); add(p) }}><Avatar id={p.group ? '' : p.id} name={p.name} size={26} />{p.name}{p.group && <small>{t('Group')}</small>}</li>)}</ul>}
+		{open && list.length > 0 && <ul id="rtv-hits" role="listbox">{list.map((p, i) => <li key={p.id} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); add(p) }}>{p.mail ? <i class="out"><Icon name="mail" /></i> : <Avatar id={p.group ? '' : p.id} name={p.name} size={26} />}{p.name}{p.group && <small>{t('Group')}</small>}{p.mail && <small>{p.name === p.mail ? t('Invite by mail, needs no account') : p.mail}</small>}</li>)}</ul>}
 	</div>
 }
 
@@ -63,16 +81,17 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const [guests, setGuests] = useState(false)
 	const [lobby, setLobby] = useState(true)
 	const [password, setPassword] = useState('')
-	const [emails, setEmails] = useState(''), [mail, setMail] = useState(true)
+	const [mail, setMail] = useState(true)
 	const [shrink, setShrink] = useState(true)
 	const [cal, setCal] = useState(true), [tape, setTape] = useState(false)
 	const [busy, setBusy] = useState(false)
 	const rows = useRef<HTMLUListElement>(null)
 	const change = (i: number, x: Partial<{ title: string, minutes: number }>) => setPoints((all) => all.map((p, k) => k === i ? { ...p, ...x } : p))
+	const out = [...who, ...(cast ? crowd : [])].some((p) => p.mail)
 	const minutes = points.reduce((s, p) => s + p.minutes, 0) || 30
 	useEffect(() => {
 		if (mode !== 'meeting' || !who.length) { setSlots(null); return }
-		const i = setTimeout(() => call('POST', '/slots', { members: who.map((p) => p.id), minutes, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then(setSlots).catch(() => setSlots(null)), 500)
+		const i = setTimeout(() => call('POST', '/slots', { members: who.filter((p) => !p.mail).map((p) => p.id), minutes, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then(setSlots).catch(() => setSlots(null)), 500)
 		return () => clearTimeout(i)
 	}, [who, minutes, mode])
 	const save = async (e: Event) => {
@@ -82,9 +101,9 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 		await attempt(async () => {
 			const r = await call('POST', '/rooms', {
 				name: name.trim() || (who.length ? who.map((p) => p.name).join(', ') : t('Meeting')), kind: mode, cast, speakers: cast ? who.map((p) => p.id) : [], members: (cast ? [...who, ...crowd] : who).map((p) => p.id), points: mode === 'meeting' ? all : [],
-				start: mode === 'meeting' ? at : 0, minutes: all.length ? 0 : 30, guests, lobby, password, emails: emails.split(/[\s,;]+/).filter(Boolean), autoShrink: shrink, tape, calendar: cal, mail,
+				start: mode === 'meeting' ? at : 0, minutes: all.length ? 0 : 30, guests: guests || out, lobby, password, autoShrink: shrink, tape, calendar: cal, mail,
 			})
-			onDone(r.token)
+			onDone(r.token); unsent(r.unsent)
 		})
 		setBusy(false)
 	}
@@ -102,8 +121,8 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 					{PATTERNS.map((x) => { const l = x.name(); return <button type="button" key={l} aria-pressed={chosen === l} onClick={() => pick(l, x.points().map(([title, minutes]) => ({ title, minutes })))}><i>{x.icon}</i>{l}</button> })}
 				</div></div>}
 				<label class="f"><span>{t('What is it about?')}</span><input ref={focus} value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>
-				<div class="f"><span>{cast ? t('On stage with you') : t('Who')}</span><PeoplePicker value={who} set={setWho} exclude={crowd.map((p) => p.id)} /></div>
-				{cast && <div class="f"><span>{t('Audience')}</span><PeoplePicker value={crowd} set={setCrowd} exclude={who.map((p) => p.id)} /></div>}
+				<div class="f"><span>{cast ? t('On stage with you') : t('Who')}</span><PeoplePicker mail value={who} set={setWho} exclude={crowd.map((p) => p.id)} />{!cast && <small>{t('For somebody without an account here, just write the mail address. The link in the mail is all they need.')}</small>}</div>
+				{cast && <div class="f"><span>{t('Audience')}</span><PeoplePicker mail value={crowd} set={setCrowd} exclude={who.map((p) => p.id)} /></div>}
 				{mode === 'meeting' && <>
 					<div class="f"><span>{t('When')}</span>
 						<input type="datetime-local" aria-label={t('When')} value={local(at)} onChange={(e) => { const d = new Date(e.currentTarget.value); if (+d) setAt(Math.floor(+d / 1000)) }} />
@@ -118,9 +137,8 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 						<small>{t('Set the minutes with − and +. The length of the meeting follows.')}</small>
 					</div>
 				</>}
-				<label class="f"><span>{t('Invite people without an account by mail')}</span><input type="text" inputMode="email" value={emails} placeholder="name@example.org, …" onInput={(e) => { setEmails(e.currentTarget.value); if (e.currentTarget.value.includes('@')) setGuests(true) }} /></label>
-				<Switch on={guests} set={setGuests} label={t('People without an account can join by link')} />
-				{guests && <div class="sub">
+				<Switch on={guests || out} set={setGuests} label={t('People without an account can join by link')} />
+				{(guests || out) && <div class="sub">
 					<Switch on={lobby} set={setLobby} label={t('Guests wait until someone lets them in')} />
 					<label class="f"><span>{t('Password (optional)')}</span><input type="text" autocomplete="off" value={password} onInput={(e) => setPassword(e.currentTarget.value)} /></label>
 				</div>}

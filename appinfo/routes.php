@@ -44,6 +44,10 @@ return ['routes' => [
 	['name' => 'room#members', 'url' => $r . '/members', 'verb' => 'GET'],
 	['name' => 'room#addMembers', 'url' => $r . '/members', 'verb' => 'POST'],
 	['name' => 'room#invite', 'url' => $r . '/invite', 'verb' => 'POST'],
+	['name' => 'room#invited', 'url' => $r . '/invited', 'verb' => 'GET'],
+	['name' => 'room#inviteAgain', 'url' => $r . '/invited/{id}', 'verb' => 'POST'],
+	['name' => 'room#uninvite', 'url' => $r . '/invited/{id}', 'verb' => 'DELETE'],
+	['name' => 'room#info', 'url' => $r . '/info', 'verb' => 'POST', 'postfix' => 'Invited'],
 	['name' => 'room#removeMember', 'url' => $r . '/members/{uid}', 'verb' => 'DELETE'],
 	['name' => 'room#admit', 'url' => $r . '/admit', 'verb' => 'POST'],
 

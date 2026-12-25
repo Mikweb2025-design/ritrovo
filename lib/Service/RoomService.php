@@ -33,6 +33,7 @@ class RoomService {
 		private Notifier $notifier,
 		private \OCP\IConfig $settings,
 		private PictureService $pictures,
+		private GuestService $outside,
 	) {
 	}
 
@@ -84,8 +85,14 @@ class RoomService {
 		$sum = array_sum(array_map(fn ($p) => max(1, min(240, (int)($p['minutes'] ?? 5))), $points));
 		$start = $kind === 'meeting' ? max(0, (int)($in['start'] ?? 0)) : 0;
 		$minutes = max(5, min(1440, (int)($in['minutes'] ?? 0) ?: ($sum ?: 30)));
-		$emails = self::emails((array)($in['emails'] ?? []));
-		$guests = !empty($in['guests']) || $emails ? 1 : 0; // who has no account needs the open link
+		[$in['members'], $mails] = GuestService::split((array)($in['members'] ?? []));
+		[$in['speakers'], $more] = GuestService::split((array)($in['speakers'] ?? []));
+		$mails += $more + array_fill_keys(self::emails((array)($in['emails'] ?? [])), '');
+		$this->outside->fits($mails);
+		if ($mails) {
+			$in['lobby'] ??= true; // those who were invited come straight in, everybody else with the link knocks
+		}
+		$guests = !empty($in['guests']) || $mails ? 1 : 0; // who has no account needs the open link
 		$draft = $kind === 'meeting' && !$start && !empty($in['fromCalendar']);
 		$now = time();
 		$room = [
@@ -114,7 +121,8 @@ class RoomService {
 		if (!empty($in['chat'])) { // a group made for talking: everybody hears everything until they say otherwise
 			$this->db->update('rtv_members', ['notify' => 'all'], ['room_id' => $room['id']]);
 		}
-		$to = $this->addresses($uid, $members, $emails);
+		$guests = $this->outside->add($room, $uid, $mails, empty($in['cast']) ? [] : array_map('strval', array_keys($more)));
+		$to = $this->addresses($room, $uid, $members, $guests);
 		$told = false;
 		if ($start && !empty($in['calendar'])) {
 			$ref = $this->calendar->create($uid, $room, $this->link($room), $to);
@@ -123,10 +131,11 @@ class RoomService {
 				$this->db->update('rtv_rooms', ['cal_uri' => $ref[0], 'cal_object' => $ref[1]], ['id' => $room['id']]);
 				// Without an address of the host the calendar can not invite anybody.
 				$told = (bool)$this->users->get($uid)?->getEMailAddress();
+				$told && $this->noted($room, $guests);
 			}
 		}
-		if (!$told && ($emails || !empty($in['mail']))) {
-			$this->invites->send($room, $this->link($room), $uid, empty($in['mail']) ? $this->addresses($uid, [], $emails) : $to);
+		if (!$told && ($guests || !empty($in['mail']))) {
+			$this->invites->send($room, $this->link($room), $uid, empty($in['mail']) ? $this->addresses($room, $uid, [], $guests) : $to);
 		}
 		$this->system($room, new Actor($uid, $this->name($uid), $uid, 'owner'), 'created');
 		if (empty($in['quiet'])) {
@@ -137,10 +146,10 @@ class RoomService {
 
 	/**
 	 * @param string[] $uids
-	 * @param string[] $emails
-	 * @return list<array{email:string,name:string,uid:string}> each address once, without the host
+	 * @param list<array> $guests
+	 * @return list<array{email:string,name:string,uid:string,guest?:int}> each address once, without the host
 	 */
-	private function addresses(string $host, array $uids, array $emails): array {
+	private function addresses(array $room, string $host, array $uids, array $guests): array {
 		$out = [];
 		foreach ($uids as $u) {
 			$mail = $this->users->get($u)?->getEMailAddress();
@@ -148,8 +157,8 @@ class RoomService {
 				$out[strtolower($mail)] = ['email' => $mail, 'name' => $this->name($u), 'uid' => $u];
 			}
 		}
-		foreach ($emails as $mail) {
-			$out[strtolower($mail)] ??= ['email' => $mail, 'name' => $mail, 'uid' => ''];
+		foreach ($guests as $g) {
+			$out[$g['email']] ??= $this->outside->letter($g);
 		}
 		unset($out[strtolower((string)$this->users->get($host)?->getEMailAddress())]);
 		return array_values($out);
@@ -157,16 +166,62 @@ class RoomService {
 
 	/** @return string[] */
 	public static function emails(array $in): array {
-		return array_slice(array_values(array_unique(array_filter(array_map(fn ($m) => is_string($m) ? trim($m) : '', $in), fn ($m) => filter_var($m, FILTER_VALIDATE_EMAIL) !== false))), 0, 50);
+		$plain = function ($m): string {
+			$m = is_string($m) ? mb_strtolower(trim($m)) : '';
+			$at = strrpos($m, '@');
+			if ($at !== false && preg_match('/[^\x00-\x7F]/', substr($m, $at)) && function_exists('idn_to_ascii')) { // müller.de
+				$m = substr($m, 0, $at + 1) . (idn_to_ascii(substr($m, $at + 1), IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46) ?: '');
+			}
+			return $m;
+		};
+		return array_values(array_unique(array_filter(array_map($plain, $in), fn ($m) => strlen($m) <= 190 && filter_var($m, FILTER_VALIDATE_EMAIL) !== false)));
 	}
 
 	/** Mails people the way into a room that exists already: through the calendar if it has an event, otherwise directly. */
-	public function invite(array $room, string $by, array $uids, array $emails): int {
-		$to = $this->addresses($by, $uids, $emails);
+	public function invite(array $room, string $by, array $uids, array $guests): int {
+		$to = $this->addresses($room, $by, $uids, $guests);
 		if ($to && !($room['cal_object'] !== '' && $room['state'] === 'open' && ($room['starts_at'] > time() || $room['kind'] === 'space') && $this->calendar->invite($room, $to))) {
-			$this->invites->send($room, $this->link($room), $by, $to);
+			return $this->invites->send($room, $this->link($room), $by, $to);
 		}
-		return count($to);
+		return $this->noted($room, $guests);
+	}
+
+	/** The calendar has written to them; whether the mail left stands in the event. @return int how many it did not reach */
+	private function noted(array $room, array $guests): int {
+		$bad = $guests ? $this->calendar->unsent($room) : [];
+		foreach ($guests as $g) {
+			$this->db->update('rtv_guests', in_array($g['email'], $bad, true) ? ['post' => 'failed'] : ['post' => 'cal', 'sent_at' => time()], ['id' => $g['id']]);
+		}
+		return count(array_intersect(array_column($guests, 'email'), $bad));
+	}
+
+	/** Opens the door for people from outside and writes to them. @param array<string,string> $mails name by address @return int how many mails could not be sent */
+	public function inviteGuests(array $room, string $by, array $mails): int {
+		$guests = $this->outside->add($room, $by, $mails);
+		$room = $this->unlock($room);
+		$again = array_values(array_filter($guests, fn ($g) => $g['post'] !== 'wait')); // the calendar would not write to them a second time
+		return $this->invite($room, $by, [], array_values(array_filter($guests, fn ($g) => $g['post'] === 'wait'))) + ($again ? $this->invites->send($room, '', $by, array_map(fn ($g) => $this->outside->letter($g), $again)) : 0);
+	}
+
+	/** Writes to somebody once more, always directly. */
+	public function inviteAgain(array $room, string $by, array $guest): int {
+		return $this->invites->send($this->unlock($room), '', $by, [$this->outside->letter($guest)]);
+	}
+
+	private function unlock(array $room): array {
+		if ($room['guests'] !== 1) { // only for them: anybody else who gets hold of the plain link has to knock
+			$this->db->update('rtv_rooms', ['guests' => 1, 'lobby' => 1], ['id' => $room['id']]);
+			$room = ['guests' => 1, 'lobby' => 1] + $room;
+		}
+		return $room;
+	}
+
+	/** Takes an invitation back, also in the calendar. */
+	public function uninvite(array $room, array $guest): void {
+		$this->outside->remove($room, $guest);
+		if ($room['cal_object'] !== '' && $room['state'] === 'open') {
+			$this->calendar->uninvite($room, $guest['email']);
+		}
 	}
 
 	public function system(array $room, Actor $by, string $key, array $meta = []): void {

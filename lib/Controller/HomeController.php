@@ -30,6 +30,7 @@ class HomeController extends Base {
 		private CalendarService $calendar,
 		private FileService $files,
 		private ISearch $search,
+		private \OCP\Contacts\IManager $contacts,
 		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -86,13 +87,16 @@ class HomeController extends Base {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 60, period: 3600)]
 	public function create(): JSONResponse {
-		return $this->answer(fn () => ['token' => $this->rooms->create($this->userId, $this->request->getParams())['token']]);
+		return $this->answer(function (): array {
+			$room = $this->rooms->create($this->userId, $this->request->getParams());
+			return ['token' => $room['token'], 'unsent' => $this->db->count('rtv_guests', ['room_id' => $room['id'], 'post' => 'failed'])];
+		});
 	}
 
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 240, period: 60)]
-	public function people(string $q = ''): JSONResponse {
-		return $this->answer(function () use ($q): array {
+	public function people(string $q = '', bool $mail = false): JSONResponse {
+		return $this->answer(function () use ($q, $mail): array {
 			$q = trim($q);
 			// The normal sharing search respects every privacy setting of the server.
 			[$res] = $this->search->search($q, [IShare::TYPE_USER, IShare::TYPE_GROUP], false, 12, 0);
@@ -104,6 +108,17 @@ class HomeController extends Base {
 			}
 			foreach ([...($res['exact']['groups'] ?? []), ...($res['groups'] ?? [])] as $g) {
 				$out['group:' . $g['value']['shareWith']] = ['id' => 'group:' . $g['value']['shareWith'], 'name' => $g['label'], 'group' => true];
+			}
+			if ($mail && mb_strlen($q) > 1 && $this->contacts->isEnabled()) { // people from the own address books who have no account here
+				foreach ($this->contacts->search($q, ['FN', 'EMAIL'], ['limit' => 12]) as $c) {
+					foreach (empty($c['isLocalSystemBook']) ? (array)($c['EMAIL'] ?? []) : [] as $a) {
+						$a = is_array($a) ? (string)($a['value'] ?? '') : (string)$a;
+						if (count($out) < 18 && RoomService::emails([$a])) {
+							$name = RoomService::clean((string)($c['FN'] ?? ''), 60);
+							$out['mail:' . strtolower($a)] = ['id' => trim('mail:' . strtolower($a) . ' ' . $name), 'name' => $name ?: $a, 'mail' => strtolower($a)];
+						}
+					}
+				}
 			}
 			return array_values($out);
 		});

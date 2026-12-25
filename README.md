@@ -41,6 +41,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 - **The seal.** Everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
 - **Lanterns.** End together: everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
 - **The horn.** Call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
+- **Anybody can come.** Write a mail address wherever you choose people. They get a link of their own that lets them straight in, without an account.
 - **Ask everybody, chase nobody.** A question in the chat that is answered with one touch. You see who is missing, and the app reminds them for you.
 - **The mirror.** Do you all mean the same? Everybody writes unseen what was agreed. The mirror breaks where your versions differ, and grows together when you have cleared it up.
 - **The raven.** Not at the table? Your raven listens for your name, your words and your topics, and brings you the exact sentence wherever you are in Nextcloud. Answer through it, or come in.

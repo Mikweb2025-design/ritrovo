@@ -14,7 +14,7 @@ import { Leave } from './leave'
 import { PickPortrait, RoomPortrait, portrait, setPortrait } from './portrait'
 import { Chat, draft, go, Menu } from './talk'
 import type { Found, Level, Message, Person, Presence, State, Talk } from './types'
-import { Avatar, Icon, Modal, Switch, attempt, toast } from './ui'
+import { Avatar, Icon, Modal, Switch, attempt, toast, unsent } from './ui'
 
 const short = (s: number) => { const d = Date.now() / 1000 - s; return new Date(s * 1000).toDateString() === new Date().toDateString() ? time(s) : d < 6 * 86400 ? day(s).slice(0, 2) : new Date(s * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'numeric' }) }
 const Dot = ({ p }: { p: Presence | null }) => (p && p.s !== 'offline' && p.s !== 'invisible' ? <i class={'pres ' + p.s} title={{ online: t('Online'), away: t('Away'), dnd: t('Do not disturb'), busy: t('Busy') }[p.s] ?? ''} /> : null)
@@ -36,21 +36,21 @@ type Filter = '' | 'unread' | 'mentions' | 'stars' | 'asks'
 function Group({ close, open, group, first = [] }: { close: () => void, open: (t: string) => void, group?: boolean, first?: Person[] }) {
 	const [who, setWho] = useState<Person[]>(first), [name, setName] = useState(''), [face, setFace] = useState<{ b: Blob, src: string } | null>(null), [busy, setBusy] = useState(false)
 	useEffect(() => () => { if (face) URL.revokeObjectURL(face.src) }, [face])
-	const one = !group && who.length === 1 && !who[0].group && !name.trim()
+	const one = !group && who.length === 1 && !who[0].group && !who[0].mail && !name.trim()
 	const start = async () => {
 		setBusy(true)
 		await attempt(async () => {
 			const r = one ? await api('POST', '/chats/direct', { uid: who[0].id }) : await api('POST', '/rooms', { kind: 'space', chat: true, name: name.trim() || who.map((p) => p.name.split(' ')[0]).slice(0, 4).join(', ') || t('New group'), members: who.map((p) => p.id) })
 			if (face && !one) await attempt(() => setPortrait(r.token, face.b))
-			close(); open(r.token)
+			close(); open(r.token); unsent(r.unsent)
 		})
 		setBusy(false)
 	}
 	return <Modal title={group ? t('New group') : t('New conversation')} onClose={close}><form class="rtv-newchat" onSubmit={(e) => { e.preventDefault(); if (who.length || name.trim()) start() }}>
 		{group && <PickPortrait src={face?.src ?? ''} set={(b) => setFace({ b, src: URL.createObjectURL(b) })} clear={() => setFace(null)} />}
 		{group && <label class="f"><span>{t('Name of the group')}</span><input value={name} maxLength={200} placeholder={t('Summer party, for example')} autofocus onInput={(e) => setName(e.currentTarget.value)} /></label>}
-		<div class="f"><span>{group ? t('Who is in it?') : t('With whom?')}</span><PeoplePicker value={who} set={setWho} /></div>
-		{!group && (who.length > 1 || who.some((p) => p.group) || name) && <label class="f"><span>{t('Name of the group (optional)')}</span><input value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>}
+		<div class="f"><span>{group ? t('Who is in it?') : t('With whom?')}</span><PeoplePicker mail value={who} set={setWho} />{group && <small>{t('For somebody without an account here, just write the mail address. The link in the mail is all they need.')}</small>}</div>
+		{!group && (who.length > 1 || who.some((p) => p.group || p.mail) || name) && <label class="f"><span>{t('Name of the group (optional)')}</span><input value={name} maxLength={200} onInput={(e) => setName(e.currentTarget.value)} /></label>}
 		<p class="none">{group ? t('Everybody in the group sees everything written in it. You can add more people later.') : one || !who.length ? t('One person makes a private conversation, several make a group. A group can meet at its round table at any time.') : t('Everybody in the group sees everything written in it.')}</p>
 		<footer>{group ? <button type="button" class="rtv-btn" onClick={close}>{t('Cancel')}</button> : <button type="button" class="rtv-btn" onClick={() => attempt(async () => { const r = await api('POST', '/chats/direct', { uid: boot().uid }); close(); open(r.token) })}>{t('Notes to myself')}</button>}<button class="rtv-btn go" disabled={busy || (!who.length && !name.trim())}>{one ? t('Write') : t('Start the group')}</button></footer>
 	</form></Modal>

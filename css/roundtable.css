@@ -497,3 +497,15 @@ dialog.rtv-light { width: 100vw; height: 100dvh; max-width: none; max-height: no
 .rtv .rtv-list .found .quick .rtv-btn:hover { background: #ffc65c !important; color: #1a1235 !important; }
 .rtv-chat article .b:has(> .rtv-ask) { padding: 0; background: none; box-shadow: none; }
 .rtv-chat article .b:has(> .rtv-ask) > header { padding: 0 4px; color: inherit; }
+/* People from outside, invited by mail. */
+.rtv-members .hint, .rtv-compose .f > small, .rtv-newchat .f > small { color: var(--color-text-maxcontrast); font-size: 13.5px; line-height: 1.4; }
+.rtv i.out { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #ffc65c; color: #1a1235; }
+.rtv i.out svg { width: 18px; height: 18px; }
+.rtv-people i.out { width: 26px; height: 26px; } .rtv-people i.out svg { width: 14px; height: 14px; } .rtv-people .chip > svg { width: 16px; height: 16px; margin-inline: 4px 2px; }
+.rtv-outside h4 { margin: 6px 0 4px; font: 650 16px/1.3 var(--disp); }
+.rtv-outside li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rtv-outside li p { min-width: 0; }
+.rtv-outside li.bad small { color: var(--color-error-text, #b3261e); }
+.rtv-room .rtv-outside ul { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+@media (max-width: 420px) { .rtv-room .rtv-outside ul { grid-template-columns: minmax(0, 1fr); } }
+.rtv-people li[role=option] small { color: var(--color-text-maxcontrast); }
+.rtv-outside .ad { display: block; overflow: hidden; text-overflow: ellipsis; }
