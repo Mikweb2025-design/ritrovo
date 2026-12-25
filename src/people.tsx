@@ -13,11 +13,12 @@ export function PeoplePicker({ value, set, exclude = [], mail }: { value: Person
 	const [q, setQ] = useState('')
 	const [hits, setHits] = useState<Person[]>([]), [asked, setAsked] = useState(''), input = useRef<HTMLInputElement>(null)
 	const [open, setOpen] = useState(false)
-	const [at, setAt] = useState(0)
+	const [at, setAt] = useState(0), hurry = useRef('') // Enter came before the answer
 	useEffect(() => {
 		if (!open) return
-		const i = setTimeout(() => call<Person[]>('GET', '/people?q=' + encodeURIComponent(q) + (mail ? '&mail=1' : '')).then((h) => { setHits(h); setAsked(q); setAt(0) }).catch(() => setHits([])), 160)
-		return () => clearTimeout(i)
+		let on = true // an answer for the letters before must not replace the one for these
+		const i = setTimeout(() => call<Person[]>('GET', '/people?q=' + encodeURIComponent(q) + (mail ? '&mail=1' : '')).then((h) => { if (!on) return; setHits(h); setAsked(q); setAt(0); if (hurry.current === q && q) { hurry.current = ''; const one = h.find((x) => !has(x) && !exclude.includes(x.id)); if (one) add(one) } }).catch(() => { if (on) { hurry.current = ''; setHits([]); setAsked(q) } }), 160)
+		return () => { on = false; clearTimeout(i) }
 	}, [q, open])
 	const has = (h: Person) => value.some((v) => v.id === h.id || (!!h.mail && v.mail === h.mail)), typed = mail ? outsider(q) : null
 	// What was found for the letters before is no answer to a whole address.
@@ -34,17 +35,18 @@ export function PeoplePicker({ value, set, exclude = [], mail }: { value: Person
 	const add = (p: Person) => { set([...value, p]); setQ(''); setOpen(false) } // the list would cover what comes next; a click or a letter brings it back
 	return <div class="rtv-people">
 		{value.map((p) => <span class="chip" key={p.id}>{p.mail ? <Icon name="mail" /> : <Avatar id={p.group ? '' : p.id} name={p.name} size={22} />}{p.name}<button type="button" aria-label={t('Remove {name}', { name: p.name })} onClick={() => set(value.filter((x) => x !== p))}><Icon name="x" /></button></span>)}
-		<input ref={input} value={q} placeholder={value.length ? '' : mail ? t('Names, groups or mail addresses') : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits"
-			onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => { if (mail && q.includes('@')) take(q); setTimeout(() => setOpen(false), 150) }} onPaste={(e) => { const x = e.clipboardData?.getData('text') ?? ''; if (mail && x.includes('@') && take(x)) e.preventDefault() }} onInput={(e) => { const x = e.currentTarget.value; if (mail && /[,;\s]$/.test(x) && take(x)) return; setQ(x); setOpen(true) }} // phones send no key for the comma
+		<input ref={input} value={q} placeholder={value.length ? '' : mail ? t('Names, groups or mail addresses') : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits" aria-autocomplete="list" aria-activedescendant={open && list[at] ? `rtv-hit-${at}` : undefined}
+			onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => { if (mail && q.includes('@')) take(q); setTimeout(() => setOpen(false), 150) }} onPaste={(e) => { const x = e.clipboardData?.getData('text') ?? ''; if (mail && x.includes('@') && take(x)) e.preventDefault() }} onInput={(e) => { const x = e.currentTarget.value; hurry.current = ''; if (mail && /[,;\s]$/.test(x) && take(x)) return; setQ(x); setOpen(true) }} // phones send no key for the comma
 			onKeyDown={(e) => {
 				if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setAt(Math.min(at + 1, list.length - 1)) }
 				if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, at - 1)) }
 				if (e.key === 'Enter' && typed && !found.length) { e.preventDefault(); take(q); return }
 				if (e.key === 'Enter' && q.trim()) e.preventDefault() // a half-written name must not send the form
-				if (e.key === 'Enter' && open && list[at]) { e.preventDefault(); add(list[at]) }
+				if (e.key === 'Enter' && open && asked !== q) hurry.current = q // the names shown still belong to fewer letters
+				else if (e.key === 'Enter' && open && list[at]) add(list[at])
 				if (e.key === 'Backspace' && !q && value.length) set(value.slice(0, -1))
 			}} />
-		{open && list.length > 0 && <ul id="rtv-hits" role="listbox">{list.map((p, i) => <li key={p.id} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); add(p) }}>{p.mail ? <i class="out"><Icon name="mail" /></i> : <Avatar id={p.group ? '' : p.id} name={p.name} size={26} />}{p.name}{p.group && <small>{t('Group')}</small>}{p.mail && <small>{p.name === p.mail ? t('Invite by mail, needs no account') : p.mail}</small>}</li>)}</ul>}
+		{open && list.length > 0 && <ul id="rtv-hits" role="listbox">{list.map((p, i) => <li key={p.id} id={`rtv-hit-${i}`} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); add(p) }}>{p.mail ? <i class="out"><Icon name="mail" /></i> : <Avatar id={p.group ? '' : p.id} name={p.name} size={26} />}{p.name}{p.group && <small>{t('Group')}</small>}{p.mail && <small>{p.name === p.mail ? t('Invite by mail, needs no account') : p.mail}</small>}</li>)}</ul>}
 	</div>
 }
 

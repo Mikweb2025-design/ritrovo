@@ -97,7 +97,22 @@ class Db {
 		return $known[1];
 	}
 
+	/** @var array<int,array{0:float,1:list<array>}> the members of a room; one question of an audience needs them several times */
+	private array $people = [];
+
+	/** @return list<array> */
+	public function people(int $roomId): array {
+		$known = $this->people[$roomId] ?? null;
+		if ($known === null || microtime(true) - $known[0] > 0.3) {
+			$this->people[$roomId] = $known = [microtime(true), $this->all('rtv_members', ['room_id' => $roomId])];
+		}
+		return $known[1];
+	}
+
 	private function wrote(string $table): void {
+		if ($table === 'rtv_members') {
+			$this->people = [];
+		}
 		if ($table === 'rtv_calls') {
 			$this->running = [];
 		}
@@ -198,16 +213,21 @@ class Db {
 			return [];
 		}
 		$q = $this->db->getQueryBuilder();
-		$q->selectAlias($q->func()->max('id'), 'top')->from('rtv_messages')
-			->where($q->expr()->in('room_id', $q->createNamedParameter($roomIds, IQueryBuilder::PARAM_INT_ARRAY)))
-			->andWhere($q->expr()->neq('kind', $q->createNamedParameter('system')))
-			->andWhere($q->expr()->eq('deleted', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
-			->groupBy('room_id');
-		$this->alive($q);
+		// From the end of each room backwards to the first that fits: a room with years of messages costs no more than a new one.
+		$one = $this->db->getQueryBuilder();
+		$one->select('m.id')->from('rtv_messages', 'm')->where($one->expr()->eq('m.room_id', 'r.id'))
+			->andWhere($one->expr()->neq('m.kind', $q->createNamedParameter('system')))
+			->andWhere($one->expr()->eq('m.deleted', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
+			->andWhere($one->expr()->orX($one->expr()->eq('m.expires_at', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)), $one->expr()->gt('m.expires_at', $q->createNamedParameter(time(), IQueryBuilder::PARAM_INT))))
+			->orderBy('m.room_id', 'DESC')->addOrderBy('m.id', 'DESC')->setMaxResults(1);
+		$q->selectAlias($q->createFunction('(' . $one->getSQL() . ')'), 'top')->from('rtv_rooms', 'r')
+			->where($q->expr()->in('r.id', $q->createNamedParameter($roomIds, IQueryBuilder::PARAM_INT_ARRAY)));
 		$r = $q->executeQuery();
 		$ids = [];
 		while ($row = $r->fetch()) {
-			$ids[] = (int)$row['top'];
+			if ($row['top'] !== null) {
+				$ids[] = (int)$row['top'];
+			}
 		}
 		$r->closeCursor();
 		return array_column($this->all('rtv_messages', ['id' => $ids]), null, 'room_id');

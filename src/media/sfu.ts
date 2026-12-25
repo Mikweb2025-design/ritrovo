@@ -154,7 +154,7 @@ export class Sfu implements Transport {
 		if (x.pc.connectionState !== 'connected' || Date.now() - x.since! < 2200 || Date.now() - (x.looked ?? 0) < 2000) return // two looks in quick succession would take any picture for a still one
 		x.looked = Date.now()
 		let bytes = 0
-		try { for (const s of (await x.pc.getStats()).values()) if (s.type === 'inbound-rtp' && s.kind === 'video') bytes += s.bytesReceived ?? 0 } catch { return }
+		try { const rx = x.pc.getReceivers().find((r) => r.track?.kind === 'video'); if (rx) for (const s of (await rx.getStats()).values()) if (s.type === 'inbound-rtp' && s.kind === 'video') bytes += s.bytesReceived ?? 0 } catch { return }
 		const still = bytes === x.bytes; x.bytes = bytes
 		if (this.closed || !this.sizes.get(x.sid) || this.subs.get('video' + x.sid) !== x) return
 		if (!still) { x.tries = 0; if (x.least && Date.now() > x.leastAt!) { x.least = undefined; this.pick(x) } return }

@@ -246,7 +246,8 @@ class RoomController extends Base {
 		$moments = array_reverse($this->db->all('rtv_moments', ['room_id' => $room['id']], 'id', true, 200));
 		$seals = RiteService::seals($this->db, $moments);
 		$answers = [];
-		foreach ($this->db->all('rtv_answers', ['room_id' => $room['id']]) as $a) {
+		$rounds = $this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20);
+		foreach ($this->db->all('rtv_answers', ['round_id' => array_column($rounds, 'id')]) as $a) {
 			$answers[$a['round_id']][] = $a;
 		}
 		// The words of the running call, or of the last one that was written down.
@@ -280,7 +281,7 @@ class RoomController extends Base {
 				'mine' => array_values(array_filter($answers[$r['id']] ?? [], fn ($a) => $a['actor'] === $me->id))[0]['body'] ?? null,
 				// Nobody, not even a moderator, sees an answer before the round is revealed.
 				'answers' => $r['state'] === 'revealed' ? array_map(fn ($a) => ['name' => $a['actor_name'], 'body' => $a['body']], $answers[$r['id']] ?? []) : []],
-				array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
+				array_reverse($rounds)),
 			'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call), 'ravens' => $this->ravens->view($room), 'joust' => $this->jousts->view($room, $call, $me), 'knight' => $this->knights->view($room, $call, $me), 'mirror' => $this->mirrors->view($room, $call, $me), 'quests' => $this->quests->view($room, $call, $me)] : null,
 			'speech' => ['can' => $this->speech->canWrite(), 'live' => $this->speech->isLive(), 'tr' => $this->speech->canTranslate(), 'ai' => $this->speech->canAsk(), 'say' => $this->speech->speaks(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
 				'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0, 'minutes' => $this->protocol->able(), 'due' => $heard !== null && $this->protocol->due($heard),
@@ -362,7 +363,7 @@ class RoomController extends Base {
 			}
 			$now = $this->meetings->call($room);
 			$this->groups->tick($room, $now);
-			if ($now === null || $now['transcript'] > 0 || random_int(0, 9) === 0) { // while nobody writes along there is hardly anything to finish
+			if ($now !== null ? $now['transcript'] > 0 || random_int(0, 9) === 0 : random_int(0, 2) === 0) { // while nobody writes along there is hardly anything to finish
 				$this->speech->settle($room);
 			}
 			if ($read > 0 && $me->isMember()) {
@@ -643,9 +644,12 @@ class RoomController extends Base {
 
 	/** Ends a room for everybody, when its owner says so. With $leave only the one who asks goes, and an owner hands it over first. */
 	#[NoAdminRequired]
-	public function destroy(string $token, bool $leave = false, string $to = ''): JSONResponse {
-		return $this->answer(function () use ($token, $leave, $to): void {
+	public function destroy(string $token, bool $leave = false, string $to = '', bool $draft = false): JSONResponse {
+		return $this->answer(function () use ($token, $leave, $to, $draft): void {
 			[$room, $me] = $this->access->member($token);
+			if ($draft && $room['cal_uri'] !== CalendarService::PENDING) {
+				return; // the calendar only wanted to drop the link; by now the meeting is a real one
+			}
 			if ($room['kind'] === 'direct') {
 				throw new Refused('between_two');
 			}

@@ -57,8 +57,8 @@ async function drop(box: Element, token: string, link: string) {
 		if (about?.value.includes(link)) type(about, about.value.replace(`${t('Join the video call')}:\n${link}`, '').replace(link, '').trim())
 		await new Promise((r) => setTimeout(r, 120))
 	} } catch { /* the calendar changed underneath; the row shows what is there now */ }
-	// Only a room of this very moment goes with it; one that people may already use stays.
-	if (made.delete(token)) ask('DELETE', '/r/' + token).catch(() => {})
+	// Only a room of this very moment goes with it. Once the event was saved people may already use it, and the server keeps it.
+	if (made.delete(token)) ask('DELETE', '/r/' + token + '?draft=1').catch(() => {})
 	working = false; settle(box)
 	look()
 }

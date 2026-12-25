@@ -37,7 +37,7 @@ export function Recorder({ done, close }: { done: (f: File, seconds: number) => 
 		return () => { off = true; clearInterval(timer); ctx?.close(); if (rec.current?.state === 'recording') rec.current.stop(); else mic?.getTracks().forEach((x) => x.stop()) }
 	}, [])
 	const stop = (k: boolean) => { keep.current = k; if (rec.current?.state === 'recording') rec.current.stop(); else close() }
-	return <div class="rtv-rec" role="status"><button type="button" class="rtv-ib" aria-label={t('Throw away')} title={t('Throw away')} onClick={() => stop(false)}><Icon name="trash" /></button><i /><b>{clock(sec)}</b>
+	return <div class="rtv-rec" role="group" aria-label={t('Recording a voice message')}><button type="button" class="rtv-ib" aria-label={t('Throw away')} title={t('Throw away')} onClick={() => stop(false)}><Icon name="trash" /></button><i /><b>{clock(sec)}</b>
 		<span aria-hidden="true">{bars.map((v, i) => <em key={i} style={{ height: `${10 + v * 90}%` }} />)}</span>
 		<button type="button" class="rtv-ib send" aria-label={t('Send the voice message')} title={t('Send the voice message')} onClick={() => stop(true)}><Icon name="send" /></button></div>
 }

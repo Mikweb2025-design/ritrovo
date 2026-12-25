@@ -16,7 +16,7 @@ export function useHome(active: boolean, idle = false) {
 		delete (window as any).__rtvHome
 		if (early) early.then(set).catch(load); else if (!had.current) load()
 		had.current = false
-		const i = setInterval(() => { if (!document.hidden) load() }, active ? 12000 : 30000)
+		const i = setInterval(() => { if (!document.hidden) load() }, active ? 12000 : 120000)
 		return () => clearInterval(i)
 	}, [active, idle])
 	return { home, load }

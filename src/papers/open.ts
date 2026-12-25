@@ -9,7 +9,8 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 export type Read = { paper: Paper } | { pdf: PDFDocumentProxy } | { marks: Mark[] } | { text: string }
 export type Opened = Read & { free: () => void }
 
-const words = (b: ArrayBuffer) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b) } catch { const u = new Uint8Array(b); return new TextDecoder(u[0] === 0xff && u[1] === 0xfe ? 'utf-16le' : u[0] === 0xfe && u[1] === 0xff ? 'utf-16be' : 'windows-1252').decode(b) } }
+/** With `cut` the last letter may be there only in half. */
+const words = (b: ArrayBuffer, cut = false) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b, { stream: cut }) } catch { const u = new Uint8Array(b); return new TextDecoder(u[0] === 0xff && u[1] === 0xfe ? 'utf-16le' : u[0] === 0xfe && u[1] === 0xff ? 'utf-16be' : 'windows-1252').decode(b) } }
 let lib: Promise<typeof import('pdfjs-dist')> | null = null
 export const pdfjs = () => lib ??= import('pdfjs-dist/legacy/build/pdf.min.mjs').then((x: any) => {
 	x.GlobalWorkerOptions.workerSrc = `${asset('js/pdf/worker.mjs')}?v=${x.version}`; return x
@@ -32,7 +33,7 @@ export async function open(conn: RoomConn, m: Message, far?: (p: number) => void
 		try { return { pdf: await job.promise, free: () => void job.destroy() } } catch (e) { void job.destroy(); throw e }
 	}
 	// Only the beginning is needed for the picture in the conversation.
-	const said = () => words(few ? b.slice(0, 20000) : b)
+	const said = () => words(few ? b.slice(0, 20000) : b, few && b.byteLength > 20000)
 	if (kind === 'text' || (kind === 'md' && !few && b.byteLength > 2e6)) return { text: said(), free: nothing }
 	const { markdown, csv } = await import('./plain')
 	if (kind === 'md') return { marks: markdown(said()), free: nothing }

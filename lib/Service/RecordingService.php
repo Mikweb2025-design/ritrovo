@@ -269,6 +269,9 @@ class RecordingService {
 			};
 			$put($plan['head'] ?? '');
 			for ($i = $at = 0; $i < $t['parts']; $i++) {
+				if ($i % 32 === 31) { // still at it: nobody else shall begin the same film
+					$this->db->update('rtv_tapes', ['seen_at' => time()], ['id' => $t['id'], 'state' => 'closing']);
+				}
 				$data = $dir->getFile((string)$i)->getContent();
 				$end = $at + strlen($data);
 				if ($plan !== null) {
@@ -289,19 +292,21 @@ class RecordingService {
 				$put($data);
 			}
 			$put($plan['end'] ?? '');
-			fclose($out);
+			if (!fclose($out)) {
+				throw new \RuntimeException('the file could not be finished');
+			}
+			// A file written piece by piece is still empty in the books of the server, and would be sent out empty.
+			$file->getStorage()->getUpdater()->update($file->getInternalPath());
+			$seen = $to->get($file->getName());
+			if ($seen->getSize() === 0) {
+				throw new \RuntimeException('the film is empty');
+			}
 		} catch (\Throwable $e) {
 			if (isset($out) && is_resource($out)) {
 				fclose($out);
 			}
 			$file->delete();
 			throw $e;
-		}
-		// A file written piece by piece is still empty in the books of the server, and would be sent out empty.
-		$file->getStorage()->getUpdater()->update($file->getInternalPath());
-		$seen = $to->get($file->getName());
-		if ($seen->getSize() === 0) {
-			throw new \RuntimeException('the film is empty');
 		}
 		return ['fileId' => $seen->getId(), 'uid' => $uid, 'name' => $seen->getName(), 'mime' => $t['kind'] === 'webm' ? 'video/webm' : 'video/mp4', 'size' => (int)$seen->getSize()]
 			+ ($plan !== null ? ['seconds' => (int)round($plan['seconds'])] : []);

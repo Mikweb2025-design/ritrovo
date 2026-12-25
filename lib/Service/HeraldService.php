@@ -171,12 +171,13 @@ class HeraldService {
 				$ids[] = $s['id'];
 			}
 		}
+		// All of them are written down for later first: should this request die on the way, nobody is forgotten. None goes out twice.
+		foreach (array_chunk($ids, 10) as $some) {
+			$this->jobs->add(HeraldJob::class, ['ids' => $some]);
+		}
 		$bad = 0;
 		foreach (array_slice($ids, 0, self::AT_ONCE) as $id) {
 			$bad += (int)!$this->deliver($id);
-		}
-		foreach (array_chunk(array_slice($ids, self::AT_ONCE), 10) as $rest) {
-			$this->jobs->add(HeraldJob::class, ['ids' => $rest]);
 		}
 		$this->db->bump($room['id']);
 		return ['sent' => count($ids) - $bad, 'unsent' => $bad];
@@ -189,7 +190,12 @@ class HeraldService {
 		if ($p === null || $s['done_at'] > 0 || $this->db->update('rtv_scrolls', ['post' => 'going'], ['id' => $id, 'post' => 'wait']) !== 1) {
 			return true; // left the room, has answered already, or it is on its way
 		}
-		$ok = $p['email'] !== '' && $this->mail($room, $s, $p);
+		try {
+			$ok = $p['email'] !== '' && $this->mail($room, $s, $p);
+		} catch (\Throwable $e) {
+			$this->logger->error('Round Table: a scroll could not be written', ['app' => 'roundtable', 'exception' => $e]);
+			$ok = false;
+		}
 		$this->db->update('rtv_scrolls', $ok ? ['post' => 'sent', 'sent_at' => time()] : ['post' => $p['email'] === '' ? 'none' : 'failed'], ['id' => $id]);
 		return $ok;
 	}

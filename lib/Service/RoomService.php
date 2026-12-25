@@ -343,6 +343,11 @@ class RoomService {
 		foreach (['rtv_ravens', 'rtv_later', 'rtv_stars', 'rtv_stances'] as $t) {
 			$this->db->delete($t, ['room_id' => $room['id'], 'uid' => $uid]);
 		}
+		// What they had promised is free to be taken by somebody else, and what they recorded for a topic still to come stays with them.
+		$this->db->update('rtv_moments', ['assignee' => '', 'task_uri' => ''], ['room_id' => $room['id'], 'assignee' => $uid, 'kind' => 'task', 'fate' => '']);
+		$chairs = array_column($this->db->all('rtv_chairs', ['room_id' => $room['id'], 'uid' => $uid, 'played_at' => 0]), 'id');
+		$this->db->delete('rtv_chairs', ['answer_to' => $chairs]);
+		$this->db->delete('rtv_chairs', ['id' => $chairs]);
 		foreach (['room', 'invite', 'chat', 'raven'] as $o) {
 			$this->notifier->withdraw($room, $o, '', $uid);
 		}

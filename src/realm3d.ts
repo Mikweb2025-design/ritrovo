@@ -110,13 +110,14 @@ export class Land {
 	yaw = .5; pitch = .5; far = 1; private away = 2.6; focus = -1; idle = true
 	private places: Place[] = []; private grown = new Map<string, number>(); private size = new Map<string, number>(); private aim = [0, 0]; private raf = 0; private last = 0; private over = false; private seen = true; private begun = performance.now(); private quality = 1; private slow = 0
 	private stopWatch: () => void
-	private constructor(private cv: HTMLCanvasElement, private gl: WebGL2RenderingContext, private kit: NonNullable<ReturnType<typeof make>>, private show: (s: Map<string, Spot>) => void) {
+	private constructor(private cv: HTMLCanvasElement, private gl: WebGL2RenderingContext, private kit: NonNullable<ReturnType<typeof make>>, private show: (s: Map<string, Spot>) => void, lost: () => void) {
+		const gone = (e: Event) => { e.preventDefault(); if (!this.over) { this.over = true; cancelAnimationFrame(this.raf); lost() } }; cv.addEventListener('webglcontextlost', gone)
 		const seen = new IntersectionObserver(([e]) => { this.seen = e.isIntersecting; this.wake() }), size = new ResizeObserver(() => this.wake()); seen.observe(cv); size.observe(cv); document.addEventListener('visibilitychange', this.wake)
-		this.stopWatch = () => { seen.disconnect(); size.disconnect(); document.removeEventListener('visibilitychange', this.wake) }
+		this.stopWatch = () => { cv.removeEventListener('webglcontextlost', gone); seen.disconnect(); size.disconnect(); document.removeEventListener('visibilitychange', this.wake) }
 	}
-	static on(cv: HTMLCanvasElement, show: (s: Map<string, Spot>) => void) {
+	static on(cv: HTMLCanvasElement, show: (s: Map<string, Spot>) => void, lost: () => void) {
 		const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
-		const kit = gl && make(gl); return gl && kit ? new Land(cv, gl, kit, show) : null
+		const kit = gl && make(gl); return gl && kit ? new Land(cv, gl, kit, show, lost) : null
 	}
 	set(p: Place[]) { this.places = p.slice(0, MOST); this.wake() }
 	wake = () => { if (!this.raf && !this.over && this.seen && !document.hidden) this.raf = requestAnimationFrame(this.frame) }

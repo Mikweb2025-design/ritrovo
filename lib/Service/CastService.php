@@ -32,7 +32,7 @@ class CastService {
 	/** @return array<string,true> the members who always speak: those who run the room and those chosen for it */
 	public function hosts(array $room): array {
 		$out = [];
-		foreach ($this->db->all('rtv_members', ['room_id' => $room['id']]) as $m) {
+		foreach ($this->db->people($room['id']) as $m) {
 			if ($m['role'] !== 'member' || $m['speaks'] === 1) {
 				$out[$m['uid']] = true;
 			}

@@ -251,6 +251,8 @@
 .rtv-tile .ring { position: absolute; inset: 0; z-index: 1; border-radius: inherit; overflow: hidden; padding: 3px; pointer-events: none; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: rtv-ringin .35s; }
 .rtv-tile .ring i { position: absolute; left: 50%; top: 50%; width: 175%; aspect-ratio: 1; transform: translate(-50%, -50%); background: conic-gradient(#ffc65c, #ff6b5e, #b98cff, #3fe0d0, #ffc65c); animation: rtv-turn 4s linear infinite; will-change: transform; }
 .rtv-tile.screen .ring { display: none; }
+/* Something that turns without end keeps the whole picture busy. On a phone the coloured ring stands still. */
+@media (pointer: coarse), (max-width: 800px) { .rtv-tile .ring i { animation: none; will-change: auto; } }
 @media (max-width: 800px) { .rtv-tile .ring i { width: 215%; } }
 @media (prefers-reduced-motion: reduce) { .rtv-tile .ring i { animation: none; } }
 .rtv-tile .nm { background: linear-gradient(#1b1d3dcc, #0b0c1cd9); box-shadow: inset 0 0 0 1px #ffffff1f; z-index: 2; }

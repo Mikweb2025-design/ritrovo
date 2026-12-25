@@ -73,16 +73,19 @@ class RiteService {
 		$this->db->bump($room['id']);
 	}
 
-	/** Reads what was said so far and pours. Whoever asks, one look serves everybody. */
-	public function look(array $room, array $call): void {
+	/** Reads what was said so far and pours. Whoever asks, one look serves everybody. False: not yet, ask again. */
+	public function look(array $room, array $call): bool {
 		$ai = $this->ai->forText();
 		if ($ai === null || (string)$call['grail'] === '' || $call['grail_won'] > 0 || $call['transcript'] !== 1) {
 			throw new Refused('not_now', 409);
 		}
 		$lines = array_values(array_filter($this->db->all('rtv_lines', ['call_id' => $call['id'], 'state' => ['ok', 'draft', 'better']], 'at', true, 400), fn ($l) => $l['body'] !== ''));
 		$newest = $lines ? max(array_column($lines, 'id')) : 0;
-		if ($newest <= $call['grail_line'] || $this->db->update('rtv_calls', ['grail_at' => time()], ['id' => $call['id'], 'grail_at' => ['<', time() - self::REST]]) !== 1) {
-			return;
+		if ($newest <= $call['grail_line']) {
+			return true;
+		}
+		if ($this->db->update('rtv_calls', ['grail_at' => time()], ['id' => $call['id'], 'grail_at' => ['<', time() - self::REST]]) !== 1) {
+			return false; // somebody else is looking or has just done so; what came after that still waits
 		}
 		$said = '';
 		foreach ($lines as $l) { // from the end backwards, as much as fits
@@ -103,10 +106,10 @@ class RiteService {
 			$x = json_decode(substr($raw, (int)strpos($raw, '{'), max(0, (int)strrpos($raw, '}') - (int)strpos($raw, '{') + 1)), true);
 		} catch (\Throwable $e) {
 			$this->logger->info('Round Table could not look into the grail', ['app' => 'roundtable', 'exception' => $e]);
-			return;
+			return true;
 		}
 		if (!is_array($x) || !is_numeric($x['fill'] ?? null)) {
-			return;
+			return true;
 		}
 		$fill = (int)max(0, min(100, (float)$x['fill']));
 		// It may sink when an agreement falls apart, but it does not tremble.
@@ -114,6 +117,7 @@ class RiteService {
 		// Only if nobody has set another goal in the meantime.
 		$this->db->update('rtv_calls', ['grail_fill' => $fill, 'grail_left' => is_string($x['left'] ?? null) ? RoomService::clean($x['left'], 200) : '', 'grail_line' => $newest], ['id' => $call['id'], 'grail' => $call['grail'], 'grail_won' => 0]);
 		$this->db->bump($room['id']);
+		return true;
 	}
 
 	public function lay(array $room, array $call, Actor $me, int $momentId): void {

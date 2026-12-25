@@ -62,9 +62,9 @@ class RiteController extends Base {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 40, period: 300)]
 	public function look(string $token): JSONResponse {
-		return $this->answer(function () use ($token): void {
+		return $this->answer(function () use ($token): array {
 			[$room] = $this->access->member($token);
-			$this->rites->look($room, $this->call($room));
+			return ['looked' => $this->rites->look($room, $this->call($room))];
 		});
 	}
 
@@ -180,10 +180,10 @@ class RiteController extends Base {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 40, period: 300)]
 	public function realm(string $token): JSONResponse {
-		return $this->answer(function () use ($token): void {
+		return $this->answer(function () use ($token): array {
 			[$room] = $this->access->member($token);
 			$call = $this->meetings->call($room);
-			$this->realm->look($room, $call !== null && $call['transcript'] > 0 ? $call : $this->db->one('rtv_calls', ['room_id' => $room['id'], 'transcript' => [1, 2]], 'id', true));
+			return ['looked' => $this->realm->look($room, $call !== null && $call['transcript'] > 0 ? $call : $this->db->one('rtv_calls', ['room_id' => $room['id'], 'transcript' => [1, 2]], 'id', true))];
 		});
 	}
 }

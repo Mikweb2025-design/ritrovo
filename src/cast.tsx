@@ -20,7 +20,7 @@ export function Cheers({ call }: { call: Call }) {
 	return <div class="rtv-cheers" aria-hidden="true">{call.flyers.filter((f) => !on.has(f.sid)).map((f) => <i key={f.id} style={{ '--x': (f.id * 53) % 100, '--s': 0.8 + (f.id * 7 % 5) / 6, '--d': `${2.4 + (f.id * 3 % 5) / 6}s` } as any}>{f.emoji}</i>)}</div>
 }
 
-export const OnAir = ({ cast, now, rest }: { cast: Cast, now: number, rest?: string }) => <span class={'rtv-onair' + (cast.live ? ' on' : '')} role="status"><i />{cast.live ? <><b>{t('LIVE')}</b><time>{clock(Math.max(0, now - cast.since))}</time></> : <b>{rest ?? t('Backstage')}</b>}<em title={n('%n person is watching', '%n people are watching', cast.watching)}><Icon name="people" /><span key={cast.watching}>{cast.watching}</span></em></span>
+export const OnAir = ({ cast, now, rest }: { cast: Cast, now: number, rest?: string }) => <span class={'rtv-onair' + (cast.live ? ' on' : '')}><i />{cast.live ? <><b role="status">{t('LIVE')}</b><time>{clock(Math.max(0, now - cast.since))}</time></> : <b role="status">{rest ?? t('Backstage')}</b>}<em title={n('%n person is watching', '%n people are watching', cast.watching)}><Icon name="people" /><span key={cast.watching}>{cast.watching}</span></em></span>
 
 /** The question everybody is looking at. */
 export function OnScreen({ cast, conn, all }: { cast: Cast, conn: RoomConn, all?: boolean }) {

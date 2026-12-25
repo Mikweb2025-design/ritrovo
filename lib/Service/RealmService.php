@@ -38,16 +38,19 @@ class RealmService {
 		return is_array($x) ? array_values($x) : [];
 	}
 
-	/** Reads what is new and draws it in. Whoever asks, one look serves everybody. */
-	public function look(array $room, ?array $call): void {
+	/** Reads what is new and draws it in. Whoever asks, one look serves everybody. False: not yet, ask again. */
+	public function look(array $room, ?array $call): bool {
 		$ai = $this->ai->forText();
 		if ($ai === null || $call === null || $call['transcript'] === 0) {
 			throw new Refused('not_now', 409);
 		}
 		$lines = array_values(array_filter($this->db->all('rtv_lines', ['call_id' => $call['id'], 'state' => ['ok', 'draft', 'better']], 'id', true, 400), fn ($l) => $l['body'] !== ''));
 		$newest = $lines ? $lines[0]['id'] : 0;
-		if ($newest <= $call['realm_line'] || $this->db->update('rtv_calls', ['realm_at' => time()], ['id' => $call['id'], 'realm_at' => ['<', time() - self::REST]]) !== 1) {
-			return;
+		if ($newest <= $call['realm_line']) {
+			return true;
+		}
+		if ($this->db->update('rtv_calls', ['realm_at' => time()], ['id' => $call['id'], 'realm_at' => ['<', time() - self::REST]]) !== 1) {
+			return false; // somebody else is looking or has just done so; what came after that still waits
 		}
 		$said = '';
 		$known = [];
@@ -81,6 +84,7 @@ class RealmService {
 		$new = self::merge($old, $x['places'], $known);
 		$this->db->update('rtv_calls', ['realm' => json_encode($new, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'realm_line' => $newest, 'realm_at' => time() - self::REST + self::PAUSE], ['id' => $call['id'], 'realm_line' => $call['realm_line']]);
 		$this->db->bump($room['id']);
+		return true;
 	}
 
 	/** What a machine wrote is only taken where it makes sense. Known places stay where they are; none is ever lost. @param array<int,bool> $lines */

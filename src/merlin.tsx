@@ -33,11 +33,11 @@ export function useMerlin(call: Call, conn: RoomConn, s: State, group: number) {
 			if (!on || !conn.member || group || !s.call?.transcript || hit || busy.current || document.hidden || Date.now() < next.current) return
 			const fresh = s.speech.lines.filter((l) => l.id > upTo.current), size = fresh.reduce((n, l) => n + l.body.length, 0)
 			if (size < 30) return
-			busy.current = true; upTo.current = Math.max(...fresh.map((l) => l.id)); next.current = Date.now() + PAUSE + Math.random() * 2500
+			const was = upTo.current; busy.current = true; upTo.current = Math.max(...fresh.map((l) => l.id)); next.current = Date.now() + PAUSE + Math.random() * 2500
 			try {
 				const r = (await conn.api('POST', '/memory', { not: shown.current.slice(-300) })).hit as Memory | null
 				if (r && !now.current.hit) { shown.current.push(r.id); setHit(r) }
-			} catch { next.current = Date.now() + REST } finally { busy.current = false }
+			} catch (e) { if ((e as any)?.key === 'later') { upTo.current = was; next.current = Date.now() + 5000 } else next.current = Date.now() + REST } finally { busy.current = false }
 		}, 1500)
 		return () => { off(); clearInterval(i) }
 	}, [call])
@@ -91,7 +91,7 @@ export function Orb({ storm = false, beat = 0 }: { storm?: boolean, beat?: numbe
 	useEffect(() => { born.current = 1 }, [beat])
 	useEffect(() => {
 		let now = 0
-		const x = surface(cv.current!, ORB, ({ gl, u, dt }) => { now += (+want.current - now) * Math.min(1, dt * 3); born.current *= Math.exp(-dt * 1.7); gl.uniform1f(u('storm'), now); gl.uniform1f(u('birth'), born.current) }, { fps: 40 })
+		const x = surface(cv.current!, ORB, ({ gl, u, dt }) => { now += (+want.current - now) * Math.min(1, dt * 3); born.current *= Math.exp(-dt * 1.7); gl.uniform1f(u('storm'), now); gl.uniform1f(u('birth'), born.current) }, { fps: 40, lost: () => setFlat(true) })
 		if (!x) setFlat(true)
 		return () => x?.stop()
 	}, [])

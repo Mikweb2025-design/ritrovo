@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.28.2 – 2026-12-25
+
+Fixed
+- Removing the video link from a saved calendar event could call off the meeting and delete its room. Now only the link goes
+- Error messages were hidden behind an open window, for example while planning a meeting. They lie on top now
+- Typing a name quickly and pressing Enter could invite somebody else with a similar name
+- Word files: moved sentences were missing when changes were tracked, and white headings on a coloured bar could not be seen
+- A Markdown file with an endless row of backticks no longer stops the page
+- A joust can go on when the one who called for it has left
+- Tasks of somebody who has left a room are free again, and their video messages that were not shown yet go with them
+- Scrolls of the herald no longer get stuck on the way, and two people can not renew the same decision twice
+- The end of a conversation also reaches the realm map and the grail
+- Administrators: a media server address without “https://” no longer erases the setting, and saving no longer forgets the speech recognition that was chosen
+- Screen readers: clocks no longer talk every second, chosen names are announced, and a sticky note can be placed with the keyboard
+
+Faster
+- The list of conversations no longer reads the whole history of every room
+- Phones with a background start with a picture they can keep up with, and a graphics card that falls behind is noticed
+- Less work for screen, battery and server during a call: colours behind the pictures, rings around speakers, statistics
+- When everybody's window asks Merlin at the same time, the AI service is asked once
+
 ## 0.28.1 – 2026-12-25
 
 Calls

@@ -16,7 +16,7 @@ export const count = (n: number, how: string) => (/Roman$/.test(how) && !(n > 0 
 
 // ---------------------------------------------------------------- Word
 
-interface Look { run: Partial<Run>, h?: number, align?: string, num?: [string, number], base?: string }
+interface Look { run: Partial<Run>, h?: number, align?: string, fill?: string, num?: [string, number], base?: string }
 export async function word(z: Zip, pics: Pictures, few = false): Promise<Paper> {
 	const main = 'word/document.xml', d = await z.xml(main); if (!d) throw new Error('no document')
 	const [rel, sd, nd] = await Promise.all([relations(z, main), z.xml('word/styles.xml'), z.xml('word/numbering.xml')])
@@ -36,9 +36,9 @@ export async function word(z: Zip, pics: Pictures, few = false): Promise<Paper> 
 	for (const s of all(sd, 'style')) {
 		if (yes(at(s, 'default')) && at(s, 'type') === 'paragraph') usual = at(s, 'styleId') ?? usual
 		const p = kid(s, 'pPr'), name = at(kid(s, 'name'), 'val') ?? '', lvl = num(at(kid(p, 'outlineLvl'), 'val')), m = name.match(/^heading (\d)/i)
-		styles.set(at(s, 'styleId') ?? '', { run: look(kid(s, 'rPr')), h: m ? +m[1] : /^title$/i.test(name) ? 1 : lvl !== undefined && lvl < 9 ? lvl + 1 : undefined, align: at(kid(p, 'jc'), 'val'), num: list(p), base: at(kid(s, 'basedOn'), 'val') })
+		styles.set(at(s, 'styleId') ?? '', { run: look(kid(s, 'rPr')), h: m ? +m[1] : /^title$/i.test(name) ? 1 : lvl !== undefined && lvl < 9 ? lvl + 1 : undefined, align: at(kid(p, 'jc'), 'val'), fill: hex(at(kid(p, 'shd'), 'fill')), num: list(p), base: at(kid(s, 'basedOn'), 'val') })
 	}
-	const whole = (id?: string, deep = 0): Look => { const s = id ? styles.get(id) : undefined; if (!s || deep > 12) return { run: {} }; const b = whole(s.base, deep + 1); return { run: { ...b.run, ...s.run }, h: s.h ?? b.h, align: s.align ?? b.align, num: s.num ?? b.num } }
+	const whole = (id?: string, deep = 0): Look => { const s = id ? styles.get(id) : undefined; if (!s || deep > 12) return { run: {} }; const b = whole(s.base, deep + 1); return { run: { ...b.run, ...s.run }, h: s.h ?? b.h, align: s.align ?? b.align, fill: s.fill ?? b.fill, num: s.num ?? b.num } }
 	const plan = new Map<string, Map<number, { how: string, text: string, from: number }>>(), nums = new Map<string, string>(), seen = new Map<string, number[]>()
 	for (const a of all(nd, 'abstractNum')) plan.set(at(a, 'abstractNumId') ?? '', new Map(kids(a, 'lvl').map((l) => [num(at(l, 'ilvl')) ?? 0, { how: at(kid(l, 'numFmt'), 'val') ?? 'bullet', text: at(kid(l, 'lvlText'), 'val') ?? '', from: Math.max(0, Math.min(1e6, num(at(kid(l, 'start'), 'val')) ?? 1)) }])))
 	const anew = new Map<string, Map<number, number>>(), begun = new Set<string>()
@@ -58,7 +58,7 @@ export async function word(z: Zip, pics: Pictures, few = false): Promise<Paper> 
 	async function runs(p: Element, st: Partial<Run>, out: Run[], href?: string, sheet?: () => void) {
 		for (const e of kids(p)) {
 			if (e.localName === 'hyperlink') await runs(e, st, out, web(rel.get(at(e, 'id') ?? '')?.to), sheet)
-			else if (['ins', 'smartTag', 'fldSimple', 'sdt', 'sdtContent'].includes(e.localName)) await runs(e, st, out, href, sheet)
+			else if (['ins', 'moveTo', 'smartTag', 'fldSimple', 'sdt', 'sdtContent'].includes(e.localName)) await runs(e, st, out, href, sheet)
 			else if (e.localName === 'r') {
 				const rp = kid(e, 'rPr'), f: Partial<Run> = { ...st, ...whole(at(kid(rp, 'rStyle'), 'val')).run, ...look(rp), href }
 				for (const x of [...kids(e), ...kids(kid(e, 'AlternateContent', 'Choice'))]) switch (x.localName) {
@@ -79,7 +79,7 @@ export async function word(z: Zip, pics: Pictures, few = false): Promise<Paper> 
 	}
 	async function para(p: Element, into: Block[] | null): Promise<void> {
 		const pp = kid(p, 'pPr'), st = whole(at(kid(pp, 'pStyle'), 'val') ?? usual), li = list(pp) ?? st.num, m = li && mark(li)
-		const make = (): Para => ({ k: 'p', runs: [], h: st.h, align: at(kid(pp, 'jc'), 'val') ?? st.align, li: m, lvl: li?.[1] })
+		const make = (): Para => ({ k: 'p', runs: [], h: st.h, align: at(kid(pp, 'jc'), 'val') ?? st.align, li: m, lvl: li?.[1], fill: hex(at(kid(pp, 'shd'), 'fill')) ?? st.fill })
 		if (on(kid(pp, 'pageBreakBefore'))) cut()
 		let o = make(); const first = o, put = () => (into ?? pages[pages.length - 1]).push(o)
 		const rs: Run[] = []
@@ -104,7 +104,7 @@ export async function word(z: Zip, pics: Pictures, few = false): Promise<Paper> 
 					t.rows.push({ cells })
 				}
 				depth--
-			} else if (['sdt', 'sdtContent', 'ins', 'customXml'].includes(x.localName)) await walk(x, into)
+			} else if (['sdt', 'sdtContent', 'ins', 'moveTo', 'customXml'].includes(x.localName)) await walk(x, into)
 		}
 	}
 	const body = kid(d.documentElement, 'body'); if (body) await walk(body, null)
@@ -151,6 +151,7 @@ export async function excel(z: Zip, lang: string, few = false): Promise<Paper> {
 	const root = st?.documentElement, forms = new Map(all(kid(root, 'numFmts'), 'numFmt').map((f) => [num(at(f, 'numFmtId')) ?? 0, at(f, 'formatCode') ?? '']))
 	const fonts = kids(kid(root, 'fonts'), 'font').map((f) => ({ b: on(kid(f, 'b')) || undefined, i: on(kid(f, 'i')) || undefined, color: hex(at(kid(f, 'color'), 'rgb')?.slice(-6)) })), fills = kids(kid(root, 'fills'), 'fill').map((f) => hex(at(kid(f, 'patternFill', 'fgColor'), 'rgb')?.slice(-6)))
 	const looks = kids(kid(root, 'cellXfs'), 'xf').map((x) => ({ f: ((id) => forms.get(id) ?? BUILT[id] ?? 'General')(num(at(x, 'numFmtId')) ?? 0), ...fonts[num(at(x, 'fontId')) ?? 0], fill: fills[num(at(x, 'fillId')) ?? 0], align: at(kid(x, 'alignment'), 'horizontal') }))
+	for (const l of looks) if (!l.fill && l.color && /^#?f[a-f\d]f[a-f\d]f[a-f\d]$/i.test(l.color)) l.color = undefined // white on a ground that is not known here would be nothing at all
 	const old = ['1', 'true'].includes(at(kid(d.documentElement, 'workbookPr'), 'date1904') ?? '') ? 1462 : 0, sheets: Grid[] = [], ROW = few ? 16 : ROWS
 	for (const s of all(d, 'sheet').filter((s) => !/hidden/i.test(at(s, 'state') ?? '')).slice(0, few ? 1 : 40)) {
 		const to = rel.get(at(s, 'id') ?? '')?.to, x = to ? await z.xml(to) : null, g: Grid = { name: at(s, 'name') ?? '', cols: [], rows: [], more: false }; if (!x) continue

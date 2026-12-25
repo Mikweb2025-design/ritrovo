@@ -9,6 +9,7 @@ namespace OCA\RoundTable\Listener;
 
 use OCA\RoundTable\Service\Db;
 use OCA\RoundTable\Service\RoomService;
+use OCA\RoundTable\Service\SpeechService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserDeletedEvent;
@@ -18,6 +19,7 @@ class UserDeletedListener implements IEventListener {
 	public function __construct(
 		private Db $db,
 		private RoomService $rooms,
+		private SpeechService $speech,
 	) {
 	}
 
@@ -37,6 +39,7 @@ class UserDeletedListener implements IEventListener {
 		$this->db->delete('rtv_shards', ['actor' => $uid]);
 		$this->db->delete('rtv_coins', ['actor' => $uid]);
 		$this->db->delete('rtv_scrolls', ['who' => $uid]);
+		$this->db->delete('rtv_chairs', ['answer_to' => array_column($this->db->all('rtv_chairs', ['uid' => $uid]), 'id')]);
 		$this->db->delete('rtv_chairs', ['uid' => $uid]);
 		$this->db->delete('rtv_sessions', ['actor' => $uid]);
 		$this->db->update('rtv_points', ['owner' => ''], ['owner' => $uid]);
@@ -44,6 +47,7 @@ class UserDeletedListener implements IEventListener {
 		foreach ($this->db->all('rtv_rooms', ['owner' => $uid]) as $room) {
 			$next = $this->db->one('rtv_members', ['room_id' => $room['id'], 'role' => 'moderator']) ?? $this->db->one('rtv_members', ['room_id' => $room['id']]);
 			if ($next === null) {
+				$this->speech->forgetRoom($room['id']);
 				$this->rooms->delete($room);
 				continue;
 			}

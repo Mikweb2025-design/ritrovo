@@ -75,6 +75,15 @@ class JoustService {
 		$this->db->bump($room['id']);
 	}
 
+	/** Whoever called for it, and moderators. When that one has gone, anybody at the table: otherwise it would stand there until the call ends. */
+	private function leads(array $room, array $j, Actor $me): bool {
+		if ($j['actor'] === $me->id || $me->isModerator()) {
+			return true;
+		}
+		$table = $this->rites->table($room);
+		return isset($table[$me->id]) && !isset($table[$j['actor']]);
+	}
+
 	/** Goes on although somebody has not chosen. For whoever called for it, and for moderators. */
 	public function next(array $room, array $call, Actor $me, int $id, string $state): void {
 		$this->rites->seated($room, $me);
@@ -82,7 +91,7 @@ class JoustService {
 		if ($j['state'] !== $state) {
 			throw new Refused('not_now', 409);
 		}
-		if ($j['actor'] !== $me->id && !$me->isModerator()) {
+		if (!$this->leads($room, $j, $me)) {
 			throw new Refused('not_allowed', 403);
 		}
 		if (!array_filter($this->db->all('rtv_lances', ['joust_id' => $id]), fn ($l) => $l['before_side'] > 0 || $l['after_side'] > 0)) {
@@ -94,7 +103,7 @@ class JoustService {
 	public function drop(array $room, array $call, Actor $me, int $id): void {
 		$this->rites->seated($room, $me);
 		$j = $this->running($call, $id);
-		if ($j['actor'] !== $me->id && !$me->isModerator()) {
+		if (!$this->leads($room, $j, $me)) {
 			throw new Refused('not_allowed', 403);
 		}
 		if ($this->db->update('rtv_calls', ['jousting' => 0], ['id' => $call['id'], 'jousting' => $id]) === 1) {
@@ -187,7 +196,7 @@ class JoustService {
 		$whys = $j['state'] === 'first' ? [] : array_map(fn ($l) => ['side' => $l['before_side'], 'why' => (string)$l['why']], array_filter($lances, fn ($l) => (string)$l['why'] !== '' && $l['before_side'] > 0));
 		// In the order of the words, so that the order tells nobody who wrote what.
 		usort($whys, fn ($x, $y) => strcmp($x['why'], $y['why']));
-		return ['id' => $j['id'], 'state' => $j['state'], 'a' => (string)$j['side_a'], 'b' => (string)$j['side_b'], 'by' => (string)$j['actor_name'], 'mayGo' => $j['state'] !== 'done' && ($j['actor'] === $me->id || $me->isModerator()),
+		return ['id' => $j['id'], 'state' => $j['state'], 'a' => (string)$j['side_a'], 'b' => (string)$j['side_b'], 'by' => (string)$j['actor_name'], 'mayGo' => $j['state'] !== 'done' && $this->leads($room, $j, $me),
 			'first' => $mine['before_side'] ?? 0, 'second' => $mine['after_side'] ?? 0, 'why' => (string)($mine['why'] ?? ''), 'whys' => $whys,
 			'chose' => count(array_filter($lances, fn ($l) => $l[$side] > 0 && isset($table[$l['actor']]))), 'of' => count($table),
 			'end' => $j['state'] === 'done' ? self::count($lances) : null];

@@ -1,6 +1,6 @@
 /** What a document is made of here. Only text, numbers and pictures come out of a file; nothing of it can run. */
 export interface Run { t: string, b?: boolean, i?: boolean, u?: boolean, s?: boolean, size?: number, color?: string, mark?: string, href?: string, img?: string, w?: number, sup?: 1 | -1 }
-export interface Para { k: 'p', runs: Run[], h?: number, align?: string, li?: string, lvl?: number }
+export interface Para { k: 'p', runs: Run[], h?: number, align?: string, li?: string, lvl?: number, fill?: string }
 export interface Table { k: 't', rows: { cells: { body: Block[], span?: number, down?: number, fill?: string }[] }[] }
 export type Block = Para | Table | { k: 'break' }
 export interface Cell { v: string, num?: boolean, b?: boolean, i?: boolean, fill?: string, color?: string, span?: number, down?: number, gone?: boolean, align?: string }

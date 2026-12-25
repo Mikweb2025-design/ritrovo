@@ -105,6 +105,7 @@ void main() {
 		float d = round_ > .5 ? length(q) - h.x : length(max(abs(q) - h + 20., 0.)) - 20.;
 		if (d < -14.) continue;
 		float reach = 46. + 150. * v;
+		if (d > reach * 6.) continue; // too far away to see its light
 		vec3 f = haze(i, (round_ > .5 ? normalize(q + .001) * .8 : q / (h + max(d, 0.) * .8)) * .5 + .5);
 		f = mix(vec3(dot(f, vec3(.3, .59, .11))), f, 1.5);
 		c += max(f, 0.) * exp(-max(d, 0.) / reach) * (.33 + .5 * v) * (world == 0 ? 1. : .42);
@@ -169,7 +170,7 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 		const m = { ...now.current }
 		let loud = 0, talk = 0, moving = 0
 		const rects: DOMRect[] = []; let whole = cv.getBoundingClientRect(), hung: HTMLElement[] = []
-		let tex: WebGLTexture | null = null, drawn = 0
+		let tex: WebGLTexture | null = null, drawn = 0, tinted = -1, many = -1
 		const s = surface(cv, AIR, ({ gl, u, dt, time }) => {
 			if (!tex) {
 				tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex)
@@ -183,6 +184,8 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 			const ask = fresh || time < moving
 			if (ask) { hung = (get.current.lamps?.() ?? []).slice(0, LAMPS); whole = cv.getBoundingClientRect() }
 			const els = hung, o = whole
+			// The colour of a picture changes slowly; three times a second is plenty.
+			const tint = fresh && (time - tinted > 0.3 || many !== els.length)
 			els.forEach((el, i) => {
 				const was = rects[i], r = ask || !was ? el.getBoundingClientRect() : was, v = parseFloat(el.style.getPropertyValue('--v')) || 0
 				if (was && Math.abs(was.left - r.left) + Math.abs(was.top - r.top) + Math.abs(was.width - r.width) > 1) moving = time + 0.4
@@ -190,12 +193,13 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 				soft[i] += (v - soft[i]) * (v > soft[i] ? 0.5 : 0.1)
 				box.set([r.left - o.left + r.width / 2, r.top - o.top + r.height / 2, r.width / 2, r.height / 2], i * 4)
 				lamp.set([soft[i], Math.abs(r.width - r.height) < 2 && r.width < 400 ? 1 : 0], i * 2)
-				if (!fresh) return
+				if (!tint) return
 				const vid = el.querySelector('video'), pic = vid && !vid.hidden && vid.readyState > 1 ? vid : el.querySelector('img')
 				pen.fillStyle = '#4a4fa6'; pen.fillRect(i * CELL, 0, CELL, CELL)
 				if (pic) { const W = (pic as HTMLVideoElement).videoWidth || (pic as HTMLImageElement).naturalWidth || 1, H = (pic as HTMLVideoElement).videoHeight || (pic as HTMLImageElement).naturalHeight || 1, q = Math.min(W, H); try { pen.drawImage(pic, (W - q) / 2, (H - q) / 2, q, q, i * CELL, 0, CELL, CELL) } catch { /* not ready yet */ } }
 			})
-			if (fresh && els.length) { drawn = time; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, small) }
+			if (fresh) drawn = time
+			if (tint && els.length) { tinted = time; many = els.length; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, small) }
 			let top = 0; for (let i = 0; i < els.length; i++) top = Math.max(top, soft[i]); loud += (Math.min(1, top * 1.6) - loud) * (1 - Math.exp(-3 * dt)); if (top > 0.04) talk = performance.now()
 			gl.uniform1i(u('world'), WORLDS.indexOf(get.current.world)); gl.uniform1f(u('loud'), loud); gl.uniform1i(u('count'), els.length); gl.uniform4fv(u('box'), box); gl.uniform2fv(u('lamp'), lamp)
 			gl.uniform1f(u('phase'), m.phase); gl.uniform1f(u('late'), m.late); gl.uniform1f(u('ring'), m.ring)

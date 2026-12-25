@@ -36,7 +36,7 @@
 .rtv .dot { position: absolute; top: -3px; inset-inline-end: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--coral); color: #2b0500; font: 700 11.5px/19px var(--font-face), sans-serif; text-align: center; }
 .rtv-wait { width: 44px; height: 44px; margin: 60px auto; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8, var(--lamp) 60%); animation: rtv-breathe 1.6s ease-in-out infinite; }
 @keyframes rtv-breathe { 50% { transform: scale(.72); opacity: .6; } }
-.rtv-toasts { position: fixed; inset-inline: 0; bottom: 104px; display: grid; justify-items: center; gap: 8px; pointer-events: none; z-index: 9000; } .rtv .rtv-toasts p { background: #0b0c1c; color: #fff; padding: 10px 18px; border-radius: 20px; box-shadow: 0 6px 24px #0006; animation: rtv-up .3s var(--ease); max-width: 90vw; }
+.rtv-toasts { position: fixed; inset: auto 0 104px; width: 100%; height: auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; color: inherit; display: grid; justify-items: center; gap: 8px; pointer-events: none; z-index: 9000; } .rtv-toasts[popover]:not(:popover-open) { display: none; } .rtv .rtv-toasts p { background: #0b0c1c; color: #fff; padding: 10px 18px; border-radius: 20px; box-shadow: 0 6px 24px #0006; animation: rtv-up .3s var(--ease); max-width: 90vw; }
 .rtv-off { position: absolute; bottom: 12px; inset-inline-start: 50%; transform: translateX(-50%); background: var(--coral); color: #2b0500; padding: 6px 16px; border-radius: 16px; z-index: 50; }
 @keyframes rtv-up { from { transform: translateY(14px); opacity: 0; } }
 .rtv.rtv-top { display: contents; }
@@ -589,3 +589,6 @@ dialog.rtv-read { width: 100vw; height: 100dvh; max-width: none; max-height: non
 .rtv-off.out { position: fixed; display: flex; align-items: center; gap: 12px; z-index: 12000; max-width: calc(100vw - 24px); }
 /* A call fills the window: what lies under it need not be drawn, thirty times a second and seen by nobody. */
 .rtv.under { content-visibility: hidden; }
+
+@media (pointer: coarse), (max-width: 800px) { .rtv-t3 .flame { animation-iteration-count: 4; } }
+.rtv-heard { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

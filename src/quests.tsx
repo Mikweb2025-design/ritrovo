@@ -74,7 +74,7 @@ export function QuestHall({ s, conn, group, away, setAway }: { s: State, conn: R
 				R.set([b.left - o.left, b.top - o.top, b.width, b.height], i * 4); S.set([w.done, w.drop, w.open, w.spark], i * 4)
 			})
 			gl.uniform4fv(u('r'), R); gl.uniform4fv(u('s'), S); gl.uniform1i(u('count'), els.length)
-		}, { fps: 36, scale: () => Math.min(1.25, devicePixelRatio || 1) })
+		}, { fps: 36, lost: () => setFlat(true), scale: () => Math.min(1.25, devicePixelRatio || 1) })
 		if (!x) setFlat(true)
 		return () => { x?.stop(); brush.current = null }
 	}, [on])

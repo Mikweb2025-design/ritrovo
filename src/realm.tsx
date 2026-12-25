@@ -34,7 +34,7 @@ export function Realm({ s, conn, call, close }: { s: State, conn: RoomConn, call
 		}
 	}
 	useEffect(() => {
-		const x = land.current = Land.on(cv.current!, show); if (!x) setFlat(true)
+		const x = land.current = Land.on(cv.current!, show, () => setFlat(true)); if (!x) setFlat(true)
 		root.current?.focus()
 		return () => { x?.stop(); land.current = null }
 	}, [])
@@ -46,7 +46,7 @@ export function Realm({ s, conn, call, close }: { s: State, conn: RoomConn, call
 			const s = now.current, last = s.speech.lines[s.speech.lines.length - 1]?.id ?? 0
 			if (!s.realm.can || !conn.member || document.hidden || last <= upTo.current || Date.now() < next.current) return
 			upTo.current = last; next.current = Date.now() + 21000 + Math.random() * 5000; setBusy(true)
-			try { await conn.api('POST', '/realm'); await conn.refresh() } catch { next.current = Date.now() + 60000; upTo.current = 0 }
+			try { if ((await conn.api('POST', '/realm')).looked === false) upTo.current = 0; await conn.refresh() } catch { next.current = Date.now() + 60000; upTo.current = 0 }
 			setBusy(false)
 		}
 		void look(); const i = setInterval(look, 2000); return () => clearInterval(i)

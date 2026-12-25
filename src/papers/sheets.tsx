@@ -10,9 +10,11 @@ function Runs({ list, unit = pt }: { list: Run[], unit?: (n: number) => string }
 	return <>{list.map((r, i) => (r.img ? <img key={i} src={r.img} alt={r.t} style={{ width: r.w ? unit(r.w) : undefined }} /> : r.href ? <a key={i} href={r.href} target="_blank" rel="noopener noreferrer" style={css(r, unit)}>{r.t}</a> : <span key={i} style={css(r, unit)}>{r.t}</span>))}</>
 }
 const SIDE: Record<string, string> = { center: 'center', ctr: 'center', right: 'end', end: 'end', r: 'end', both: 'justify', justify: 'justify', just: 'justify' }
+/** Word writes in white on a dark ground when no colour was chosen. */
+const dark = (c: string) => { const m = c.match(/[a-f\d]{2}/gi); return !!m && m.length >= 3 && parseInt(m[0], 16) * .3 + parseInt(m[1], 16) * .59 + parseInt(m[2], 16) * .11 < 110 }
 function P({ p, unit }: { p: Para, unit?: (n: number) => string }) {
 	const Tag = (p.h ? `h${Math.min(6, p.h)}` : 'p') as 'p'
-	return <Tag dir="auto" class={p.li !== undefined ? 'li' : undefined} style={{ textAlign: SIDE[p.align ?? ''] as any, '--lvl': p.lvl ?? 0 } as any}>{p.li !== undefined && <i class="m">{p.li}</i>}{p.runs.length ? <Runs list={p.runs} unit={unit} /> : <br />}</Tag>
+	return <Tag dir="auto" class={p.li !== undefined ? 'li' : undefined} style={{ textAlign: SIDE[p.align ?? ''] as any, '--lvl': p.lvl ?? 0, background: p.fill, color: p.fill && dark(p.fill) ? '#fff' : undefined } as any}>{p.li !== undefined && <i class="m">{p.li}</i>}{p.runs.length ? <Runs list={p.runs} unit={unit} /> : <br />}</Tag>
 }
 function T({ x }: { x: Table }) {
 	return <div class="tw"><table><tbody>{x.rows.map((r, i) => <tr key={i}>{r.cells.map((c, k) => <td key={k} colSpan={c.span} rowSpan={c.down} style={{ background: c.fill }}><Blocks list={c.body} /></td>)}</tr>)}</tbody></table></div>

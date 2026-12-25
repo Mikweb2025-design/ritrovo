@@ -49,13 +49,23 @@ class SettingsController extends Base {
 
 	/** Admins only: no NoAdminRequired attribute on purpose. */
 	#[PasswordConfirmationRequired]
-	public function save(bool $useTalk = true, string $stun = '', string $turnHost = '', ?string $turnSecret = null, string $hpbUrl = '', ?string $hpbSecret = null, string $live = ''): JSONResponse {
+	public function save(bool $useTalk = true, string $stun = '', string $turnHost = '', ?string $turnSecret = null, string $hpbUrl = '', ?string $hpbSecret = null, ?string $live = null): JSONResponse {
 		return $this->answer(function () use ($useTalk, $stun, $turnHost, $turnSecret, $hpbUrl, $hpbSecret, $live): void {
-			$this->config->setAppValueString('live_provider', mb_substr(trim($live), 0, 200));
+			// "cloud.example.org/…" means https, as everywhere else. What is no address at all must not silently throw away the working one.
+			$hpb = trim($hpbUrl);
+			if ($hpb !== '' && !str_contains($hpb, '://')) {
+				$hpb = 'https://' . $hpb;
+			}
+			if ($hpb !== '' && (!preg_match('#^(https?|wss?)://[^/\s]+#', $hpb) || preg_match('/\s/', $hpb))) {
+				throw new Refused('bad_address', 400);
+			}
+			if ($live !== null) { // the choice is only on the page while it matters
+				$this->config->setAppValueString('live_provider', mb_substr(trim($live), 0, 200));
+			}
 			$this->config->setAppValueBool('use_talk', $useTalk);
 			$this->config->setAppValueString('stun', trim($stun));
 			$this->config->setAppValueString('turn_host', trim($turnHost));
-			$this->config->setAppValueString('hpb_url', preg_match('#^(https?|wss?)://#', trim($hpbUrl)) ? preg_replace('#^ws#', 'http', trim($hpbUrl)) : '');
+			$this->config->setAppValueString('hpb_url', (string)preg_replace('#^ws#', 'http', $hpb));
 			// An empty field keeps the stored secret; the page never shows it.
 			if ($turnSecret) {
 				$this->config->setAppValueString('turn_secret', $turnSecret, sensitive: true);

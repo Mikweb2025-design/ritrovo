@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { hueOf, initials } from './logic'
 import { n, root, t } from './nc'
 
@@ -88,14 +88,25 @@ export function useNow(ms = 1000) {
 let toastFn: (s: string) => void = () => {}
 export const toast = (s: string) => toastFn(s)
 export function Toasts() {
-	const [list, set] = useState<{ id: number, s: string }[]>([])
+	const [list, set] = useState<{ id: number, s: string }[]>([]), at = useRef<HTMLDivElement>(null)
+	// An open dialog covers everything else on the page and silences it. As a popover, shown anew each time, a message lies on top;
+	// and those who listen hear it from inside the dialog.
+	useLayoutEffect(() => {
+		const e = at.current; if (!e?.showPopover) return
+		if (!list.length) { if (e.matches(':popover-open')) e.hidePopover(); return }
+		if (e.matches(':popover-open')) e.hidePopover()
+		e.showPopover()
+		const d = [...document.querySelectorAll('dialog[open]')].pop(); if (!d) return
+		const p = document.createElement('p'); p.className = 'rtv-heard'; p.setAttribute('role', 'alert'); d.append(p); const i = setTimeout(() => { p.textContent = list[list.length - 1].s }, 50)
+		return () => { clearTimeout(i); p.remove() }
+	}, [list])
 	useEffect(() => { let id = 0; toastFn = (s) => { const x = { id: ++id, s }; set((l) => [...l.slice(-2), x]); setTimeout(() => set((l) => l.filter((y) => y !== x)), 4200) } }, [])
-	return <div class="rtv-toasts" role="status">{list.map((x) => <p key={x.id}>{x.s}</p>)}</div>
+	return <div class="rtv-toasts" role="status" ref={at} popover={'showPopover' in HTMLElement.prototype ? 'manual' : undefined}>{list.map((x) => <p key={x.id}>{x.s}</p>)}</div>
 }
 
 const messages: Record<string, () => string> = {
 	signed_out: () => t('You were signed out. Please load the page again.'), offline: () => t('No connection. Trying again …'), bad_password: () => t('That password is not right.'), not_found: () => t('This room does not exist or is closed to you.'),
-	full: () => t('The room is full.'), between_two: () => t('This conversation belongs to two people. Start a group for more.'), bad_time: () => t('This time is already over.'), moderators_only: () => t('Only moderators can do that.'), round_running: () => t('A silent round is already running.'), file_gone: () => t('This file can not be opened any more. It may have been moved or deleted.'),
+	full: () => t('The room is full.'), between_two: () => t('This conversation belongs to two people. Start a group for more.'), bad_time: () => t('This time is already over.'), bad_address: () => t('This is not a web address.'), moderators_only: () => t('Only moderators can do that.'), round_running: () => t('A silent round is already running.'), file_gone: () => t('This file can not be opened any more. It may have been moved or deleted.'),
 	audience: () => t('This is only open to the people on stage.'), not_live: () => t('The livestream has not begun yet.'), chairs_full: () => t('There is no room for another video here. Take one back first.'), asks_wait: () => t('Three of your questions are still waiting. Give the hosts a moment.'), groups_running: () => t('First bring the groups back.'), cast_on: () => t('Groups do not work in a livestream.'),
 	no_ai: () => t('The AI gave no answer. Try again in a moment.'), nothing_said: () => t('Nothing was said or written down yet.'), no_translation: () => t('This can not be translated right now.'),
 	raven_what: () => t('Tell your raven what to listen for.'), horn_rest: () => t('The horn has just been blown for them. Give them a minute.'), sealed: () => t('This decision is sealed. Only a moderator can delete it.'), alone: () => t('A seal needs at least two people at the table.'), seal_running: () => t('Another decision is being sealed right now.'),

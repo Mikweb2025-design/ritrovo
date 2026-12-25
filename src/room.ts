@@ -117,6 +117,7 @@ export class RoomConn {
 	forget = false
 	private top = 0
 	private readTo = 0
+	private beats = 0
 	private line: Promise<unknown> = Promise.resolve()
 	private lively = 0
 	private drawn = 0
@@ -436,12 +437,12 @@ export class RoomConn {
 		if (this.closed || this.over || this.busy || !this.sid) return // not in yet
 		this.busy = true
 		try {
-			const visible = !document.hidden, read = visible && this.seen ? this.last : 0, ask = this.asking = { stop: new AbortController(), at: Date.now() }, dog = setTimeout(() => ask.stop.abort(new ApiError('offline', 0)), 25000)
+			const visible = !document.hidden, read = visible && this.seen && (this.last > this.readTo || this.beats++ % 10 === 0) ? this.last : 0, ask = this.asking = { stop: new AbortController(), at: Date.now() }, dog = setTimeout(() => ask.stop.abort(new ApiError('offline', 0)), 25000)
 			this.live.here = visible
 			const r = await this.api('POST', '/sync', { after: this.last, inCall: this.inCall, callId: this.inCall ? this.callId : 0, live: this.live, read }, ask.stop.signal).finally(() => { clearTimeout(dog); this.asking = null })
 			const was = this.error
 			this.error = ''
-			if (read > this.readTo) { this.readTo = read; dispatchEvent(new Event('rtv-chats')) }
+			if (read > this.readTo) { this.readTo = read; dispatchEvent(new CustomEvent('rtv-read', { detail: this.token })) }
 			this.reached = !!r.called
 			if (r.admitted && !this.admitted) { this.admitted = true; await this.refresh() }
 			if (r.admitted) {
@@ -465,7 +466,7 @@ export class RoomConn {
 			}
 			// Nothing new, nothing to draw. Only what shows the time wants a stroke now and then.
 			const as = JSON.stringify([this.sessions, this.reads, r.messages?.length ? this.last : 0, this.admitted, this.state?.cast, this.state?.tape])
-			if (was || this.inCall || as !== this.seenAs || Date.now() - this.drawn > 20000) { this.seenAs = as; this.drawn = Date.now(); this.emit() }
+			if (was || as !== this.seenAs || Date.now() - this.drawn > 20000) { this.seenAs = as; this.drawn = Date.now(); this.emit() }
 		} catch (e) {
 			const key = e instanceof ApiError ? e.key : (e as Error)?.name === 'AbortError' ? this.error : 'offline' // given up on purpose, the next one is already under way
 			if (key === 'join_first' && this.member) {

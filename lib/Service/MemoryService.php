@@ -9,6 +9,7 @@ namespace OCA\RoundTable\Service;
 
 use OCA\RoundTable\Exception\Refused;
 use OCP\ICacheFactory;
+use OCP\IMemcache;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -133,14 +134,25 @@ class MemoryService {
 		$ids = array_column($offer, 'id');
 		sort($ids);
 		$cache = $this->caches->createDistributed('roundtable-memory');
-		$key = md5($call['id'] . '|' . ($lines[0]['id'] ?? 0) . '|' . $said . '|' . implode(',', $ids) . '|' . implode('', array_column($offer, 'body')));
+		$key = md5($call['id'] . '|' . ($lines[0]['id'] ?? 0) . '|' . implode(',', $ids) . '|' . implode('', array_column($offer, 'body')));
 		$x = $cache->get($key);
+		// Everybody's window asks at about the same time. One asks the machine, the others wait a moment for what it says.
+		if (!is_array($x) && $cache instanceof IMemcache && !$cache->add($key . 'busy', 1, 25)) {
+			for ($i = 0; $i < 8 && !is_array($x); $i++) {
+				usleep(300000);
+				$x = $cache->get($key);
+			}
+			if (!is_array($x)) {
+				throw new Refused('later', 409); // still thinking; whoever asked shall ask again
+			}
+		}
 		if (!is_array($x)) {
 			try {
 				$lang = (string)$lines[0]['lang'];
 				$x = $this->judge($ai, $said, $offer, $lang === '' ? 'the language of what is being said now' : (class_exists(\Locale::class) ? (\Locale::getDisplayLanguage($lang, 'en') ?: $lang) : $lang));
 			} catch (\Throwable $e) {
 				$this->logger->info('Round Table could not look into its memory', ['app' => 'roundtable', 'exception' => $e]);
+				$cache->remove($key . 'busy');
 				return null;
 			}
 			$cache->set($key, $x, 300);
@@ -205,7 +217,7 @@ class MemoryService {
 			$all = array_column(array_filter($ranked, fn ($r) => $r[2] > 0 && $r[2] >= count($want) / 2 || str_contains(mb_strtolower($r[0]['body']), $plain)), 0);
 		}
 		$all = array_slice($all, 0, 25);
-		return array_map(fn ($d, $i) => $this->view($d, $rooms, 'same', '', $i < 10), $all, array_keys($all));
+		return array_map(fn ($d, $i) => $this->view($d, $rooms, 'same', '', $i < 3), $all, array_keys($all));
 	}
 
 	/** A new decision takes the place of an old one of the same room; from other rooms it only refers to it. */
@@ -214,9 +226,16 @@ class MemoryService {
 		if ($old === null || !isset($this->mine($me->uid)[$old['room_id']])) {
 			throw new Refused('not_found', 404);
 		}
+		if ($old['room_id'] === $room['id'] && $old['replaced_by'] !== 0) {
+			throw new Refused('not_now', 409); // somebody was quicker, and theirs is what holds now
+		}
 		$new = $meetings->moment($room, $me, 'decision', $body, '', '');
 		if ($old['room_id'] === $room['id']) {
-			$this->db->update('rtv_moments', ['replaced_by' => $new], ['id' => $old['id'], 'replaced_by' => 0]);
+			if ($this->db->update('rtv_moments', ['replaced_by' => $new], ['id' => $old['id'], 'replaced_by' => 0]) !== 1) {
+				$this->db->delete('rtv_moments', ['id' => $new]);
+				$this->db->bump($room['id']);
+				throw new Refused('not_now', 409);
+			}
 			$this->db->bump($room['id']);
 		}
 	}

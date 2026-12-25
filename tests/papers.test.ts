@@ -23,6 +23,10 @@ describe('tables', () => {
 	})
 })
 describe('hostile and unusual files', () => {
+	it('does not lose itself in a long row of backticks or blanks', () => {
+		const t = performance.now(); inline('a' + '`'.repeat(200000)); markdown('a | b\n' + ' '.repeat(100000) + 'x'); expect(performance.now() - t).toBeLessThan(500)
+		expect(inline('`` a`b ``')).toEqual([{ k: 'code', c: ['a`b'] }])
+	})
 	it('does not hang', () => { const a = performance.now(); inline('['.repeat(200000)); inline('**a '.repeat(30000)); inline('`'.repeat(3000) + 'a'); markdown('# ' + ' '.repeat(100000) + 'x'); inline('[](x'.repeat(20000)); shown(1, '['.repeat(100000), 'en'); count(1e11, 'upperRoman'); expect(performance.now() - a).toBeLessThan(1500) })
 	it('shows lengths of time and currencies', () => {
 		expect(shown(1.5625, '[h]:mm', 'en')).toBe('37:30'); expect(shown(1.5625, '[h]:mm:ss', 'en')).toBe('37:30:00'); expect(shown(0.0260417, 'mm:ss', 'en')).toBe('37:30'); expect(shown(1.5, '#,##0.00 [$€-407]', 'en')).toBe('1.50 €'); expect(shown(0.5, 'h:mm', 'en-GB')).toBe('12:00')

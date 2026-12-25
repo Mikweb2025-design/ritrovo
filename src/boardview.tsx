@@ -288,15 +288,19 @@ export function Board({ x, conn, all }: { x: ReturnType<typeof useBoard>, conn: 
 		for (let i = 0; i < pts.length; i += 3) ink.draw(pts.slice(i, i + 3), a.tag)
 		if (a.tool !== 'laser') { const [X, Y] = place(e, a.b); ink.at(X, Y) }
 	}
+	const stick = (X: number, Y: number, tag: object) => {
+		const i = ink.newId()
+		ink.write([{ i, v: 0, w: '', k: 'note', o: ink.tick(), c, p: [Math.min(W - NOTE, Math.max(0, X - NOTE / 2)), Math.min(H - NOTE, Math.max(0, Y - NOTE / 2)), 0], x: '', b: me.slice(0, 60), f: 0 }], tag)
+		writing.current = { tag, born: true }; setEdit(i); setTool(before.current)
+	}
 	const up = (e: PointerEvent) => {
 		const a = act.current, m = ink.mine
 		if (!a || a.id !== e.pointerId) return
 		act.current = null
 		if (a.tool === 'note') {
 			if (e.type !== 'pointerup') return
-			const i = ink.newId(), [X, Y] = place(e, a.b)
-			ink.write([{ i, v: 0, w: '', k: 'note', o: ink.tick(), c, p: [Math.min(W - NOTE, Math.max(0, X - NOTE / 2)), Math.min(H - NOTE, Math.max(0, Y - NOTE / 2)), 0], x: '', b: me.slice(0, 60), f: 0 }], a.tag)
-			writing.current = { tag: a.tag, born: true }; setEdit(i); setTool(before.current); return
+			const [X, Y] = place(e, a.b)
+			stick(X, Y, a.tag); return
 		}
 		if (m && !round(m.k) && Math.hypot(m.p[3] - m.p[0], m.p[4] - m.p[1]) < 6) ink.drop(); else ink.lift(a.tag)
 	}
@@ -333,7 +337,7 @@ export function Board({ x, conn, all }: { x: ReturnType<typeof useBoard>, conn: 
 			{looking.length > 0 && <div class="who" role="img" aria-label={t('Also at the board: {names}', { names: looking.map((s) => s.name).join(', ') })}>{looking.slice(0, 5).map((s) => <Avatar key={s.sid} id={s.actor} name={s.name} size={26} />)}{looking.length > 5 && <b>+{looking.length - 5}</b>}</div>}
 		</div>
 		<div class="bar" role="toolbar" aria-label={t('Drawing tools')}>
-			<div class="g">{tools.map(([id, label]) => <button key={id} class="b" aria-label={label} title={label} aria-pressed={tool === id} onClick={() => { if (tool !== 'note' && tool !== 'laser' && tool !== 'rub') before.current = tool; setTool(id) }}><Pic name={id} /></button>)}</div>
+			<div class="g">{tools.map(([id, label]) => <button key={id} class="b" aria-label={label} title={label} aria-pressed={tool === id} onClick={(e) => { if (tool !== 'note' && tool !== 'laser' && tool !== 'rub') before.current = tool; if (id !== 'note' || e.detail !== 0) setTool(id); else if (room()) { const n = notes.length % 8; stick(W / 2 + n * 26, H / 2 + n * 26, {}) } }}><Pic name={id} /></button>)}</div>
 			<div class="g inks">{names.map((label, i) => <button key={i} class="ink" aria-label={label} title={label} aria-pressed={c === i} style={{ '--c': papers ? PAPERS[i] : INKS[ink.slate][i] } as any} onMouseDown={(e) => { if (edit) e.preventDefault() }} onClick={() => colour(i)} />)}</div>
 			<div class="g">
 				<button class="b" aria-label={t('Undo')} title={t('Undo')} disabled={!ink.steps.length} onClick={() => ink.undo()}><Pic name="undo" /></button>

@@ -27,7 +27,7 @@ export type Mark = { k: 'h', n: number, c: Inline[] } | { k: 'p', c: Inline[] } 
 export function inline(s: string, deep = 0): Inline[] {
 	const out: Inline[] = [], put = (t: string) => { if (!t) return; const l = out.length - 1; typeof out[l] === 'string' ? out[l] += t : out.push(t) }
 	if (deep > 6) return [s]
-	const re = /\\([\\`*_{}[\]()#+\-.!|~<>])|(`+)([^`]|[^`][\s\S]{0,1000}?[^`])\2(?!`)|!?\[([^[\]]{0,500})\]\(\s{0,9}<?([^\s)>]{0,2000})>?(?:\s{1,9}"[^"]{0,300}")?\s{0,9}\)|<(https?:\/\/[^>\s]{1,2000})>|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])|(\*\*|__)(?=\S)([\s\S]{0,2000}?\S)\8|~~(?=\S)([\s\S]{0,2000}?\S)~~|\*(?=[^\s*])([^*]*[^\s*])\*|(?<![\w])_(?=[^\s_])([^_]*[^\s_])_(?![\w])/g
+	const re = /\\([\\`*_{}[\]()#+\-.!|~<>])|(?<!`)(`+)(?!`)([^`]|[^`][\s\S]{0,1000}?[^`])\2(?!`)|!?\[([^[\]]{0,500})\]\(\s{0,9}<?([^\s)>]{0,2000})>?(?:\s{1,9}"[^"]{0,300}")?\s{0,9}\)|<(https?:\/\/[^>\s]{1,2000})>|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])|(\*\*|__)(?=\S)([\s\S]{0,2000}?\S)\8|~~(?=\S)([\s\S]{0,2000}?\S)~~|\*(?=[^\s*])([^*]*[^\s*])\*|(?<![\w])_(?=[^\s_])([^_]*[^\s_])_(?![\w])/g
 	let p = 0
 	for (let m = re.exec(s); m; m = re.exec(s)) {
 		put(s.slice(p, m.index)); p = re.lastIndex
@@ -51,7 +51,7 @@ export function markdown(src: string, deep = 0): Mark[] {
 		if ((m = s.match(/^ {0,3}(#{1,6})\s+(.*)$/))) { out.push({ k: 'h', n: m[1].length, c: inline(m[2].trimEnd().replace(/(?<!#)#+$/, '').trimEnd()) }); i++; continue }
 		if (/^ {0,3}([-*_])( *\1){2,} *$/.test(s)) { out.push({ k: 'hr' }); i++; continue }
 		if (/^ {0,3}>/.test(s) && deep < 8) { const b: string[] = []; for (; i < l.length && l[i].trim() && (/^ {0,3}>/.test(l[i]) || b.length); i++) b.push(l[i].replace(/^ {0,3}> ?/, '')); out.push({ k: 'quote', c: markdown(b.join('\n'), deep + 1) }); continue }
-		if (s.includes('|') && /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/.test(l[i + 1] ?? '') && l[i + 1].includes('-')) {
+		if (s.includes('|') && (l[i + 1] ?? '').length < 2000 && /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/.test(l[i + 1] ?? '') && l[i + 1].includes('-')) {
 			const align = cells(l[i + 1]).map((c) => (/^:.*:$/.test(c) ? 'center' : /:$/.test(c) ? 'right' : '')), rows = [cells(s)]; for (i += 2; i < l.length && l[i].includes('|') && l[i].trim(); i++) rows.push(cells(l[i])); out.push({ k: 'table', align, rows: rows.map((r) => align.map((_, k) => inline(r[k] ?? ''))) }); continue
 		}
 		if ((m = s.match(LI)) && deep < 8) {

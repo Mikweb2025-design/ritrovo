@@ -73,7 +73,7 @@ function Field({ end, pick, met }: { end: Joust['end'], pick: number, met: () =>
 			if (c.end && !c.at) c.at = performance.now()
 			const ms = c.at ? performance.now() - c.at : 0, r = Math.min(1, ms / RIDE), hit = c.at && ms >= RIDE ? (ms - RIDE) / 1000 : -1, w = c.end?.winner ?? 0
 			gl.uniform1f(u('ride'), still() && c.at ? 1 : r * r * r); gl.uniform1f(u('hit'), still() && c.at ? 3 : hit); gl.uniform1f(u('lose'), !c.at ? 0 : w === 0 ? 3 : 3 - w); gl.uniform1f(u('picka'), c.at ? +(w === 1) : a); gl.uniform1f(u('pickb'), c.at ? +(w === 2) : b)
-		}, { fps: () => now.current.at ? 60 : 30, scale: () => Math.min(1.5, devicePixelRatio || 1) })
+		}, { fps: () => now.current.at ? 60 : 30, lost: () => setFlat(true), scale: () => Math.min(1.5, devicePixelRatio || 1) })
 		brush.current = x; if (!x) setFlat(true)
 		return () => x?.stop()
 	}, [])

@@ -365,7 +365,11 @@ export class Dresser {
 	private gone = 0
 	private gain = 1
 	private glow = 0
-	private top = 720
+	/** Phones and small machines begin with a picture they can keep up with. */
+	private top = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4 ? 540 : 720
+	/** How long the graphics card makes us wait for a picture, and how many were left out meanwhile. */
+	private wait = 0
+	private left = 0
 	/** Height that is enough for the others; many direct connections are served with a smaller picture. */
 	enough = 720
 	private born = performance.now()
@@ -585,7 +589,10 @@ export class Dresser {
 		if (this.writer) this.hand(new VideoFrame(this.canvas, { timestamp: Math.round(this.taken * 1000) }))
 		this.stats.frames++; this.stats.draw += (performance.now() - t0 - this.stats.draw) * 0.05
 		// A weak machine sends a smaller picture instead of a stuttering one.
-		if (this.stats.frames % 90 === 0 && this.stats.draw > 22 && this.top > 360) this.top = this.top === 720 ? 540 : 360
+		if (this.stats.frames % 90 === 0) {
+			if (this.top > 360 && (this.stats.draw > 22 || (this.stats.frames > 180 && (this.wait > 28 || this.left > 25)))) { this.top = this.top === 720 ? 540 : 360; this.wait = 0 }
+			this.left = 0
+		}
 	}
 
 	/** The clean cut of this very picture: first the colours of person and room around every point, then point by point. */
@@ -626,15 +633,15 @@ export class Dresser {
 	 * for itself, and with a few people in the room that is more than a computer can do.
 	 */
 	private async hand(f: VideoFrame) {
-		if (this.lent) { f.close(); return }
-		this.lent = true
+		if (this.lent) { this.left++; f.close(); return }
+		this.lent = true; const t0 = performance.now()
 		try {
 			const w = f.codedWidth, h = f.codedHeight, timestamp = f.timestamp, b = this.bytes.pop() ?? new Uint8Array(w * h * 4), data = b.length === w * h * 4 ? b : new Uint8Array(w * h * 4)
 			const layout = await f.copyTo(data, { format: 'RGBA', layout: [{ offset: 0, stride: w * 4 }] } as any)
 			const g = new VideoFrame(data, { format: 'RGBA', codedWidth: w, codedHeight: h, timestamp, layout })
 			if (this.bytes.length < 2) this.bytes.push(data) // the frame has a copy of its own
 			if (this.over) g.close(); else this.writer!.write(g).catch(() => g.close())
-		} catch (e) { if (!this.over) console.warn('roundtable: picture', e) } finally { f.close(); this.lent = false }
+		} catch (e) { if (!this.over) console.warn('roundtable: picture', e) } finally { f.close(); this.lent = false; this.wait += (performance.now() - t0 - this.wait) * 0.05 }
 	}
 
 	close() { readable(this, false);

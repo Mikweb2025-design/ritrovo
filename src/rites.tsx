@@ -91,7 +91,7 @@ function Glow({ frag, cls, to, fps = 40 }: { frag: string, cls: string, to: Reco
 	useEffect(() => { if (still()) brush.current?.wake() })
 	useEffect(() => {
 		const at: Record<string, number> = {}
-		const x = brush.current = surface(cv.current!, frag, ({ gl, u, dt }) => { for (const [k, v] of Object.entries(want.current)) { at[k] = still() ? v : (at[k] ?? 0) + (v - (at[k] ?? 0)) * Math.min(1, dt * (k === 'fill' ? 1.5 : 7)); gl.uniform1f(u(k), at[k]) } }, { fps })
+		const x = brush.current = surface(cv.current!, frag, ({ gl, u, dt }) => { for (const [k, v] of Object.entries(want.current)) { at[k] = still() ? v : (at[k] ?? 0) + (v - (at[k] ?? 0)) * Math.min(1, dt * (k === 'fill' ? 1.5 : 7)); gl.uniform1f(u(k), at[k]) } }, { fps, lost: () => setFlat(true) })
 		if (!x) setFlat(true)
 		return () => x?.stop()
 	}, [])
@@ -128,7 +128,7 @@ export function Grail({ s, conn, call, group, leave, editing, edit }: { s: State
 			const last = s.speech.lines[s.speech.lines.length - 1]?.id ?? 0
 			if (last <= upTo.current) return
 			upTo.current = last; next.current = Date.now() + 19000 + Math.random() * 6000
-			try { await conn.api('POST', '/grail/look') } catch { next.current = Date.now() + 60000 }
+			try { if ((await conn.api('POST', '/grail/look')).looked === false) upTo.current = 0 } catch { next.current = Date.now() + 60000 }
 		}, 2000)
 		return () => clearInterval(i)
 	}, [call])

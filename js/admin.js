@@ -6,7 +6,11 @@ document.addEventListener('DOMContentLoaded', () => {
 		const say = (x) => { clearTimeout(late); $('rtv-tested').textContent = x; test.disabled = false; ws.close() }
 		test.disabled = true
 		$('rtv-tested').textContent = '…'
-		const ws = new WebSocket(test.dataset.url.replace(/^http/, 'ws') + '/spreed')
+		let ws
+		// A page on https may not talk to an address on http: the browser refuses at once.
+		try { ws = new WebSocket(test.dataset.url.replace(/^http/, 'ws') + '/spreed') } catch {
+			$('rtv-tested').textContent = t('roundtable', 'The media server can not be reached from this browser.'); test.disabled = false; return
+		}
 		const late = setTimeout(() => say(t('roundtable', 'The media server does not answer.')), 9000)
 		ws.onerror = () => say(t('roundtable', 'The media server can not be reached from this browser.'))
 		// A ticket that can not be valid: when this Nextcloud itself turns it down, the whole way there and back works.
@@ -35,7 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			})
 			$('rtv-saved').textContent = r.ok ? t('roundtable', 'Saved') : t('roundtable', 'Could not be saved')
 		}
-		confirmed(save)
+		confirmed(() => save().catch(() => { $('rtv-saved').textContent = t('roundtable', 'Could not be saved') }))
 	})
 })
 
