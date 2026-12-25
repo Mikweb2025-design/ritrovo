@@ -2,13 +2,11 @@ import { render } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ChatView } from './chat'
-import { Composer } from './composer'
-import { Token } from './hall'
-import { HomeView, isPast, useHome } from './home'
+import { Token } from './token'
+import { isPast, useHome } from './homes'
 import type { Call } from './media/call'
 import { asset, boot, t, url, when } from './nc'
 import { ApiError, RoomConn, brought, call as api, keep } from './room'
-import { RoomView } from './roomview'
 import { portrait } from './portrait'
 import { badge, listen, pushed, ready } from './pwa'
 import type { HomeRoom, Person, Talk } from './types'
@@ -17,6 +15,11 @@ import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui
 const start = boot()
 brought(start.state ?? null)
 type Kit = typeof import('./incall')
+/** The rooms: with the first drawing where they are what the page is for, otherwise when somebody goes there. */
+type Rooms_ = typeof import('./rooms')
+let rooms: Rooms_ | null = null
+const fetchRooms = () => import('./rooms').then((r) => (rooms = r))
+const Part = ({ of, ...props }: { of: keyof Rooms_, [k: string]: any }) => <Later now={rooms?.[of]} get={() => fetchRooms().then((r) => r[of])} {...props} />
 let kit: Kit | null = null, coming: Promise<Kit> | null = null
 declare const __CALLCSS__: string
 /** The look of a call is as large as the look of everything else together, so it comes with the call. */
@@ -86,7 +89,7 @@ function App() {
 	const here = !!conn?.state
 	// Beside the chat the call can wait until the browser has nothing better to do.
 	const [calm, setCalm] = useState(false)
-	useEffect(() => { if (!here || !chat) return; const i = setTimeout(() => setCalm(true), 4000); return () => clearTimeout(i) }, [here, chat])
+	useEffect(() => { if (!here || !chat) return; const i = setTimeout(() => { setCalm(true); fetchRooms().catch(() => {}) }, 4000); return () => clearTimeout(i) }, [here, chat])
 	const again = useRef(0), [tries, setTries] = useState(0)
 	useEffect(() => { if (pre || (here && (!chat || calm))) fetchKit().then(() => draw((x) => x + 1), () => { if (pre) { setPre(false); toast(stale()) } else if (here) again.current = window.setTimeout(() => setTries((x) => x + 1), 8000) }); return () => clearTimeout(again.current) }, [here, pre, chat, calm, tries])
 	const wantCall = useRef(location.hash === '#call')
@@ -174,15 +177,15 @@ function App() {
 	const { Foyer, Invited, Watch, Prejoin, Stage } = kit ?? {} as Kit, wait = <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>
 	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '') + (chat ? ' in-chat' : '')}>
 		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <ChatView key="chat" chats={chats} asks={asks} token={token} conn={right} s={right?.state ?? null} fail={fail} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
-		: !token ? <HomeView home={home} open={open} plan={() => setPlan({})} reload={load} chat={() => open('', false, true)} unread={waiting} />
+		: !token ? <Part key="home" of="HomeView" home={home} open={open} plan={() => setPlan({})} reload={load} chat={() => open('', false, true)} unread={waiting} />
 			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: conn?.shut ? <main class="rtv-gate"><h2>{t('You are no longer in this room.')}</h2><button class="rtv-btn go" onClick={() => location.reload()}>{t('Come in again')}</button></main>
 					: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p, i) => { await conn!.open(n, p, i); if (location.hash === '#call') setPre(true) }} />
 					: conn && !conn.admitted ? <main class="rtv-gate"><div class="rtv-wait" /><h2>{t('Someone will let you in')}</h2><p>{conn.error === 'join_first' ? t('You were not let in.') : t('You are outside the door. Keep this page open.')}</p></main>
-						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <RoomView key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { if (conn) conn.forget = true; conn.close(); open(''); load() }} />
+						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <Part of="RoomView" key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close: () => void) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { if (conn) conn.forget = true; conn.close(); open(''); load() }} />
 							: wait}
 		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
-		{plan && <Composer people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />}
+		{plan && <Part of="Composer" people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk: string) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />}
 		{createPortal(<>
 			{pre && !kit && <div class="rtv-pre"><div class="rtv-wait" aria-label={t('Loading')} /></div>}
 			{kit && pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={() => setPre(false)} /></div>}
@@ -194,8 +197,10 @@ function App() {
 	</div>
 }
 
+export { speak } from './nc'
 /** Draws the app. Not while this file is read: its texts may still be on their way. */
-export function begin() {
+export function begin(r: Rooms_ | null = null) {
+	rooms = r
 	const el = document.getElementById('roundtable')
 	if (el && boot().herald) { document.body.append(layer); render(<Later get={() => import('./scroll').then((m) => m.Scroll)} />, el); return }
 	if (el) { document.body.append(layer); render(<App />, el) }

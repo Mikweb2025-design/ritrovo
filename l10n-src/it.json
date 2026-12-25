@@ -1784,5 +1784,21 @@
   "Contiene %n decisioni."
  ],
  "has sealed it before the last tasks came": "ha sigillato prima delle ultime attività",
- "The meeting notes are still being written. The herald waits for them.": "Il protocollo è ancora in scrittura. L'Araldo lo aspetta."
+ "The meeting notes are still being written. The herald waits for them.": "Il protocollo è ancora in scrittura. L'Araldo lo aspetta.",
+ "Page {n}": "Pagina {n}",
+ "Page {n}: ": "Pagina {n}: ",
+ "Talk about this page": "Parla di questa pagina",
+ "This file cannot be shown here. Download it to open it.": "Questo file non si può mostrare qui. Scaricalo per aprirlo.",
+ "There is nothing in this file.": "In questo file non c'è niente.",
+ "Only the beginning of this large table is shown. Download the file for the rest.": "Di questa tabella molto grande vedi solo l'inizio. Per il resto scarica il file.",
+ "Sheets": "Fogli",
+ "Previous page": "Pagina precedente",
+ "Next page": "Pagina successiva",
+ "Page": "Pagina",
+ "Smaller": "Più piccolo",
+ "Larger": "Più grande",
+ "_%n more line. Download the file for the rest._::_%n more lines. Download the file for the rest._": [
+  "Ancora %n riga. Scarica il file per vedere tutto.",
+  "Ancora %n righe. Scarica il file per vedere tutto."
+ ]
 }

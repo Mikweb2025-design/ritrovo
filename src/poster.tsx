@@ -3,7 +3,7 @@ import { hueOf, lanes } from './logic'
 import { store } from './media/devices'
 import { day, n, t } from './nc'
 import type { RoomConn } from './room'
-import { kindOf } from './roomview'
+import { kindOf } from './kinds'
 import type { Line, Moment, State } from './types'
 import { Icon, Modal, attempt, toast } from './ui'
 

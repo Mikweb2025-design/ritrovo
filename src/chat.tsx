@@ -1,13 +1,13 @@
 import { memo } from 'preact/compat'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { PeoplePicker } from './composer'
-import { Token } from './hall'
+import { Token } from './token'
 import { boot, day, n, t, time, when } from './nc'
 import { InstallBar, InstallLink } from './install'
 import { canPush, pushState, setPush, standalone, type PushState } from './pwa'
 import { plain } from './rich'
 import { call as api, keep, peek, type RoomConn } from './room'
-import { FileCard, People } from './roomview'
+import { FileCard } from './files'
+import { People, PeoplePicker } from './people'
 import { Light, Snap, isPic } from './light'
 import { handed } from './parcels'
 import { Leave } from './leave'
@@ -117,7 +117,7 @@ function Details({ conn, s, c, close, left, open }: { open: (t: string) => void,
 		{conn.moderator && <label class="f"><span>{t('New messages disappear')}</span><select value={s.room.expire} onChange={(e) => attempt(() => conn.act('PUT', '', { expire: +e.currentTarget.value }))}>{([[0, t('never')], [86400, t('after a day')], [604800, t('after a week')], [2592000, t('after a month')]] as [number, string][]).map(([k, l]) => <option value={k} key={k}>{l}</option>)}</select></label>}
 		{!two && <details open={s.members.length < 7}><summary>{n('%n person', '%n people', s.members.length + s.outside.length)}</summary><People conn={conn} s={s} /></details>}
 		{pics.length > 0 && <details open><summary>{t('Photos and videos')} ({pics.length})</summary><div class="wall">{pics.slice(0, 60).map((m) => <Snap key={m.id} m={m} conn={conn} on={false} go={() => setLook(m.id)} />)}</div></details>}{look > 0 && <Light conn={conn} start={look} own={pics} close={() => setLook(0)} />}
-		<details open><summary>{t('Files')} {shared ? `(${docs.length})` : ''}</summary>{shared && !docs.length && <p class="none">{t('No files yet.')}</p>}<div class="files">{docs.slice(0, 30).map((m) => <FileCard key={m.id} m={m} conn={conn} />)}</div></details>
+		<details open><summary>{t('Files')} {shared ? `(${docs.length})` : ''}</summary>{shared && !docs.length && <p class="none">{t('No files yet.')}</p>}<div class="files">{docs.slice(0, 30).map((m) => <FileCard small key={m.id} m={m} conn={conn} />)}</div></details>
 		<details open={!!shared?.links.length}><summary>{t('Links')} {shared ? `(${shared.links.length})` : ''}</summary><ul class="links">{shared?.links.slice(0, 40).map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noopener noreferrer">{l.url.replace(/^https?:\/\/(www\.)?/, '')}</a><small>{l.name} · {short(l.at)}</small></li>)}</ul></details>
 		<div class="acts"><InstallLink /><button class="rtv-btn s" onClick={() => attempt(async () => { await conn.api('PUT', '/mine', { hidden: true }); left() })}>{t('Hide until something new comes')}</button>
 			{two && !c?.self && <button class="rtv-btn s" onClick={() => setGroup(true)}><Icon name="plus" />{t('New group with {name}', { name: c?.name ?? s.room.name })}</button>}

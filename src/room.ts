@@ -95,6 +95,8 @@ export class RoomConn {
 	freight = new Map<number, Freight>()
 	/** Pictures that were just sent from here need not be fetched again. */
 	local = new Map<number, string>()
+	/** The box to write in, as long as there is one: says something about a file. */
+	speak: ((m: Message, text: string) => void) | null = null
 	/** Films that were sent from here and need not be fetched. */
 	own = new Set<number>()
 	private road: Promise<unknown> = Promise.resolve()

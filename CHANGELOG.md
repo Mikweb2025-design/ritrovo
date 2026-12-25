@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 – 2026-12-25
+
+- New in the chat: **documents show what is in them.** PDF, Word, Excel, PowerPoint, OpenDocument, CSV, Markdown and plain text appear with their first page instead of a bare name
+- New: **a reader for documents,** as large as the screen, on the computer and on the phone, for guests, too. Turn pages, jump to one, zoom with two fingers, select text, switch between the sheets of a table. Nothing leaves your server and no office app is needed
+- New: **talk about this page.** One touch, and your answer in the conversation begins with the page you are looking at
+- Faster: the chat loads about a quarter less when it opens. The rooms, the table and planning come when somebody goes there
+- Faster: with many photos, the ones on the screen arrive first and the others wait
+
 ## 0.24.0 – 2026-12-25
 
 - New: **the herald.** After a meeting everybody gets a scroll of their own, by mail and with or without an account: what was decided, what they themselves promised, what the others do and what stays open. "I will do it" or "I cannot" for each promise, then a hand on the wax, and it is sealed

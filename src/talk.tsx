@@ -7,7 +7,7 @@ import { boot, day, n, t, time, url, when } from './nc'
 import { Rich, large, plain } from './rich'
 import { call as api, type RoomConn } from './room'
 import { roomFor } from './popup'
-import { FileCard, FilePicker, systemText } from './roomview'
+import { FileCard, FilePicker, systemText } from './files'
 import type { Message, State, Talk } from './types'
 import { Avatar, Icon, Modal, attempt, focus, toast } from './ui'
 import { Recorder, Voice } from './memo'
@@ -128,6 +128,7 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 	const setText = (v: string) => { set(v); if (!edit) draft(key, v) }
 	useLayoutEffect(() => { if (edit) { set(edit.body); ta.current?.focus() } }, [edit?.id])
 	useEffect(() => { if (reply) ta.current?.focus() }, [reply?.id])
+	useEffect(() => { if (thread || !setReply) return; const f = (m: Message, x: string) => { setReply(m); const v = ta.current?.value ?? ''; setText(v.startsWith(x) ? v : x + v); setTimeout(() => { const a = ta.current; if (a) { a.focus(); a.setSelectionRange(a.value.length, a.value.length) } }, 60) }; conn.speak = f; return () => { if (conn.speak === f) conn.speak = null } }, [conn, thread])
 	useLayoutEffect(() => { const e = ta.current; if (e && !GROWS) { e.style.height = 'auto'; e.style.height = Math.min(180, e.scrollHeight) + 'px' } }, [text, pop])
 	useEffect(() => () => conn.typing(0), [])
 	const word = text.match(/(?:^|\s)@([^\s@]*)$/)

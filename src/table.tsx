@@ -1,3 +1,4 @@
+import { enamel } from './logic'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { still, surface } from './gl'
 import { n, t } from './nc'
@@ -89,9 +90,6 @@ function lines(s: string, px: number, outer: number, inner: number): string[] | 
 	for (let i = w.length - 1; i > 0; i--) { const a = w.slice(0, i).join(' '), b = w.slice(i).join(' '); if (wide(a, px) <= outer && wide(b, px) <= inner) return [a, b] }
 	return null
 }
-/** Which of the three enamels a place gets. Neighbours never look the same, not even the last and the first. */
-export const enamel = (i: number, count: number) => i === count - 1 && count > 1 && i % 3 === 0 ? 1 : i % 3
-
 interface Seat { id: number, m: number, to: number, mood: number, toMood: number, light: number }
 
 export interface TableProps { points: TablePoint[], members?: { id: string, name: string }[], height: number, onPick?: (id: number) => void, picked?: number, stage?: { canvas: { current: HTMLCanvasElement | null }, hall: Hall3D, flat: () => void } }

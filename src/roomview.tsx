@@ -3,10 +3,9 @@ import { Chairs, LeaveChair } from './chair'
 import { RavenNest } from './raven'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Hall } from './hall'
-import { enamel } from './table'
+import { enamel, openMinutes } from './logic'
 import { AddTopic, TopicList } from './topics'
-import { PeoplePicker } from './composer'
-import { openMinutes } from './logic'
+import { People } from './people'
 import { asset, day, n, t, time, url, when } from './nc'
 import { call as api, type RoomConn } from './room'
 import type { Call } from './media/call'
@@ -14,74 +13,11 @@ import type { Invitee, Line, Message, Moment, Person, Point, State } from './typ
 import { Avatar, Icon, Later, Modal, Switch, attempt, toast, useNow } from './ui'
 import { canTranslate, home, languages, mine, prepare, asker, useReading, type Readable } from './lang'
 import { AskMerlin } from './merlin'
+import { KIND, kindOf } from './kinds'
 import { Chat } from './talk'
-import { Viewer, save, viewable } from './viewer'
 
-export function systemText(m: Message): string {
-	const x = m.meta ?? {}, who = m.name
-	switch (m.body) {
-		case 'created': return t('{who} opened this room', { who })
-		case 'call_started': return t('{who} started a call', { who })
-		case 'call_ended': return n('Call ended after %n minute', 'Call ended after %n minutes', Math.max(1, Math.round((x.seconds ?? 0) / 60)))
-		case 'settled': return t('“{title}” is settled. {n} minutes given back.', { title: x.title, n: x.minutes })
-		case 'moved': return t('The meeting moved to {when}', { when: when(x.at) })
-		case 'reshaped': return x.minutes < x.before ? t('The meeting now takes {n} instead of {b} minutes', { n: x.minutes, b: x.before }) : t('The meeting now takes {n} minutes', { n: x.minutes })
-		case 'cancelled': return t('{who} called the meeting off. {n} minutes for everyone.', { who, n: x.minutes })
-		case 'added': return t('{who} added {names}', { who, names: (x.names ?? []).join(', ') })
-		case 'transcript_on': return t('{who} turned on the transcript', { who })
-		case 'transcript_off': return t('{who} turned off the transcript', { who })
-		case 'groups_on': return n('{who} split the call into %n group', '{who} split the call into %n groups', x.n).replace('{who}', who)
-		case 'picture': return t('{who} changed the picture', { who })
-		case 'left': return t('{who} left the room', { who })
-	}
-	return m.body
-}
-
-import { Travel } from './light'
 import { Leave } from './leave'
 import { RoomPortrait, portrait } from './portrait'
-import { bytes as size } from './parcels'
-export function FileCard({ m, conn }: { m: Message, conn: RoomConn }) {
-	const [src, setSrc] = useState('')
-	const image = String(m.meta?.mime ?? '').startsWith('image/')
-	useEffect(() => {
-		if (!image || m.id < 0) return
-		let link = ''
-		conn.fetch(`/files/${m.id}/preview`).then((r) => r.blob()).then((b) => { if (b) setSrc(link = URL.createObjectURL(b)) }).catch(() => {})
-		return () => URL.revokeObjectURL(link)
-	}, [m.id])
-	const [open, setOpen] = useState(false), can = viewable(m), film = String(m.meta?.mime ?? '').startsWith('video/')
-	const get = () => attempt(() => save(conn, m))
-	return <><div class={'rtv-file' + (src ? ' pic' : '') + (film ? ' film' : '')}><button class="see" disabled={m.id < 0} onClick={() => (can ? setOpen(true) : get())} title={can ? t('Open') : t('Download')}>
-		{src ? <img src={src} alt={m.body} /> : <Icon name={m.meta?.minutes ? 'list' : m.meta?.transcript ? 'quote' : film ? 'play' : 'doc'} />}
-		<span><b>{m.meta?.minutes ? t('Meeting notes') : m.meta?.transcript ? t('Transcript') : m.body}</b><small>{m.meta?.minutes || m.meta?.transcript ? m.body : film && m.meta?.call ? `${t('Recording with transcript')} · ${size(m.meta?.size ?? 0)}` : size(m.meta?.size ?? 0)}</small></span></button>
-		{m.id < 0 ? <Travel m={m} conn={conn} /> : <button class="rtv-ib" aria-label={t('Download')} title={t('Download')} onClick={get}><Icon name="down" /></button>}</div>
-		{open && <Viewer m={m} conn={conn} onClose={() => setOpen(false)} />}</>
-}
-
-/** The own files, the last ones first. Several can go at once. */
-export function FilePicker({ onPick, onClose }: { onPick: (ids: number[]) => void, onClose: () => void }) {
-	const [path, setPath] = useState(''), [q, setQ] = useState('')
-	const [items, setItems] = useState<any[] | null>(null), [some, setSome] = useState<Map<number, string>>(new Map())
-	useEffect(() => { let on = true; setItems(null); setQ(''); api('GET', '/files?path=' + encodeURIComponent(path)).then((r) => on && setItems(r.items)).catch(() => on && setItems([])); return () => { on = false } }, [path])
-	const turn = (f: any) => setSome((m) => { const x = new Map(m); x.has(f.id) ? x.delete(f.id) : x.size < 30 && x.set(f.id, f.name); return x })
-	const list = (items ?? []).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase())), pic = (f: any) => /^(image|video)\//.test(f.mime ?? '') && f.mime !== 'image/svg+xml'
-	return <Modal title={t('Share from Nextcloud')} onClose={onClose}>
-		<div class="rtv-picker files">
-			<div class="rtv-seg" role="tablist"><button role="tab" aria-selected={!path} onClick={() => setPath('')}>{t('Recent')}</button><button role="tab" aria-selected={!!path} onClick={() => setPath('/')}>{t('All files')}</button></div>
-			<p class="path">{path.length > 1 && <><button class="rtv-ib" aria-label={t('Back')} onClick={() => setPath(path.replace(/\/[^/]+\/?$/, '') || '/')}><Icon name="back" /></button>{path}</>}</p>
-			<input type="search" value={q} placeholder={t('Find a file')} aria-label={t('Find a file')} onInput={(e) => setQ(e.currentTarget.value)} />
-			{!items ? <div class="rtv-wait" /> : list.length === 0 ? <p class="none">{q ? t('Nothing found.') : path ? t('This folder is empty.') : t('No files yet.')}</p> :
-				<ul>{list.map((f) => <li key={f.id}><button disabled={!f.ok} aria-pressed={f.dir ? undefined : some.has(f.id)} onClick={() => (f.dir ? setPath((path === '/' ? '' : path) + '/' + f.name) : turn(f))}>{pic(f) ? <Peek id={f.id} film={f.mime.startsWith('video/')} /> : <Icon name={f.dir ? 'folder' : 'doc'} />}<span>{f.name}</span><small>{f.dir ? '' : f.ok ? size(f.size) : t('may not be shared')}</small>{!f.dir && f.ok && <i class="tick">{some.has(f.id) && <Icon name="check" />}</i>}</button></li>)}</ul>}
-			<footer><button class="rtv-btn go" disabled={!some.size} onClick={() => onPick([...some.keys()])}>{some.size ? n('Share %n file', 'Share %n files', some.size) : t('Share')}</button></footer>
-		</div>
-	</Modal>
-}
-function Peek({ id, film }: { id: number, film: boolean }) {
-	const [bad, setBad] = useState(false)
-	return bad ? <Icon name={film ? 'play' : 'photo'} /> : <img src={`${url('').replace(/\/apps\/roundtable.*$/, '')}/core/preview?fileId=${id}&x=128&y=128&a=0&forceIcon=0`} alt="" loading="lazy" onError={() => setBad(true)} />
-}
-
 function PointCard({ p, conn, s }: { p: Point, conn: RoomConn, s: State }) {
 	const mine = p.stances.find((x) => x.id === s.me.id)
 	const [remark, setRemark] = useState(mine?.remark ?? '')
@@ -133,9 +69,6 @@ export function Points({ conn, s, talk, people, join }: { conn: RoomConn, s: Sta
 		</div>
 	</div>
 }
-
-const KIND: Record<Moment['kind'], [string, () => string]> = { decision: ['decide', () => t('Decision')], task: ['check', () => t('Task')], question: ['question', () => t('Open question')], note: ['edit', () => t('Note')] }
-export const kindOf = (k: Moment['kind']) => ({ icon: KIND[k][0], label: KIND[k][1]() })
 
 export function MomentRow({ m, conn, me }: { m: Moment, conn: RoomConn, me: string }) {
 	const k = kindOf(m.kind)
@@ -266,35 +199,6 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 }
 
 /** Their own link to send by any other way, the mail once more, or not at all. */
-function Hands({ g, conn, load }: { g: Invitee, conn: RoomConn, load: () => Promise<unknown> }) {
-	const name = g.name || g.email, lost = g.post === 'failed' && !g.seenAt && !g.reply
-	return <><button class={lost ? 'rtv-btn s go' : 'rtv-ib'} title={t('Copy the link')} aria-label={t('Copy the link for {name}', { name })} onClick={() => attempt(async () => { await navigator.clipboard.writeText(g.link); toast(t('Link copied. It is only for {name}.', { name })) })}><Icon name="link" />{lost && t('Link')}</button>
-		<button class="rtv-ib" title={t('Send the mail again')} aria-label={t('Send the mail to {name} again', { name })} onClick={() => attempt(async () => { const r = await conn.api('POST', `/invited/${g.id}`); await load(); toast(r.unsent ? t('The mail could not be sent. Copy the link and send it yourself.') : t('The invitation is on its way by mail.')) })}><Icon name="again" /></button>
-		<button class="rtv-ib" title={t('Take the invitation back')} aria-label={t('Take the invitation of {name} back', { name })} onClick={() => attempt(async () => { await conn.act('DELETE', `/invited/${g.id}`); await load() })}><Icon name="x" /></button></>
-}
-const takes = (g: Invitee) => g.reply === 'yes' || (g.seenAt > 0 && g.reply !== 'no')
-
-export function People({ conn, s }: { conn: RoomConn, s: State }) {
-	const [add, setAdd] = useState<Person[]>([]), [fresh, setFresh] = useState(0)
-	const invite = () => attempt(async () => { const r = await conn.api('POST', '/members', { members: add.map((p) => p.id) }); setAdd([]); setFresh((x) => x + 1); void conn.refresh(); if (r.unsent) toast(n('%n mail could not be sent. Copy the link and send it yourself.', '%n mails could not be sent. Copy the links and send them yourself.', r.unsent)); else if (r.invited) toast(t('The invitation is on its way by mail.')) })
-	const [list, setList] = useState<Invitee[]>([]), look = conn.moderator && s.room.kind !== 'direct', load = async () => { if (look) await conn.api('GET', '/invited').then(setList).catch(() => {}) }
-	useEffect(() => { void load() }, [conn.token, look, fresh + s.room.rev])
-	const here = new Set(conn.sessions.map((x) => x.actor)), open = list.filter((g) => !takes(g))
-	const guests = conn.sessions.filter((x) => !s.outside.some((g) => g.id === x.actor) && (x.actor.startsWith('guest:') || !s.members.some((m) => m.id === x.actor)))
-	const said = (g: { yes: boolean, id: string }) => [t('Guest'), here.has(g.id) ? t('here now') : g.yes ? t('has accepted') : t('was here before')].join(' · ')
-	return <div class="rtv-members">
-		{conn.moderator && guests.filter((g) => !g.admitted).map((g) => <div class="knock" key={g.sid}><Avatar id="" name={g.name} size={34} /><p><b>{g.name}</b><small>{t('is waiting outside')}</small></p><button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: false }))}>{t('No')}</button><button class="rtv-btn s go" onClick={() => attempt(() => conn.act('POST', '/admit', { sid: g.sid, yes: true }))}>{t('Let in')}</button></div>)}
-		{conn.moderator && <div class="addp"><PeoplePicker mail value={add} set={setAdd} exclude={s.members.map((m) => m.id)} /><button class="rtv-btn go" disabled={!add.length} onClick={invite}>{t('Invite')}</button></div>}
-		{conn.moderator && <small class="hint">{t('For somebody without an account here, just write the mail address. The link in the mail is all they need.')}</small>}
-		<ul>{s.members.map((m) => <li key={m.id}><span class={here.has(m.id) ? 'here' : ''}><Avatar id={m.id} name={m.name} size={34} /></span><p><b>{m.name}</b><small>{m.role === 'owner' ? t('Owner') : m.role === 'moderator' ? t('Moderator') : here.has(m.id) ? t('here now') : ''}</small></p>
-			{conn.moderator && m.role !== 'owner' && m.id !== s.me.id && <button class="rtv-ib" aria-label={t('Remove {name}', { name: m.name })} onClick={() => attempt(() => conn.act('DELETE', `/members/${encodeURIComponent(m.id)}`))}><Icon name="x" /></button>}</li>)}
-			{s.outside.map((g) => { const x = list.find((i) => i.actor === g.id); return <li key={g.id} class="rtv-out"><span class={here.has(g.id) ? 'here' : ''}><Avatar id="" name={g.name} size={34} /></span><p><b dir="auto" title={x?.email}>{g.name}</b><small>{said(g)}</small></p>{x && <Hands g={x} conn={conn} load={load} />}</li> })}
-			{guests.filter((g) => g.admitted).map((g) => <li key={g.sid}><span class="here"><Avatar id="" name={g.name} size={34} /></span><p><b>{g.name}</b><small>{t('Guest')}</small></p></li>)}</ul>
-		{list.length > 0 && !s.room.guests && <p class="hint">{t('At the moment nobody without an account can come in. It is switched off in the settings of the room.')}</p>}
-		{open.length > 0 && <section class="rtv-outside"><h4>{t('Invited by mail')}</h4><ul>{open.map((g) => <li key={g.id} class={(g.post === 'failed' && !g.reply) || g.reply === 'no' ? 'bad' : ''}><i class="out"><Icon name="mail" /></i><p><b dir="auto" title={g.email}>{g.name || g.email}</b><small>{g.name && <span class="ad">{g.email}</span>}{g.reply === 'no' ? t('has declined') : g.reply === 'maybe' ? t('may come') : g.post === 'failed' ? t('The mail could not be sent. Send the link yourself.') : g.post === 'wait' ? t('The mail is being sent') : t('invited, has not answered yet')}</small></p><Hands g={g} conn={conn} load={load} /></li>)}</ul></section>}
-	</div>
-}
-
 function RoomSettings({ conn, s, onClose, gone }: { conn: RoomConn, s: State, onClose: () => void, gone: () => void }) {
 	const r = s.room
 	const [name, setName] = useState(r.name), [pw, setPw] = useState(''), [sure, setSure] = useState(false), [leave, setLeave] = useState(false)

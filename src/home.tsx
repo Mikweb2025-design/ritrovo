@@ -1,33 +1,14 @@
 import { portrait } from './portrait'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Air } from './air'
-import { Showroom, Token } from './hall'
+import { Showroom } from './hall'
+import { Token } from './token'
+import { isPast } from './homes'
 import { openMinutes } from './logic'
 import { boot, day, n, t, time, when } from './nc'
 import { call } from './room'
 import type { Home as HomeData, HomeRoom } from './types'
 import { Count, Icon, attempt, toast, useNow } from './ui'
-
-const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return Math.floor(+d / 1000) }
-
-/** What the page brought along: it is there before anything has been asked for. */
-let brought = boot().home ?? null
-export function useHome(active: boolean, idle = false) {
-	const [home, set] = useState<HomeData | null>(() => { const h = brought; brought = null; return h?.from === dayStart() ? h.data : null }), had = useRef(!!home)
-	const load = () => call<HomeData>('GET', `/home?from=${dayStart()}&to=${dayStart() + 86400}`).then(set).catch(() => {})
-	useEffect(() => {
-		if (idle) return // the chat has its own list
-		const early = (window as any).__rtvHome as Promise<HomeData> | undefined
-		delete (window as any).__rtvHome
-		if (early) early.then(set).catch(load); else if (!had.current) load()
-		had.current = false
-		const i = setInterval(() => { if (!document.hidden) load() }, active ? 12000 : 30000)
-		return () => clearInterval(i)
-	}, [active, idle])
-	return { home, load }
-}
-
-export const isPast = (r: HomeRoom) => r.kind === 'meeting' && !r.live && (r.state !== 'open' || r.endsAt < Date.now() / 1000 - 3600)
 
 function RoomCard({ r, open }: { r: HomeRoom, open: (token: string) => void }) {
 	const todo = r.points.filter((p) => p.state === 'open' && !p.mine).length, min = openMinutes(r.points)

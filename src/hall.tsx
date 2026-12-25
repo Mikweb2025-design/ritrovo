@@ -2,21 +2,10 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { n, t } from './nc'
 import type { RoomConn } from './room'
-import { RoundTable, enamel, type TableProps } from './table'
+import { RoundTable, type TableProps } from './table'
 import type { State } from './types'
 import { CREST, EYE, project, SEAT, TILT, type Hall3D } from './scene'
 import { Avatar, Icon } from './ui'
-
-const ENAMEL = ['#1d6354', '#a02437', '#3a4bb0']
-/** A room as a small round table: its topics are the places, as wide as their minutes. */
-export function Token({ points, hue, live, size = 58, pic }: { pic?: string, points: { minutes: number, state: string }[], hue: number, live?: boolean, size?: number }) {
-	const [lost, setLost] = useState('')
-	const open = points.filter((p) => p.state === 'open' || p.state === 'active'), sum = open.reduce((a, p) => a + p.minutes, 0)
-	let at = 0
-	const parts = open.flatMap((p, i) => { const a = at / sum * 360; at += p.minutes; const b = at / sum * 360; return open.length > 1 ? [`#e5b45f ${a}deg ${a + 5}deg`, `${ENAMEL[enamel(i, open.length)]} ${a + 5}deg ${b}deg`] : [`${ENAMEL[0]} 0deg 360deg`] })
-	if (pic && pic !== lost) return <i class={`rtv-token pic${live ? ' live' : ''}`} style={{ '--s': size + 'px' } as any} aria-hidden="true"><img src={pic} alt="" loading="lazy" onError={() => setLost(pic)} /></i>
-	return <i class={`rtv-token h${hue}${live ? ' live' : ''}`} style={{ '--s': size + 'px', ...(parts.length ? { '--top': `conic-gradient(${parts.join()})` } : {}) } as any} aria-hidden="true" />
-}
 
 /**
  * The round table as a thing in a room, painted by scene.ts. The topics lie on it as real text, seen through the same camera,

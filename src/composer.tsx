@@ -1,54 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { RoundTable, enamel } from './table'
+import { enamel } from './logic'
+import { PeoplePicker } from './people'
+import { RoundTable } from './table'
 import { AddTopic, Minutes } from './topics'
 import { n, t, when } from './nc'
 import { call } from './room'
 import type { Person } from './types'
 import { Avatar, Icon, Modal, Switch, attempt, focus, unsent } from './ui'
-
-const MAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]{2,}$/
-/** Somebody from outside, from what was typed: an address, or "Some Body <address>". */
-const outsider = (x: string): Person | null => { const m = x.trim().match(/^(.*?)\s*<([^>]+)>$/), mail = (m ? m[2] : x).trim().toLowerCase(), name = m ? m[1].replace(/"/g, '').trim() : ''; return MAIL.test(mail) ? { id: `mail:${mail}${name ? ' ' + name : ''}`, name: name || mail, mail } : null }
-
-/** With `mail`, people without an account can be chosen, too. */
-export function PeoplePicker({ value, set, exclude = [], mail }: { value: Person[], set: (p: Person[]) => void, exclude?: string[], mail?: boolean }) {
-	const [q, setQ] = useState('')
-	const [hits, setHits] = useState<Person[]>([]), [asked, setAsked] = useState(''), input = useRef<HTMLInputElement>(null)
-	const [open, setOpen] = useState(false)
-	const [at, setAt] = useState(0)
-	useEffect(() => {
-		if (!open) return
-		const i = setTimeout(() => call<Person[]>('GET', '/people?q=' + encodeURIComponent(q) + (mail ? '&mail=1' : '')).then((h) => { setHits(h); setAsked(q); setAt(0) }).catch(() => setHits([])), 160)
-		return () => clearTimeout(i)
-	}, [q, open])
-	const has = (h: Person) => value.some((v) => v.id === h.id || (!!h.mail && v.mail === h.mail)), typed = mail ? outsider(q) : null
-	// What was found for the letters before is no answer to a whole address.
-	const found = (typed && asked !== q ? [] : hits).filter((h) => !has(h) && !exclude.includes(h.id)).slice(0, 7), list = typed && !has(typed) && !found.some((h) => h.mail === typed.mail) ? [...found, typed] : found
-	/** Several addresses at once, as they come out of a mail program. */
-	const take = (x: string) => {
-		const parts = x.split(/[,;\n]+/).flatMap((p) => (p.includes('<') || !p.includes('@') ? [p] : p.split(/\s+/))).filter((p) => p.trim()), all = parts.map(outsider), fresh = all.filter((p, i): p is Person => !!p && !has(p) && all.findIndex((y) => y?.mail === p.mail) === i)
-		if (!all.some(Boolean)) return false
-		if (fresh.length) set([...value, ...fresh])
-		setQ(parts.filter((_, i) => !all[i]).map((p) => p.trim()).join(', ')); setOpen(false) // what is no address stays, to be put right
-		return true
-	}
-	useEffect(() => { input.current?.setCustomValidity(mail && q.includes('@') && !typed ? t('This is not a mail address.') : '') })
-	const add = (p: Person) => { set([...value, p]); setQ(''); setOpen(false) } // the list would cover what comes next; a click or a letter brings it back
-	return <div class="rtv-people">
-		{value.map((p) => <span class="chip" key={p.id}>{p.mail ? <Icon name="mail" /> : <Avatar id={p.group ? '' : p.id} name={p.name} size={22} />}{p.name}<button type="button" aria-label={t('Remove {name}', { name: p.name })} onClick={() => set(value.filter((x) => x !== p))}><Icon name="x" /></button></span>)}
-		<input ref={input} value={q} placeholder={value.length ? '' : mail ? t('Names, groups or mail addresses') : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits"
-			onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => { if (mail && q.includes('@')) take(q); setTimeout(() => setOpen(false), 150) }} onPaste={(e) => { const x = e.clipboardData?.getData('text') ?? ''; if (mail && x.includes('@') && take(x)) e.preventDefault() }} onInput={(e) => { const x = e.currentTarget.value; if (mail && /[,;\s]$/.test(x) && take(x)) return; setQ(x); setOpen(true) }} // phones send no key for the comma
-			onKeyDown={(e) => {
-				if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setAt(Math.min(at + 1, list.length - 1)) }
-				if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, at - 1)) }
-				if (e.key === 'Enter' && typed && !found.length) { e.preventDefault(); take(q); return }
-				if (e.key === 'Enter' && q.trim()) e.preventDefault() // a half-written name must not send the form
-				if (e.key === 'Enter' && open && list[at]) { e.preventDefault(); add(list[at]) }
-				if (e.key === 'Backspace' && !q && value.length) set(value.slice(0, -1))
-			}} />
-		{open && list.length > 0 && <ul id="rtv-hits" role="listbox">{list.map((p, i) => <li key={p.id} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); add(p) }}>{p.mail ? <i class="out"><Icon name="mail" /></i> : <Avatar id={p.group ? '' : p.id} name={p.name} size={26} />}{p.name}{p.group && <small>{t('Group')}</small>}{p.mail && <small>{p.name === p.mail ? t('Invite by mail, needs no account') : p.mail}</small>}</li>)}</ul>}
-	</div>
-}
 
 /** What meetings are usually made of. Everything can still be changed after choosing one. */
 const PATTERNS: { icon: string, name: () => string, points: () => [string, number][] }[] = [

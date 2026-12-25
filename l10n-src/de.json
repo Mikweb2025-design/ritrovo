@@ -1784,5 +1784,21 @@
   "%n Beschlüsse stehen darin."
  ],
  "has sealed it before the last tasks came": "hat gesiegelt, bevor die letzten Aufgaben kamen",
- "The meeting notes are still being written. The herald waits for them.": "Das Protokoll wird noch geschrieben. Der Herold wartet darauf."
+ "The meeting notes are still being written. The herald waits for them.": "Das Protokoll wird noch geschrieben. Der Herold wartet darauf.",
+ "Page {n}": "Seite {n}",
+ "Page {n}: ": "Seite {n}: ",
+ "Talk about this page": "Über diese Seite sprechen",
+ "This file cannot be shown here. Download it to open it.": "Diese Datei lässt sich hier nicht anzeigen. Lade sie herunter, um sie zu öffnen.",
+ "There is nothing in this file.": "In dieser Datei steht nichts.",
+ "Only the beginning of this large table is shown. Download the file for the rest.": "Von dieser großen Tabelle siehst du nur den Anfang. Den Rest findest du in der heruntergeladenen Datei.",
+ "Sheets": "Tabellenblätter",
+ "Previous page": "Vorige Seite",
+ "Next page": "Nächste Seite",
+ "Page": "Seite",
+ "Smaller": "Kleiner",
+ "Larger": "Größer",
+ "_%n more line. Download the file for the rest._::_%n more lines. Download the file for the rest._": [
+  "%n weitere Zeile. Lade die Datei herunter, um alles zu sehen.",
+  "%n weitere Zeilen. Lade die Datei herunter, um alles zu sehen."
+ ]
 }

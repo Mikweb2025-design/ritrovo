@@ -4,7 +4,7 @@ import { hornSound } from './hornsound'
 import { clock, t } from './nc'
 import type { RoomConn } from './room'
 import type { Person, State } from './types'
-import { PeoplePicker } from './composer'
+import { PeoplePicker } from './people'
 import { Avatar, Icon, attempt, toast } from './ui'
 
 /* Rings of sound that run out over the dark, bent like breath in cold air. */

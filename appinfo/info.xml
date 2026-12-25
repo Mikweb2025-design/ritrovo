@@ -20,6 +20,7 @@
 **Between the meetings: the chat**
 
 * **Private conversations, groups and threads**, with mentions, reactions, pinned and starred messages, files, voice messages and search across everything.
+* **Documents with a preview:** PDF, Word, Excel, PowerPoint, OpenDocument, CSV, Markdown and text show their first page in the conversation and open as large as the screen. Talk about a page with one touch.
 * **Photos and videos straight from your phone:** several at once, as one wall. Draw on them before you send them, open them as large as the screen, swipe through them.
 * **An app on your phone and computer:** install it on iPhone, Android, Windows, Mac or Linux straight from the page. New messages arrive even when it is closed, encrypted for your device.
 * **Ask everybody:** a question that is answered with one touch. You see who is missing, and the app reminds them for you. Any message can come back to you later, or become a decision.
@@ -80,7 +81,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.24.0</version>
+	<version>0.25.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>RoundTable</namespace>

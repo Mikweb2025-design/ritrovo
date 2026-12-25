@@ -120,9 +120,11 @@ export function Count({ to }: { to: number }) {
 export const attempt = async (fn: () => Promise<unknown>) => { try { await fn(); return true } catch (e) { toast(explain(e)); return false } }
 
 /** A part of the app that is fetched when it is first opened. */
-export function Later({ get, ...props }: { get: () => Promise<any>, [k: string]: any }) {
-	const [C, set] = useState<any>(null)
-	useEffect(() => { get().then((c) => set(() => c)).catch(() => {
+/** `lost` says what happens instead of a fresh page when the part cannot be had. */
+export function Later({ get, now, lost, ...props }: { get: () => Promise<any>, now?: any, lost?: () => void, [k: string]: any }) {
+	const [C, set] = useState<any>(() => now ?? null)
+	useEffect(() => { if (C) return; get().then((c) => set(() => c)).catch(() => {
+		if (lost) return lost()
 		// The app was updated while this page was open: a fresh page has all its parts again. Nobody is thrown out of a call for it.
 		let last = 0; try { last = +(sessionStorage.getItem('roundtable.fresh') ?? 0) } catch { /* private window */ }
 		if (navigator.onLine && !document.querySelector('.rtv-stage') && Date.now() - last > 60000) { try { sessionStorage.setItem('roundtable.fresh', String(Date.now())) } catch { return toast(stale()) } location.reload() } else toast(stale())

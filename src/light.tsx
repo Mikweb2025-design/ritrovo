@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { inLine } from './line'
 import { n, t, when } from './nc'
 import type { RoomConn } from './room'
 import type { Message } from './types'
@@ -27,7 +28,7 @@ function useThumb(m: Message, conn: RoomConn) {
 		const o = new IntersectionObserver((e) => {
 			if (!e.some((x) => x.isIntersecting)) return
 			o.disconnect()
-			conn.fetch(`/files/${m.id}/preview`).then((r) => r.blob()).then((b) => { const known = conn.local.get(m.id), u = known ?? URL.createObjectURL(b); conn.local.set(m.id, u); if (on) set(u) }).catch(() => { if (on) setBad(true) })
+			inLine(() => box.current, () => conn.fetch(`/files/${m.id}/preview`).then((r) => r.blob())).then((b) => { const known = conn.local.get(m.id), u = known ?? URL.createObjectURL(b); conn.local.set(m.id, u); if (on) set(u) }).catch(() => { if (on) setBad(true) })
 		}, { root: box.current?.closest('.log, .scroll, .strip') ?? null, rootMargin: '600px' }) // a margin counts only around the thing that scrolls
 		if (box.current) o.observe(box.current)
 		return () => { on = false; o.disconnect() }

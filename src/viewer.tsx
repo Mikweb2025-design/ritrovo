@@ -4,7 +4,7 @@ import { clock, t } from './nc'
 import type { RoomConn } from './room'
 import type { Line, Message, Moment } from './types'
 import { Icon, Modal, toast } from './ui'
-import { kindOf } from './roomview'
+import { kindOf } from './kinds'
 
 /** Every request to the server carries the token; without it Nextcloud refuses even a download. */
 export async function load(conn: RoomConn, m: Message): Promise<Blob> {
@@ -16,16 +16,7 @@ export async function save(conn: RoomConn, m: Message) {
 	a.href = URL.createObjectURL(await load(conn, m)); a.download = m.body; a.click()
 	setTimeout(() => URL.revokeObjectURL(a.href), 8000)
 }
-export const viewable = (m: Message) => /^(image\/(?!svg)|video\/|audio\/|text\/(markdown|plain))/.test(String(m.meta?.mime ?? '')) && (m.meta?.size ?? 0) < 400e6
-
-const inline = (s: string) => s.split(/(\*\*[^*]+\*\*)/).map((p, i) => (i % 2 ? <b key={i}>{p.slice(2, -2)}</b> : p))
-/** Only what minutes and transcripts use. Everything stays text, nothing can run. */
-function Paper({ text }: { text: string }) {
-	return <div class="rtv-paper">{text.split('\n').filter((l) => l.trim()).map((l, i) => {
-		const h = l.match(/^(#{1,4})\s+(.*)/), b = l.match(/^\s*[-*]\s+(?:\[( |x)\]\s+)?(.*)/)
-		return h ? (h[1].length === 1 ? <h2 key={i}>{h[2]}</h2> : <h3 key={i}>{h[2]}</h3>) : b ? <p key={i} class="li">{b[1] === 'x' ? '☑ ' : b[1] === ' ' ? '☐ ' : ''}{inline(b[2])}</p> : <p key={i} dir="auto">{inline(l)}</p>
-	})}</div>
-}
+export const viewable = (m: Message) => /^(image\/(?!svg)|video\/|audio\/)/.test(String(m.meta?.mime ?? '')) && (m.meta?.size ?? 0) < 400e6
 
 interface Past { startedAt: number, endedAt: number, lines: Line[], moments: (Pick<Moment, 'id' | 'kind' | 'body' | 'name' | 'at'>)[] }
 
@@ -75,14 +66,14 @@ function Replay({ src, m, conn }: { src: string, m: Message, conn: RoomConn }) {
 }
 
 export function Viewer({ m, conn, onClose }: { m: Message, conn: RoomConn, onClose: () => void }) {
-	const mime = String(m.meta?.mime ?? ''), [src, setSrc] = useState(''), [text, setText] = useState<string | null>(null)
+	const mime = String(m.meta?.mime ?? ''), [src, setSrc] = useState('')
 	useEffect(() => {
 		let link = '', off = false
-		load(conn, m).then(async (b) => { if (mime.startsWith('text/')) { const x = await b.text(); if (!off) setText(x) } else { link = URL.createObjectURL(b); if (off) URL.revokeObjectURL(link); else setSrc(link) } }).catch(() => { if (!off) { toast(t('This file can not be opened any more. It may have been moved or deleted.')); onClose() } })
+		load(conn, m).then((b) => { link = URL.createObjectURL(b); if (off) URL.revokeObjectURL(link); else setSrc(link) }).catch(() => { if (!off) { toast(t('This file can not be opened any more. It may have been moved or deleted.')); onClose() } })
 		return () => { off = true; if (link) URL.revokeObjectURL(link) }
 	}, [m.id])
 	return <Modal wide title={m.body} onClose={onClose}>
-		<div class="rtv-view">{text !== null ? <Paper text={text} /> : !src ? <div class="rtv-wait" /> : mime.startsWith('image/') ? <img src={src} alt={m.body} /> : <Replay src={src} m={m} conn={conn} />}
+		<div class="rtv-view">{!src ? <div class="rtv-wait" /> : mime.startsWith('image/') ? <img src={src} alt={m.body} /> : <Replay src={src} m={m} conn={conn} />}
 			<p class="acts"><button class="rtv-btn s" onClick={() => save(conn, m).catch(() => toast(t('That did not work. Please try again.')))}><Icon name="down" />{t('Download')}</button></p></div>
 	</Modal>
 }

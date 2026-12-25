@@ -4,7 +4,7 @@ import { nextMinutes, parsePoint } from './logic'
 import { t } from './nc'
 import type { RoomConn } from './room'
 import type { Point } from './types'
-import { enamel } from './table'
+import { enamel } from './logic'
 import { Icon, attempt } from './ui'
 
 /** Minutes with − and +, or typed. */

@@ -201,3 +201,6 @@ export function clause(now: string, before: string, done: number, end: boolean):
 	for (let i = same; i >= done + (solid ? 5 : 3); i--) if (/[,.;:!?…、。！？，；：]$/.test(a[i - 1])) return i
 	return same - done >= (solid ? 22 : 10) ? same - 1 : done
 }
+
+/** Which of the three enamels a place gets. Neighbours never look the same, not even the last and the first. */
+export const enamel = (i: number, count: number) => i === count - 1 && count > 1 && i % 3 === 0 ? 1 : i % 3
