@@ -28,3 +28,8 @@ $w = fn ($more) => $db->insert('rtv_messages', $more + ['room_id' => $id, 'actor
 $w([]); $top = $w([]); $w(['deleted' => 1]); $w(['kind' => 'system']); $w(['expires_at' => $t - 5]); $say('the newest message that counts', ($db->latest([$id, 999999])[$id]['id'] ?? 0) === $top); $say('a room without any is left out', $db->latest([999999]) === []);
 $e = $db->people($id); $db->insert('rtv_members', ['room_id' => $id, 'uid' => 'jonas', 'role' => 'member', 'added_at' => $t]); $say('somebody new is there at once', count($db->people($id)) === count($e) + 1);
 $rooms->delete($room);
+// What recognition makes of noises.
+$sp = $g('Service\SpeechService'); $f = fn ($m, ...$a) => (new ReflectionMethod($sp, $m))->invoke($sp, ...$a);
+foreach (['*звук випуску*', '[Musik]', '♪ ♪', '(door closes)', ' *music* *music*'] as $x) $say('a noise is not a word: ' . $x, $f('sane', $x) === '', $f('sane', $x));
+$say('words beside a noise stay', $f('sane', '*Husten* Wir treffen uns (wie immer) am Montag.') === 'Wir treffen uns (wie immer) am Montag.', $f('sane', '*Husten* Wir treffen uns (wie immer) am Montag.'));
+(new ReflectionProperty($sp, 'hint'))->setValue($sp, 'admin. Spontaner Anruf, 22:22.'); $say('the name of the room read aloud, with another number', $f('unprompted', 'Spontaner Anruf, 22:23.') === ''); $say('a real sentence is kept', $f('unprompted', 'Der spontane Anruf, um den es geht.') !== '');

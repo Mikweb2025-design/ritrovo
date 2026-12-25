@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.3 – 2026-12-25
+
+Fixed
+- The map of the realm stayed an empty sea after a short talk. One sentence about something is enough for the first island now, and opening an empty map looks again, also after the call
+- When too little was understood for a map, it says so
+- Noises were written down as words, such as “*music*”, sometimes in another language. They are left out now
+- The name of the room no longer turns up in the transcript when nobody speaks
+
 ## 0.28.2 – 2026-12-25
 
 Fixed

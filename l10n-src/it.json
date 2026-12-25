@@ -1900,5 +1900,6 @@
  "You were signed out. Please load the page again.": "La sessione è scaduta. Ricarica la pagina.",
  "Tap anywhere to hear the others.": "Tocca un punto qualsiasi per sentire gli altri.",
  "Recording a voice message": "Registrazione di un messaggio vocale",
- "This is not a web address.": "Questo non è un indirizzo web."
+ "This is not a web address.": "Questo non è un indirizzo web.",
+ "Too little was understood so far for a map. Check your microphone, and talk about something: it becomes land.": "Finora si è capito troppo poco per una mappa. Controllate il microfono e parlate di qualcosa: diventerà terra."
 }

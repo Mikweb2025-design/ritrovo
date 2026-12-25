@@ -1900,5 +1900,6 @@
  "You were signed out. Please load the page again.": "Du wurdest abgemeldet. Bitte lade die Seite neu.",
  "Tap anywhere to hear the others.": "Tippe irgendwohin, um die anderen zu hören.",
  "Recording a voice message": "Sprachnachricht wird aufgenommen",
- "This is not a web address.": "Das ist keine Webadresse."
+ "This is not a web address.": "Das ist keine Webadresse.",
+ "Too little was understood so far for a map. Check your microphone, and talk about something: it becomes land.": "Bisher wurde zu wenig verstanden für eine Karte. Prüft das Mikrofon und sprecht über etwas: Daraus wird Land."
 }

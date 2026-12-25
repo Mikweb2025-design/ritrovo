@@ -207,8 +207,14 @@ class SpeechService {
 	}
 
 	private function sane(string $text): string {
-		$text = self::unstuck(trim(RoomService::clean($text, 8000)));
+		$text = self::unstuck(self::spokenOnly(trim(RoomService::clean($text, 8000))));
 		return preg_match(self::GHOSTS, $text) || (mb_strlen($text) < 50 && preg_match(self::CREDITS, $text)) || !preg_match('/[\p{L}\p{N}]/u', $text) ? '' : $text;
+	}
+
+	/** "*door closes*", "[Musik]", "♪": what recognition says about a sound is not what somebody said, and its language is a guess. */
+	public static function spokenOnly(string $text): string {
+		$rest = preg_replace(['/\*[^*\n]{1,80}\*/u', '/\[[^\]\n]{1,80}\]/u', '/♪[^♪\n]{0,200}♪?/u', '/^\W*\([^)\n]{1,80}\)\W*$/u'], ' ', $text);
+		return $rest === null || $rest === $text ? $text : trim(preg_replace('/\s+/u', ' ', $rest) ?? '');
 	}
 
 	/** Recognition gets stuck now and then and writes the same few words over and over. Nobody says anything eight times in a row. */
@@ -217,9 +223,9 @@ class SpeechService {
 		return $rest === null || $rest === $text . ' ' ? $text : (preg_replace('/^[\s,;–—-]+|[\s,;–—-]+$/u', '', $rest) ?? '');
 	}
 
-	/** In silence, recognition likes to read its hints aloud. */
+	/** In silence, recognition likes to read its hints aloud. With numbers it is not exact, so they do not count. */
 	private function unprompted(string $text): string {
-		$plain = fn (string $s): string => trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($s)) ?? '');
+		$plain = fn (string $s): string => trim(preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower($s)) ?? '');
 		$t = $plain($text);
 		return str_contains($t, ' ') && preg_match('/[,.;]/', rtrim($text, '. ')) && str_contains($plain($this->hint), $t) ? '' : $text;
 	}
