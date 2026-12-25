@@ -1901,5 +1901,9 @@
  "Tap anywhere to hear the others.": "Tocca un punto qualsiasi per sentire gli altri.",
  "Recording a voice message": "Registrazione di un messaggio vocale",
  "This is not a web address.": "Questo non è un indirizzo web.",
- "Too little was understood so far for a map. Check your microphone, and talk about something: it becomes land.": "Finora si è capito troppo poco per una mappa. Controllate il microfono e parlate di qualcosa: diventerà terra."
+ "Too little was understood so far for a map. Check your microphone, and talk about something: it becomes land.": "Finora si è capito troppo poco per una mappa. Controllate il microfono e parlate di qualcosa: diventerà terra.",
+ "Nobody has said anything in the last 30 seconds. As soon as somebody speaks, you can hear it again here.": "Negli ultimi 30 secondi nessuno ha detto nulla. Appena qualcuno parla, qui puoi riascoltarlo.",
+ "Click to jump": "Clicca per spostarti",
+ "You hear what was just said once more. Only you, and nothing is stored.": "Riascolti quello che è stato appena detto. Solo tu, e non viene salvato nulla.",
+ "You missed something? Hear what was just said once more, only for you. Key R.": "Ti è sfuggito qualcosa? Riascolta quello che è stato appena detto, solo per te. Tasto R."
 }

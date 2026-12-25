@@ -523,7 +523,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 					{ icon: 'look', label: t('Background and filters'), hint: t('Another place, better light, a filter. Key B.'), run: () => setPanel('look') },
 					!group && (writing || (conn.member && s.speech.can)) && { icon: 'lang', label: t('Captions and translation'), hint: t('To read only, or read aloud to you as well.'), run: () => { setCaps(true); if (panel === 'said') setPanel(''); if (!writing) turn(true) } },
 					!group && !cast && (writing || (conn.member && s.speech.can)) && canTranslate(s.speech) && { icon: 'bridge', label: t('Bridge of languages'), hint: t('Two people, two languages, one phone between you.'), run: openBridge },
-					{ icon: 'again', label: t('What was that?'), hint: t('Hear the last seconds again. Key R.'), run: () => setAgain(true) },
+					{ icon: 'again', label: t('What was that?'), hint: t('You missed something? Hear what was just said once more, only for you. Key R.'), run: () => setAgain(true) },
 					!!s.speech.ai && conn.member && { icon: 'spark', label: t('Ask the AI'), hint: t('What did I miss, what was agreed, who said what.'), run: () => setPanel('said') },
 					conn.member && { icon: 'orb', label: t('Ask Merlin'), hint: t('What was decided in earlier meetings.'), run: () => merlin.open() },
 					conn.member && !cast && !group && s.room.kind !== 'direct' && { icon: 'raven', label: t('Leave my raven here'), hint: t('Go and do something else. It calls you when they need you.'), run: () => setRaven(true) },

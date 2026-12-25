@@ -1,3 +1,4 @@
+import { spoken } from '../src/media/rewind'
 import { describe, expect, it } from 'vitest'
 import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats, clause, joined, resume, wordsOf, pickVoice } from '../src/logic'
 import type { Point } from '../src/types'
@@ -96,4 +97,12 @@ describe('voices', () => {
 	it('sends words away only when nothing else is there, or when it was chosen', () => { expect(pickVoice([mac[5]], 'it', 0)?.name).toBe('Google italiano'); expect(pickVoice(mac, 'it', 0, mac[5].voiceURI)?.name).toBe('Google italiano') })
 	it('knows Android and lists without a good voice', () => { expect(pickVoice([v('Italian Italy', 'it_IT')], 'it', 1)?.name).toBe('Italian Italy'); expect(pickVoice(mac, 'fr', 0)).toBeUndefined(); expect(pickVoice([mac[0]], 'it', 0)?.name).toContain('Eddy') })
 	it('gives several people voices that are equally good', () => { const l = [v('Diego (Natural)'), v('Elsa (Natural)'), v('Alice')]; expect(new Set([0, 1, 2, 3].map((w) => pickVoice(l, 'it', w)?.name)).size).toBe(2) })
+})
+
+describe('what was that', () => {
+	const w = (...on: [number, number][]) => Array.from({ length: 100 }, (_, i) => (on.some(([a, b]) => i * 0.3 >= a && i * 0.3 < b) ? 0.4 : 0.002))
+	it('begins where somebody last spoke, not in the silence after it', () => { const x = spoken(w([5, 12]), 30); expect(x.from).toBeGreaterThan(4); expect(x.from).toBeLessThan(5.2); expect(x.to).toBeLessThan(13); expect(x.silent).toBe(false) })
+	it('a short breath does not cut the sentence', () => { const x = spoken(w([10, 13], [14, 18]), 30); expect(x.from).toBeLessThan(10.2) })
+	it('never more than fifteen seconds', () => { const x = spoken(w([0, 30]), 30); expect(x.to - x.from).toBeLessThan(16.5) })
+	it('and says when there was nothing', () => expect(spoken(w(), 30).silent).toBe(true))
 })

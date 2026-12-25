@@ -3,10 +3,22 @@ import { ears } from './call'
 
 const KEEP = 30, RATE = 100
 export interface Shot { at: number, sid: string, name: string, pic: HTMLCanvasElement }
-export interface Take { url: string, seconds: number, wave: { v: number, sid: string }[], shots: Shot[] }
+/** `from` and `to`: where the last thing that was said begins and ends. `silent`: nobody spoke at all. */
+export interface Take { url: string, seconds: number, from: number, to: number, silent: boolean, wave: { v: number, sid: string }[], shots: Shot[] }
+
+/** Finds the last stretch of speech, so that nobody has to listen to silence: at most fifteen seconds, and a pause inside a sentence does not cut it. */
+export function spoken(wave: number[], seconds: number): { from: number, to: number, silent: boolean } {
+	const bin = seconds / wave.length, floor = Math.max(0.012, Math.max(...wave) * 0.08), last = wave.reduce((l, v, i) => (v > floor ? i : l), -1)
+	if (last < 0) return { from: 0, to: seconds, silent: true }
+	let from = last, gap = 0
+	for (let i = last; i >= 0 && (last - i) * bin <= 15; i--) {
+		if (wave[i] > floor) { from = i; gap = 0 } else if ((gap += bin) > 2.5 && (last - from) * bin >= 3) break
+	}
+	return { from: Math.max(0, from * bin - 0.4), to: Math.min(seconds, (last + 1) * bin + 0.5), silent: false }
+}
 
 /**
- * Remembers the last half minute of the others, so one can listen again to what was just said.
+ * Remembers the last half minute of the call, so one can listen again to what was just said.
  * It stays in the memory of this window, is overwritten all the time, and is never stored or sent.
  */
 export class Rewind {
@@ -21,7 +33,7 @@ export class Rewind {
 	private who: { at: number, sid: string }[] = []
 	private spare: HTMLCanvasElement[] = []
 
-	/** Ten times a second, with everybody who can be heard and who speaks now. */
+	/** Ten times a second, with every voice, one's own too, and who speaks now. */
 	tick(tracks: Map<string, MediaStreamTrack>, speaking: string, people: Session[], n: number) {
 		const a = ears()
 		if (a !== this.ctx) { this.unplug(); this.plug(a) }
@@ -62,7 +74,7 @@ export class Rewind {
 		for (let i = 0; i < n; i++) { const x = r[(first + i) % r.length], w = wave[Math.min(RATE - 1, Math.floor((i / n) * RATE))]; b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true); if (Math.abs(x) > w.v) w.v = Math.abs(x) }
 		const start = now - seconds
 		wave.forEach((w, i) => { const t = start + ((i + 0.5) / RATE) * seconds; w.sid = [...this.who].reverse().find((x) => x.at <= t + 0.3)?.sid ?? '' })
-		return { url: URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })), seconds, wave, shots: this.shots.filter((s) => s.at >= start).map((s) => { const pic = document.createElement('canvas'); pic.width = 256; pic.height = 144; pic.getContext('2d')!.drawImage(s.pic, 0, 0); return { ...s, at: s.at - start, pic } }) }
+		return { ...spoken(wave.map((w) => w.v), seconds), url: URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })), seconds, wave, shots: this.shots.filter((s) => s.at >= start).map((s) => { const pic = document.createElement('canvas'); pic.width = 256; pic.height = 144; pic.getContext('2d')!.drawImage(s.pic, 0, 0); return { ...s, at: s.at - start, pic } }) }
 	}
 
 	private unplug() { this.srcs.forEach((s) => s.n.disconnect()); this.srcs.clear(); if (this.node) { this.node.onaudioprocess = null; this.node.disconnect() } this.node = this.ctx = null }

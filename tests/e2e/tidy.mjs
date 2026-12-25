@@ -25,4 +25,7 @@ const draft = await api(A, 'POST', '/rooms', { name: 'Draft', kind: 'meeting', s
 if (sql(`select cal_uri from oc_rtv_rooms where token='${draft.token}'`) !== '*') sql(`update oc_rtv_rooms set cal_uri='*' where token='${draft.token}'`)
 sql(`update oc_rtv_rooms set cal_uri='mail' where token='${draft.token}'`); await api(A, 'DELETE', `/r/${draft.token}?draft=1`); ok('a saved meeting stays when only the link is removed', n(draft.token) === '1')
 sql(`update oc_rtv_rooms set cal_uri='*' where token='${draft.token}'`); await api(A, 'DELETE', `/r/${draft.token}?draft=1`); ok('one that was never saved goes', n(draft.token) === '0')
+// Alone in a call: one's own words can be heard again, too.
+await A.app('/r/' + tk); await P.locator('.rtv-room .acts .go').click(); await P.locator('.rtv-pre .go').click(); await P.waitForSelector('.rtv-stage'); await wait(6000); await P.keyboard.press('r'); await P.locator('.rtv-again').waitFor(); await wait(900)
+ok('alone: what one said oneself plays again', await P.evaluate(() => { const a = document.querySelector('.rtv-again audio'); return !!a && a.currentTime > 0.3 && !a.paused }), await P.locator('.rtv-again').innerText()); await P.getByRole('button', { name: 'Back to now' }).click().catch(() => {}); ok('and is gone at one touch', await P.locator('.rtv-again').count() === 0)
 await api(A, 'DELETE', '/r/' + tk); const p = [...new Set(problems)].filter((x) => !/status of 400/.test(x)); ok('no errors in the browser', p.length === 0, JSON.stringify(p)); console.log('FAILED', bad); await A.close()

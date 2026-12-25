@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.4 – 2026-12-25
+
+“What was that?”
+- It begins with the last thing that was said, instead of playing silence
+- Your own voice belongs to it, so it also works when you try it alone
+- With the transcript on you read the words while you hear them
+- At the end it waits a moment and offers “Once more”. When nobody has spoken, it says so
+
 ## 0.28.3 – 2026-12-25
 
 Fixed

@@ -468,8 +468,8 @@ export class Call {
 		for (const [sid, m] of this.meters) if (want.get(sid) !== m.track || m.dead()) { m.stop(); this.meters.delete(sid); this.levels.delete(sid) }
 		for (const [sid, track] of want) if (!this.meters.has(sid)) this.meters.set(sid, { track, ...meter(track) })
 		this.beat++
-		const others = new Map([...want].filter(([sid]) => sid !== this.conn.sid))
-		this.rewind.tick(others, this.speaking === this.conn.sid ? '' : this.speaking, this.conn.sessions, this.beat)
+		// One's own voice belongs to it: an answer without its question is hard to follow.
+		this.rewind.tick(want, this.speaking, this.conn.sessions, this.beat)
 		if (this.whisper && this.beat % 10 === 0) { const w = this.whisper; if (!this.conn.sessions.some((s) => s.sid === w.sid && s.inCall && (s.group ?? 0) === this.group)) this.hangWhisper(false); else w.line.update([w.sid]) }
 		if (this.beat % 40 === 0) { if (this.whisper?.talk) this.transport?.send({ k: 'wh', on: true }); for (const s of this.whisperers) if (!this.conn.sessions.some((x) => x.sid === s && x.inCall) || (s !== this.conn.sid && Date.now() - (this.whAt.get(s) ?? 0) > 10000)) { this.whisperers.delete(s); this.conn.emit() } }
 		const write = !!this.conn.state?.call?.transcript && this.writeMe && !this.group && !this.chair
