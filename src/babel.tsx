@@ -1,3 +1,4 @@
+import { KEY, loadPair, type Pair } from './pair'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { asker, home, languages, prepare, useReading } from './lang'
 import type { Call, Caption } from './media/call'
@@ -7,14 +8,7 @@ import type { State } from './types'
 import { Icon } from './ui'
 import type { Voice } from './voice'
 
-export interface Pair { me: string, you: string, turn: 'me' | 'you' }
-const KEY = 'roundtable.bridge'
-export const loadPair = (): Pair => {
-	let p: Partial<Pair> = {}
-	try { p = JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { /* begin anew */ }
-	const me = p.me || home()
-	return { me, you: p.you && p.you !== me ? p.you : me === 'en' ? 'de' : 'en', turn: 'me' }
-}
+
 
 /** Letters fly from the one who speaks through the ring to the one who listens, and change their colour on the way. */
 function Flow({ call, turn }: { call: Call, turn: 'me' | 'you' }) {

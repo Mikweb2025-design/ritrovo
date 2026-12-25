@@ -14,6 +14,7 @@ import { Avatar, Icon, Later, Modal, Switch, attempt, toast, useNow } from './ui
 import { canTranslate, home, languages, mine, prepare, asker, useReading, type Readable } from './lang'
 import { AskMerlin } from './merlin'
 import { KIND, kindOf } from './kinds'
+import { Wells } from './wellcard'
 import { Chat } from './talk'
 
 import { Leave } from './leave'
@@ -70,6 +71,12 @@ export function Points({ conn, s, talk, people, join }: { conn: RoomConn, s: Sta
 	</div>
 }
 
+/** What does everybody secretly expect of this decision? */
+function WellButton({ m, conn }: { m: Moment, conn: RoomConn }) {
+	const [open, set] = useState(false), has = conn.state?.wells?.some((x) => x.meta?.well?.moment === m.id)
+	return has ? null : <><button class="rtv-btn s" onClick={() => set(true)}><Icon name="well" />{t('Will it work?')}</button>{open && <Later get={() => import('./well').then((x) => x.Dig)} conn={conn} first={m.body.slice(0, 500)} moment={m.id} close={() => set(false)} />}</>
+}
+
 export function MomentRow({ m, conn, me }: { m: Moment, conn: RoomConn, me: string }) {
 	const k = kindOf(m.kind)
 	return <li class={'rtv-mom ' + m.kind + (m.replaced ? ' gone' : '') + (m.fate ? ' settled' : '')}><Icon name={k.icon} /><div><small>{k.label} · {m.name} · {time(m.at)}{m.replaced && ` · ${t('replaced by a newer decision')}`}</small><p>{m.body}</p>{m.sealed > 0 && <small class="sealed"><i />{t('sealed by {names}', { names: m.seal.join(', ') })}</small>}{m.fate && <small class="sealed fate">{m.fate === 'done' ? t('Fulfilled') : t('No longer needed')}</small>}{m.assigneeName && <small class="who"><Avatar id={m.assignee} name={m.assigneeName} size={18} />{m.assigneeName}{m.due && ` · ${m.due}`}{m.inTasks && ` · ${t('in the task list')}`}</small>}</div>
@@ -77,6 +84,7 @@ export function MomentRow({ m, conn, me }: { m: Moment, conn: RoomConn, me: stri
 		{m.kind === 'decision' && !m.sealed && !m.replaced && conn.member && conn.inCall && conn.state?.call && !conn.state.call.groups && !conn.state.call.seal && <button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/seal', { id: m.id }))}><Icon name="seal" />{t('Seal')}</button>}
 		{m.kind === 'decision' && !m.replaced && conn.member && conn.inCall && conn.state?.realm.can && conn.state.call && !conn.state.call.groups && (!conn.state.call.knight || conn.state.call.knight.state === 'done') && !conn.mirrored && <button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/knight', { moment: m.id }))}><Icon name="knight" />{t('Challenge')}</button>}
 		{m.kind === 'decision' && !m.replaced && conn.member && conn.inCall && conn.state?.call && !conn.state.call.groups && (conn.state.call.people.length > 1) && !conn.mirrored && (!conn.state.call.knight || conn.state.call.knight.state === 'done') && <button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/mirror', { moment: m.id }))}><Icon name="mirror" />{t('Same for all?')}</button>}
+		{m.kind === 'decision' && !m.replaced && conn.member && !conn.state?.cast && <WellButton m={m} conn={conn} />}
 		{((m.actor === me && !m.sealed) || conn.moderator) && <button class="rtv-ib" aria-label={t('Delete')} onClick={() => attempt(() => conn.act('DELETE', `/moments/${m.id}`))}><Icon name="x" /></button>}</li>
 }
 
@@ -189,6 +197,7 @@ export function Minutes({ conn, s }: { conn: RoomConn, s: State }) {
 		<Protocol conn={conn} s={s} />
 		{last > 0 && !s.call && <button class="rtv-merl tap" onClick={() => setTap(last)}><i /><span><b>{t('The tapestry of the meeting')}</b><small>{t('What you decided, embroidered as a film for everybody who was not there.')}</small></span></button>}
 		{s.rounds.filter((r) => r.state === 'revealed').slice(-3).reverse().map((r) => <div class="rtv-card" key={'r' + r.id}><small>{t('Silent round')}</small><h3>{r.question}</h3><ul class="answers">{r.answers.map((a, i) => <li key={i}><b>{a.name}</b> {a.body}</li>)}</ul></div>)}
+		<Wells conn={conn} />
 		{groups.length === 0 && <p class="none">{t('What you decide, what has to be done and what stays open collects here. After the call it becomes the meeting notes, mailed to everybody.')}</p>}
 		{groups.map(([id, list]) => <section key={id}><h4>{list[0] && when(list[list.length - 1].at)}</h4><ul>{list.map((m) => <MomentRow key={m.id} m={m} conn={conn} me={s.me.id} />)}</ul></section>)}
 		{s.speech.lines.length > 0 && !s.call && <details class="said" open><summary>{t('Transcript')}</summary><Transcript conn={conn} s={s} /></details>}

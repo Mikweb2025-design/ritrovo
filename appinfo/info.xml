@@ -20,6 +20,7 @@
 **Between the meetings: the chat**
 
 * **Private conversations, groups and threads**, with mentions, reactions, pinned and starred messages, files, voice messages and search across everything.
+* **The well:** everybody says in secret how sure they are that a decision will work, and why. On the day you choose the coins rise, and you see who felt it best.
 * **Documents with a preview:** PDF, Word, Excel, PowerPoint, OpenDocument, CSV, Markdown and text show their first page in the conversation and open as large as the screen. Talk about a page with one touch.
 * **Photos and videos straight from your phone:** several at once, as one wall. Draw on them before you send them, open them as large as the screen, swipe through them.
 * **An app on your phone and computer:** install it on iPhone, Android, Windows, Mac or Linux straight from the page. New messages arrive even when it is closed, encrypted for your device.
@@ -81,7 +82,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.25.1</version>
+	<version>0.26.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>RoundTable</namespace>
@@ -93,11 +94,11 @@
 	<repository type="git">https://github.com/Mikweb2025-design/roundtable.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/cover.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/table.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/well.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/mirror.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/tapestry.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/knight.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/herald.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/raven.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/hall.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chat.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/merlin.jpg</screenshot>

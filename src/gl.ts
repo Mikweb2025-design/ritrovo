@@ -28,14 +28,14 @@ export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brus
 	canvas.addEventListener('webglcontextlost', gone)
 	const known = new Map<string, WebGLUniformLocation | null>()
 	const u = (k: string) => { if (!known.has(k)) known.set(k, gl.getUniformLocation(prog, k)); return known.get(k)! }
-	let quality = 1, slow = 0, good = 0, raf = 0, last = 0, seen = true, over = false, begun = performance.now()
+	let timer = 0, quality = 1, slow = 0, good = 0, raf = 0, last = 0, seen = true, over = false, begun = performance.now()
 	const frame = (t: number) => {
 		raf = 0
 		if (over) return
 		if (!set) { if (!gl.getProgramParameter(prog, soon!.COMPLETION_STATUS_KHR)) return next(); if (!start()) { over = true; o.lost?.(); return } }
-		if (o.rest ? !o.rest() : !still()) next()
 		const gap = 1000 / ((typeof o.fps === 'function' ? o.fps() : o.fps) ?? 60) - 3
-		if (t - last < gap) { if (o.rest) next(); return }
+		if (o.rest ? !o.rest() : !still()) soonest(t - last < gap ? last + gap : t + gap)
+		if (t - last < gap) return soonest(last + gap)
 		const dt = Math.min(0.05, (t - last) / 1000)
 		// A weak machine gets fewer pixels, not fewer pictures.
 		if (last && t - last > gap * 2.2 && t - last < 400) { good = 0; if (++slow > 24 && quality > 0.6) { quality = Math.max(0.6, quality * 0.8); slow = 0 } }
@@ -49,11 +49,13 @@ export function surface(canvas: HTMLCanvasElement, frag: string, paint: (b: Brus
 		paint({ gl, u, w, h, scale, time: t / 1000, dt })
 		gl.drawArrays(gl.TRIANGLES, 0, 3)
 	}
-	const next = () => { if (!raf && seen && !document.hidden && !over) raf = requestAnimationFrame(frame) }
+	/** Between two pictures the page sleeps: asking for every frame would keep the whole window busy at sixty a second. */
+	const soonest = (at: number) => { const ms = at - performance.now() - 9; if (ms < 9) next(); else if (!timer) timer = window.setTimeout(() => { timer = 0; next() }, ms) }
+	const next = () => { if (timer) { clearTimeout(timer); timer = 0 } if (!raf && seen && !document.hidden && !over) raf = requestAnimationFrame(frame) }
 	const look = new IntersectionObserver(([e]) => { seen = e.isIntersecting; next() })
 	look.observe(canvas)
 	const size = new ResizeObserver(() => next()); size.observe(canvas)
 	document.addEventListener('visibilitychange', next)
 	next()
-	return { wake: next, stop: () => { over = true; cancelAnimationFrame(raf); look.disconnect(); size.disconnect(); document.removeEventListener('visibilitychange', next); gl.getExtension('WEBGL_lose_context')?.loseContext() } }
+	return { wake: next, stop: () => { over = true; clearTimeout(timer); cancelAnimationFrame(raf); look.disconnect(); size.disconnect(); document.removeEventListener('visibilitychange', next); gl.getExtension('WEBGL_lose_context')?.loseContext() } }
 }

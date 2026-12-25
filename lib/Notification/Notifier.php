@@ -40,7 +40,7 @@ class Notifier implements INotifier {
 		}
 		$l = $this->l10n->get(Application::APP_ID, $languageCode);
 		$p = $n->getSubjectParameters();
-		if (in_array($n->getSubject(), ['asks', 'nudge', 'recall'], true) && !$this->stands($n, $p)) {
+		if (in_array($n->getSubject(), ['asks', 'nudge', 'recall', 'well'], true) && !$this->stands($n, $p)) {
 			throw new AlreadyProcessedException();
 		}
 		$room = (string)($p['room'] ?? '');
@@ -69,6 +69,7 @@ class Notifier implements INotifier {
 			'asks' => [$l->t('%1$s wants an answer in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Answer'), $chat],
 			'nudge' => [$l->t('%1$s is still waiting for your answer', [$who]), (string)($p['text'] ?? '') . ' · ' . $room, $l->t('Answer'), $chat],
 			'recall' => [$l->t('You wanted to come back to this'), ($who !== '' ? $who . ': ' : '') . (string)($p['text'] ?? ''), $l->t('Open'), $chat],
+			'well' => [$l->t('Did it come true?'), (string)($p['text'] ?? ''), $l->t('Open'), $chat],
 			'mention' => [$l->t('%1$s mentioned you in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Reply'), $chat],
 			'task' => [$l->t('%1$s gave you a task in %2$s', [$who, $room]), (string)($p['title'] ?? ''), $l->t('Open'), $link],
 			'dissolved' => [$l->t('%s has nothing left to discuss', [$room]), $l->t('Everything is settled. You can call it off and give everyone the time back.'), $l->t('Decide'), $link],
@@ -102,6 +103,9 @@ class Notifier implements INotifier {
 		$m = $this->db->one('rtv_messages', ['id' => (int)($p['message'] ?? 0), 'deleted' => 0]);
 		if ($m === null || ($m['expires_at'] > 0 && $m['expires_at'] < time()) || $this->db->one('rtv_members', ['room_id' => $m['room_id'], 'uid' => $n->getUser()]) === null) {
 			return false;
+		}
+		if ($n->getSubject() === 'well') {
+			return $m['wants'] === \OCA\RoundTable\Service\WellService::OPEN;
 		}
 		if ($n->getSubject() === 'recall') {
 			return true;

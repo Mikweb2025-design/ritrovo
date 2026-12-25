@@ -260,6 +260,7 @@ class RoomController extends Base {
 				'endsAt' => $room['ends_at'], 'plannedEnd' => $room['planned_end'], 'autoShrink' => $room['auto_shrink'] === 1, 'state' => $room['state'],
 				'savedMin' => $room['saved_min'], 'hasCalendar' => $room['cal_object'] !== '', 'rev' => $room['rev'], 'link' => $this->rooms->link($room), 'owner' => $room['owner']],
 			'me' => ['id' => $me->id, 'name' => $me->name, 'role' => $me->role] + $this->mine($room, $me),
+			'wells' => $this->rooms->views($this->db->all('rtv_messages', ['room_id' => $room['id'], 'wants' => \OCA\RoundTable\Service\WellService::OPEN], 'id', true, 100)),
 			'pins' => $this->rooms->views($this->db->all('rtv_messages', ['room_id' => $room['id'], 'pinned' => 1], 'id', true, 30)),
 			'members' => $members,
 			'outside' => $this->outside->taking($room, $me->isModerator()),
@@ -300,7 +301,7 @@ class RoomController extends Base {
 		}
 		if (($out['cast']['seat'] ?? false) && !$me->isMember()) {
 			// An audience sees the stage, not what is written behind it.
-			$out = ['chairs' => [], 'outside' => [], 'messages' => [], 'pins' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
+			$out = ['chairs' => [], 'outside' => [], 'messages' => [], 'wells' => [], 'pins' => [], 'moments' => [], 'rounds' => [], 'members' => array_values(array_filter($members, fn ($m) => $m['role'] !== 'member'))] + $out;
 			$out['points'] = array_map(fn ($p) => ['stances' => []] + $p, $out['points']);
 			$out['speech']['summary'] = '';
 			$out['realm'] = ['can' => false, 'places' => []];
@@ -446,7 +447,7 @@ class RoomController extends Base {
 			[$room, $me] = $this->access->enter($token);
 			$m = $this->access->owned('rtv_messages', $id, $room);
 			$body = RoomService::clean($body, 8000);
-			if ($m['actor'] !== $me->id || $m['kind'] !== 'text' || $m['deleted'] || $body === '' || isset((json_decode($m['meta'], true) ?: [])['ask'])) { // nobody's answer may stand under another question
+			if ($m['actor'] !== $me->id || $m['kind'] !== 'text' || $m['deleted'] || $body === '' || array_intersect_key(json_decode($m['meta'], true) ?: [], ['ask' => 1, 'well' => 1]) !== []) { // nobody's answer may stand under another question
 				throw new Refused('not_yours');
 			}
 			$this->db->update('rtv_messages', ['body' => $body, 'edited_at' => time()], ['id' => $id]);
@@ -466,9 +467,11 @@ class RoomController extends Base {
 			$this->db->update('rtv_messages', ['body' => '', 'meta' => '', 'deleted' => 1, 'wants' => 0], ['id' => $id]);
 			$this->db->update('rtv_messages', ['pinned' => 0], ['id' => $id]);
 			$this->db->delete('rtv_reacts', ['message_id' => $id]);
+			$this->db->delete('rtv_coins', ['message_id' => $id]);
 			$this->db->delete('rtv_stars', ['message_id' => $id]);
 			$this->db->delete('rtv_later', ['message_id' => $id]);
 			$this->notifier->withdraw($room, 'nudge', (string)$id);
+			$this->notifier->withdraw($room, 'well', (string)$id);
 			$this->notifier->withdraw($room, 'chat');
 			$this->db->bump($room['id']);
 		});

@@ -34,6 +34,7 @@ const paths: Record<string, string> = {
 	gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4-6',
 	groups: 'M4 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M9 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', minus: 'M5 12h14',
 	raven: 'M3 9.500c1.500-3 4-4.500 6.500-4.500 3 0 4.500 2 5 4.500l6.500 7.500h-6c-4 0-7.500-2-7.500-6.500ZM3 9.500l4.500.500M9.500 7.800v.100M12 17v3M10 20h4', lantern: 'M8 4h8l2 11c0 3-2.500 5-6 5s-6-2-6-5ZM6.500 12h11M12 14.500v2.500M9 20.500l.500 1.500h5l.500-1.500', horn: 'M4 5c1 8 6 13 14 13M4 5l3-.500c1 5 5 8.500 11 9M18 13.500V18M20.500 12.500v6.500M9 11.500l-1.500 1.200',
+	well: 'M12 9c5 0 9 1.300 9 3s-4 3-9 3-9-1.300-9-3 4-3 9-3M3 12v5c0 1.700 4 3 9 3s9-1.300 9-3v-5M12 2.500a2 2 0 1 1 0 4a2 2 0 1 1 0-4',
 	mirror: 'M12 3a7 8 0 1 1 0 16a7 8 0 1 1 0-16M12 19v3M8.500 22h7M12 3l-1 5 2.500 3-2 3 .5 5',
 	knight: 'M6 9c0-4 2.500-6 6-6s6 2 6 6v7l-3 4H9l-3-4ZM6 10.500h12M12 10.500V20M9 14v2M15 14v2', banner: 'M4 4h16M6.500 4v15l5.500-3.500 5.500 3.500V4M9.500 9l2 2 3.500-3.500',
 	joust: 'M5 4h5v5c0 3-1.200 4.500-2.500 5.500C6.200 13.500 5 12 5 9ZM14 4h5v5c0 3-1.200 4.500-2.500 5.500C15.200 13.500 14 12 14 9ZM4 20.500l16-4M20 20.500l-16-4', realm: 'M2.500 18.500c3-1.500 5-1.500 7.500 0s5 1.500 7.500 0c1.500-.900 2.700-1.100 4-.8M5 14.500V9l2-2 2 2v5.500M12 14.500l3.500-7.500 4 7.500ZM7 7V3.500l2.500 1L7 5.500',
@@ -99,7 +100,7 @@ const messages: Record<string, () => string> = {
 	no_ai: () => t('The AI gave no answer. Try again in a moment.'), nothing_said: () => t('Nothing was said or written down yet.'), no_translation: () => t('This can not be translated right now.'),
 	raven_what: () => t('Tell your raven what to listen for.'), horn_rest: () => t('The horn has just been blown for them. Give them a minute.'), sealed: () => t('This decision is sealed. Only a moderator can delete it.'), alone: () => t('A seal needs at least two people at the table.'), seal_running: () => t('Another decision is being sealed right now.'),
 	mirror_alone: () => t('The mirror needs at least two people at the table.'), mirror_what: () => t('Say what it is about.'), mirror_here: () => t('A mirror is already held up.'), mirror_late: () => t('The time is over.'), mirror_few: () => t('Too few have written something. The mirror was put away.'), empty: () => t('There is nothing written yet.'),
-	ask_two: () => t('A question needs at least two different answers.'), ask_over: () => t('This question is closed.'),
+	ask_two: () => t('A question needs at least two different answers.'), ask_over: () => t('This question is closed.'), well_over: () => t('This well is closed.'), well_known: () => t('Only people of this room and invited guests can throw a coin.'), well_sunk: () => t('Your coin has sunk. It can not be changed any more.'),
 	knight_what: () => t('Say in one sentence what he shall challenge.'), knight_here: () => t('The black knight is already here.'), ai_failed: () => t('The AI service did not answer. Try again in a moment.'),
 	two_sides: () => t('A joust needs two different proposals.'), joust_running: () => t('A joust is already running.'), joust_alone: () => t('A joust needs at least two people at the table.'), nobody_chose: () => t('Nobody has chosen a side yet.'),
 	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), many_mails: () => t('These are too many at once: 50 addresses at a time, 200 for a room.'), name_missing: () => t('A name is missing.'),	still_planned: () => t('A meeting of this room is still in your calendar. Call it off first, then you can leave.'), no_picture: () => t('This picture can not be opened. Please take another one.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
@@ -121,8 +122,8 @@ export const attempt = async (fn: () => Promise<unknown>) => { try { await fn();
 
 /** A part of the app that is fetched when it is first opened. */
 /** `lost` says what happens instead of a fresh page when the part cannot be had. */
-export function Later({ get, now, lost, ...props }: { get: () => Promise<any>, now?: any, lost?: () => void, [k: string]: any }) {
-	const [C, set] = useState<any>(() => now ?? null)
+export function Later({ get, ready, lost, ...props }: { get: () => Promise<any>, ready?: any, lost?: () => void, [k: string]: any }) {
+	const [C, set] = useState<any>(() => ready ?? null)
 	useEffect(() => { if (C) return; get().then((c) => set(() => c)).catch(() => {
 		if (lost) return lost()
 		// The app was updated while this page was open: a fresh page has all its parts again. Nobody is thrown out of a call for it.

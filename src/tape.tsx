@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'preact/hooks'
-import { mural, type useBoard } from './board'
+import type { useBoard } from './board'
 import type { useGauge } from './gauge'
 import type { Call } from './media/call'
-import { capable } from './media/record'
+import { capable } from './media/capable'
 import { t } from './nc'
 import type { RoomConn } from './room'
 import type { Session, State } from './types'
@@ -19,7 +19,10 @@ const refused = new WeakSet<Call>()
  * the next one goes on. Everybody waits a little longer than the one before them, and the server lets only one begin.
  */
 export function useTape(call: Call, conn: RoomConn, s: State, on: { board: ReturnType<typeof useBoard>, poll: ReturnType<typeof usePoll>, gauge: ReturnType<typeof useGauge> }) {
-	const paint = useMemo(() => mural(on.board.ink), [on.board.ink]), able = useMemo(capable, []), ink = on.board.ink, p = on.poll.p, g = on.gauge.g
+	const paint = useMemo(() => { // drawing the board into a film is only fetched when a film shows one
+		let m: ReturnType<typeof import('./boardview').mural> | null = null, again = 0
+		return (g: CanvasRenderingContext2D, x: number, y: number, w: number) => { if (m) return m(g, x, y, w); if (performance.now() > again) { again = performance.now() + 15000; import('./boardview').then((b) => { m = b.mural(on.board.ink) }).catch(() => { /* tried again a little later */ }) } }
+	}, [on.board.ink]), able = useMemo(capable, []), ink = on.board.ink, p = on.poll.p, g = on.gauge.g
 	call.show = {
 		board: { open: () => ink.open || [...ink.viewers.values()].some((v) => v.open && Date.now() - v.at < 9000), paint },
 		poll: p && { q: p.q, a: p.a, n: on.poll.n, t: on.poll.t, of: on.poll.of, shown: on.poll.visible, end: p.end?.at ?? 0 },

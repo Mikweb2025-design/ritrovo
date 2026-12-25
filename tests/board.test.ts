@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'; const require = createRequire('/')
 import { expect, test, vi } from 'vitest'
 ;(globalThis as any).window = globalThis; (globalThis as any).matchMedia = () => ({ matches: false })
-const { Ink, clean, hit } = await import('../src/board')
+const { Ink, clean } = await import('../src/board'), { hit } = await import('../src/boardview')
 vi.useFakeTimers()
 let worst = 0, sentN = 0
 function net(names: string[], loss = 0) {

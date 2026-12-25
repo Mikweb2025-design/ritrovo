@@ -5,7 +5,7 @@ import { Mesh } from './mesh'
 import { dress, dresser, isPlace, loadLook, saveLook, type Back, type Look } from './look'
 import { Front, type Side } from './front'
 import { Rewind } from './rewind'
-import { Film, type Show } from './record'
+import type { Show } from './capable'
 import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
 import { sizeFor, type Size, type Transport } from './transport'
@@ -477,7 +477,7 @@ export class Call {
 		if (this.recorder || this.rolling || this.seat || this.ending) return false
 		this.rolling = true; this.problem = ''
 		try {
-			const film = await Film.begin(this, auto)
+			const { Film } = await import('./record'), film = await Film.begin(this, auto)
 			const stop = () => { if (this.recorder === rec) { this.recorder = null; this.saving = true; if (!this.ending) this.flags() } return done ??= film.stop().then((ok) => { this.saving = false; if (!ok) this.problem = 'rec'; this.conn.emit() }) }
 			let done: Promise<void> | null = null
 			const rec = { stop, auto, startedAt: film.startedAt }

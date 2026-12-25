@@ -317,8 +317,25 @@ class RoomService {
 			}
 			$by[$r['message_id']][$r['emoji']][] = $r['actor'];
 		}
+		$wells = $this->wells($rows);
 		$threads = $this->db->threads($ids);
-		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])) + ['replies' => $threads[$m['id']] ?? null] + ($m['wants'] > 0 || isset($votes[$m['id']]) ? ['votes' => (object)($votes[$m['id']] ?? [])] : []), $rows);
+		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])) + ['replies' => $threads[$m['id']] ?? null] + ($m['wants'] === 1 || isset($votes[$m['id']]) ? ['votes' => (object)($votes[$m['id']] ?? [])] : []) + (isset($wells[$m['id']]) ? ['coins' => $wells[$m['id']]] : []), $rows);
+	}
+
+	/** Who has thrown a coin into which well. What they think stays down there until it has shown. @return array<int,list<array>> */
+	private function wells(array $rows): array {
+		$told = [];
+		foreach ($rows as $m) {
+			if (!$m['deleted'] && str_contains($m['meta'], '"well"')) {
+				$told[$m['id']] = $m['wants'] === 0 && isset((json_decode($m['meta'], true) ?: [])['well']['came']);
+			}
+		}
+		$by = array_fill_keys(array_keys($told), []);
+		foreach ($told ? $this->db->all('rtv_coins', ['message_id' => array_keys($told)], 'id') : [] as $c) {
+			$by[$c['message_id']][] = ['id' => $c['actor'], 'name' => str_starts_with($c['actor'], 'guest:') ? $c['actor_name'] : $this->name($c['actor'])]
+				+ ($told[$c['message_id']] ? ['pct' => $c['pct'], 'why' => $c['why']] : []);
+		}
+		return $by;
 	}
 
 	/** What a room keeps for somebody who is no longer in it. */

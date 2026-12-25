@@ -17,7 +17,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![Your rooms at a glance](docs/store/home.jpg) | ![A board for everybody](docs/store/board.jpg) |
 | ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
 | ![A meeting that ends with lanterns](docs/store/sky.jpg) | ![Call in who is missing](docs/store/horn.jpg) |
-| ![A scroll for everybody after the meeting](docs/store/herald.jpg) | ![Seal a decision together](docs/store/seal.jpg) |
+| ![Will it work? Coins in the well](docs/store/well.jpg) | ![A scroll for everybody after the meeting](docs/store/herald.jpg) |
 | ![Do you all mean the same?](docs/store/mirror.jpg) | ![Your raven listens for you](docs/store/raven.jpg) |
 | ![Say it without saying it](docs/store/signs.jpg) | ![Ask everybody, chase nobody](docs/store/ask.jpg) |
 | ![Merlin remembers what you decided](docs/store/merlin.jpg) | ![Your chair speaks for you](docs/store/chair.jpg) |
@@ -28,6 +28,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![What was that? Hear the last seconds again](docs/store/again.jpg) | ![Whisper to one person](docs/store/whisper.jpg) |
 | ![Groups come back with results](docs/store/groups.jpg) | ![Photos straight from your phone](docs/store/photos.jpg) |
 
+- **The well.** Will this decision work? Everybody throws a coin in secret: how sure they are, and why. On the day you choose the coins rise, and you see who felt it best. Nobody has to say "I knew it" afterwards; it lies in the well.
 - **Documents you can read right in the chat.** PDF, Word, Excel, PowerPoint, OpenDocument, CSV, Markdown and text show their first page in the conversation and open as large as the screen, drawn in the browser, without an office app. One touch on “Talk about this page” starts an answer that names the page.
 - **A chat that is an app on your phone.** Private conversations, groups and threads, photos straight from your phone, files, voice messages, send later, messages that disappear, search across everything, and a call or a meeting link with one click. Install it on iPhone, Android or a computer straight from the page; new messages arrive even when it is closed.
 - **A real round table.** Take a seat: carved chairs in buttoned leather, a table of inlaid wood, candles, evening in the windows. The others sit across from you, the topic lies on the table with its time, and the sword points at whoever has the word. Every room has its hall too, where the topics lie on the table, as wide as their minutes.

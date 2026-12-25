@@ -6,7 +6,7 @@ import type { Session } from './types'
 import { toast } from './ui'
 
 /* Small sounds of a call, made on the spot: wood for a raised hand, bells for coming and going. Only the one who hears them decides about them. */
-export type Cue = 'hand' | 'come' | 'go' | 'note' | 'late' | 'glass' | 'whole'
+export type Cue = 'hand' | 'come' | 'go' | 'note' | 'late' | 'glass' | 'whole' | 'drop'
 const KEY = 'roundtable.cues', last = new Map<Cue, number>()
 let on = (() => { try { return localStorage.getItem(KEY) !== 'off' } catch { return true } })()
 export const cuesOn = () => on
@@ -39,7 +39,9 @@ export function cue(what: Cue) {
 		else if (what === 'go') { bell(c, out, at, 783.99, 0.6, 0.16); bell(c, out, at + 0.11, 523.25, 0.9, 0.16) }
 		else if (what === 'note') bell(c, out, at, 1174.66, 0.5, 0.15)
 		else if (what === 'glass') { knock(c, out, at, 0.5); for (let i = 0; i < 9; i++) bell(c, out, at + 0.02 + 0.5 * (i / 9) ** 1.6, 1900 + ((i * 1327) % 2600), 0.35 + ((i * 7) % 5) / 9, 0.11) }
-		else if (what === 'whole') [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => bell(c, out, at + i * 0.1, hz, 1.8, 0.17))
+		else if (what === 'drop') { // a coin meets water, and the walls answer
+			for (const [d, hz, v] of [[0, 950, .5], [.07, 1450, .26], [.19, 700, .3], [.34, 1150, .14], [.62, 820, .08]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(hz * .45, at + d); o.frequency.exponentialRampToValueAtTime(hz, at + d + .07); g.gain.setValueAtTime(0, at + d); g.gain.linearRampToValueAtTime(v, at + d + .008); g.gain.exponentialRampToValueAtTime(.0001, at + d + .22); o.connect(g).connect(out); o.start(at + d); o.stop(at + d + .25) }
+		} else if (what === 'whole') [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => bell(c, out, at + i * 0.1, hz, 1.8, 0.17))
 		else { bell(c, out, at, 392, 2.2, 0.3); bell(c, out, at + 0.5, 392, 2.4, 0.24) }
 		document.dispatchEvent(new CustomEvent('roundtable:cue', { detail: what })); return true
 	} catch { return false /* sound is a bonus */ }

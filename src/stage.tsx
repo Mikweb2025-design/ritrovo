@@ -8,14 +8,14 @@ import { Pointers } from './point'
 import { PulseAsk, PulseBar, usePulse } from './pulse'
 import { GroupBar, Groups } from './groups'
 import { asker, canTranslate, languages, mine as tongue, prepare, useReading } from './lang'
-import { Board, useBoard } from './board'
+import { useBoard } from './board'
 import { Lamp, Told, useTape } from './tape'
 import { PollAsk, PollView, Questions, usePoll, useQuestions } from './votes'
 import { Float, canFloat, useFloat } from './pip'
 import { Sword, SwordBar, useSword } from './sword'
 import { cuesOn, setCues, useCues } from './cues'
 import { Banquet, Empty, pointing, round, seatStyle, TableTop } from './banquet'
-import { Babel, loadPair, type Pair } from './babel'
+import { loadPair, type Pair } from './pair'
 import { Rune, wordAt, type Asked } from './rune'
 import { canSpeak, useInterpreter } from './voice'
 import { VoicePick } from './voicepick'
@@ -24,11 +24,11 @@ import { callIn, HornCall, Horns, missing } from './horn'
 import { RavenAsk } from './raven'
 import { RavenHome, Ravens } from './ravencall'
 import { Grail, SealRite } from './rites'
-import { Later } from './ui'
+import { Later, stale } from './ui'
+import { capable } from './media/capable'
 import { Sky, SkyAsk } from './sky'
 import { AskMerlin, Merlin, useMerlin } from './merlin'
 import { ChairOffer, ChairSpeaks, useChair } from './chair'
-import { CastPanel, Cheers, Curtain, OnAir, OnScreen } from './cast'
 import { Tools, Views, type Tab } from './tools'
 import { AddTopic, TopicList } from './topics'
 import { columns, constellation, forecast, freeToGo, missed, wall } from './logic'
@@ -42,10 +42,13 @@ import { Chat } from './talk'
 import { kindOf } from './kinds'
 import { Marker, Minutes, MomentRow, Transcript } from './roomview'
 import { People } from './people'
-import type { Moment, Session, State } from './types'
+import type { Message, Moment, Session, State } from './types'
 import { Avatar, Icon, attempt, toast, useNow, focus } from './ui'
 
 export const REACT = ['👏', '👍', '❤️', '😂', '🎉', '😮', '🙏']
+
+/** What only a livestream needs comes with the first one. */
+const OfCast = ({ of, ...p }: { of: keyof typeof import('./cast'), [k: string]: any }) => <Later get={() => import('./cast').then((c) => c[of])} {...p} />
 
 export function Media({ stream, muted, pan, audioOnly, mirror, hidden }: { stream: MediaStream | null, muted?: boolean, pan?: number, audioOnly?: boolean, mirror?: boolean, hidden?: boolean }) {
 	const v = useRef<HTMLVideoElement>(null)
@@ -412,12 +415,15 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		: latest?.lang && latest.lang === tongue.read ? t('This is already your language, so there is nothing to translate. Choose another one below “into”.')
 		: interpreter.on && lone ? t('You are alone: you hear your own words translated.') : ''
 	const moments = s.moments.filter((m) => m.callId === s.call?.id)
-	const [map, setMap] = useState(false), [mapFrom, setMapFrom] = useState(''), [joustAsk, setJoustAsk] = useState(false), [knightAsk, setKnightAsk] = useState(false), [mirrorAsk, setMirrorAsk] = useState(false), [awayM, setAwayM] = useState(0), [toldQ, setToldQ] = useState(0), [awayQ, setAwayQ] = useState(false), [awayK, setAwayK] = useState(0), names = useRef(all); names.current = all
+	const [map, setMap] = useState(false), [mapFrom, setMapFrom] = useState(''), [joustAsk, setJoustAsk] = useState(false), [knightAsk, setKnightAsk] = useState(false), [mirrorAsk, setMirrorAsk] = useState(false), [dig, setDig] = useState(false), [wellOn, setWellOn] = useState(0), [awayM, setAwayM] = useState(0), [toldQ, setToldQ] = useState(0), [awayQ, setAwayQ] = useState(false), [awayK, setAwayK] = useState(0), names = useRef(all); names.current = all
 	useEffect(() => call.on('rm', (from) => { const x = names.current.find((p) => p.sid === from); if (x) setMapFrom(x.name) }), [call])
 	useEffect(() => { if (!s.call?.quests) setAwayQ(false) }, [!s.call?.quests])
 	// Everything a call can need is fetched early, so an update of the app during the call takes nothing away.
 	useEffect(() => { const i = setTimeout(() => { for (const get of [() => import('./mirror'), () => import('./knight'), () => import('./quests'), () => import('./joust'), () => import('./realm')]) void get().catch(() => {}) }, 7000); return () => clearTimeout(i) }, [])
 	const glass = s.call?.mirror ?? null, mirrorUp = !!glass && glass.state !== 'whole' && glass.state !== 'broken'
+	// Joining does not wait for these, but they are here before anybody needs them, even if the app is updated during the call.
+	useEffect(() => { const i = window.setTimeout(() => { void Promise.allSettled([import('./boardview'), import('./tape').then(() => conn.member && capable() ? import('./media/record') : null), ...(cast ? [import('./cast')] : [])]) }, 4000); return () => clearTimeout(i) }, [!!cast])
+	const laid = useRef(new Set<number>()), ripe = s.wells?.find((x) => x.meta.well.due <= conn.now() && !laid.current.has(x.id)), seenWell = useRef<Message | null>(null); if (wellOn) seenWell.current = s.wells?.find((x) => x.id === wellOn) ?? s.messages.find((x) => x.id === wellOn) ?? seenWell.current; const wellAt = wellOn ? seenWell.current : null
 	useEffect(() => { if (mirrorUp) { setMap(false); setKnightAsk(false); setJoustAsk(false); setMirrorAsk(false) } }, [mirrorUp])
 	useEffect(() => { if ((s.call?.knight && s.call.knight.state !== 'done') || s.call?.quests) { setMap(false); setKnightAsk(false); setJoustAsk(false) } }, [s.call?.knight?.id, !!s.call?.quests])
 	useEffect(() => { if (s.call?.joust && s.call.joust.state !== 'done') { setMap(false); setJoustAsk(false) } }, [s.call?.joust?.id])
@@ -425,14 +431,14 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	return <div class={`rtv-stage ${mode}${panel && !mini ? ' with-panel' : ''}${split && !mini ? ' split' : ''}`} ref={stage} onMouseMove={lean}>
 		{mode === 'table' && round3 && <Banquet key="hall3" at={round3} room={room} />}
 		{!mini && <Air key={'g' + group} world={world} mood={mood} lamps={lamps} table={() => stage.current?.querySelector('.tbl') ?? null} />}
-		{!mini && <header><div class="ti"><b>{s.room.name}</b><small title={call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}>{s.call ? clock(now - s.call.startedAt) : ''}</small></div>{cast && <OnAir cast={cast} now={now} />}<Lamp s={s} all={all} /><Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
+		{!mini && <header><div class="ti"><b>{s.room.name}</b><small title={call.transport?.kind === 'server' ? t('via media server') : t('direct, end to end')}>{s.call ? clock(now - s.call.startedAt) : ''}</small></div>{cast && <OfCast key="OnAir" of="OnAir" cast={cast} now={now} />}<Lamp s={s} all={all} /><Rail s={s} conn={conn} now={now} ready={(pulse.count.find((x) => x[0] === 'on')?.[1] ?? 0) * 2 > all.length} ask={() => setAgenda(!agenda)} />
 			{absent.length > 0 && absent.length < 30 && !cast && !split && <button class="rtv-hornb" aria-label={t('Call in who is missing')} title={t('Missing: {names}', { names: absent.slice(0, 5).map((m) => m.name).join(', ') })} onClick={() => setHorn(true)}><Icon name="horn" /><i>{absent.length}</i></button>}
 			<button class="rtv-viewb" data-opens aria-label={t('View')} title={t('View')} aria-expanded={views} onClick={() => { setViews(!views); setMore(false) }}><Icon name={layout} /></button></header>}
 		<div class="room" ref={room} onClick={mini ? expand : undefined}>
 			{mode === 'stars' && <Flow call={call} />}
 			{mode === 'table' && round3 && <TableTop at={round3} title={active?.title ?? s.room.name} left={active && active.startedAt + active.minutes * 60 - now} ruled={!!sword.held}><Sword held={!!sword.held} turn={aim.current} key="sword" /></TableTop>}
 			{!(board.open && !mini) && screens.map((x) => <div class="rtv-tile screen" data-tile="screen" data-name={x.name} key={'s' + x.sid}><Media stream={x.sid === conn.sid ? ownScreen : call.transport?.remotes.get(x.sid)?.screen ?? null} muted />{!mini && <Pointers call={call} owner={x.sid} me={{ sid: conn.sid, actor: s.me.id, name: s.me.name }} />}{!mini && x.sid === conn.sid && cam && <div class="infront">{call.front ? <><button class="rtv-btn s" onClick={() => call.setFront(call.front!.side === 'left' ? 'right' : 'left')}>{t('Other side')}</button><button class="rtv-btn s" onClick={() => call.setFront(null)}>{t('Step out of the picture')}</button></> : <button class="rtv-btn go s" onClick={() => call.setFront('right')}><Icon name="front" />{t('Stand in front of it')}</button>}</div>}{!mini && <span class="tip">{t('Hold the mouse button to point')}</span>}<span class="nm">{x.sid === conn.sid ? t('Your screen') : t('Screen of {name}', { name: x.name })}</span></div>)}
-			{board.open && !mini && <div class="sheet"><Board x={board} conn={conn} all={all} call={call} /></div>}
+			{board.open && !mini && <div class="sheet"><Later lost={() => { board.hide(); toast(stale()) }} get={() => import('./boardview').then((b) => b.Board)} x={board} conn={conn} all={all} call={call} /></div>}
 			{mode === 'table' && round3 && !cast && !split && <Empty at={round3} who={absent.filter((m) => !s.call?.horns.some((h) => h.uid === m.id && now - h.at < 180))} call={(id) => void callIn(conn, id)} />}
 			<div class="tiles" style={mode === 'wall' ? { '--ww': `${bend.width}px` } as any : mode === 'grid' ? { '--tw': `${tw}px`, '--ar': ratio, maxWidth: `${cols * tw + (cols - 1) * 12 + 1}px` } as any : undefined}>
 				{all.map((x, i) => <div key={x.sid} class={'slot' + (mode === 'focus' && x === main ? ' main' : '') + (sword.held?.to === x.sid ? ' holds' : '')} onDblClick={() => { setPin(pin === x.sid ? '' : x.sid); setLayout('focus') }} style={mode === 'stars' && sky[i] ? { left: `${sky[i].x}px`, top: `${sky[i].y}px`, width: `${sky[i].size}px` } as any : mode === 'table' && round3 ? seatStyle(round3, i) : mode === 'wall' ? { '--x': `${bend.spots[i].x}px`, '--y': `${bend.spots[i].y}px`, '--z': `${bend.spots[i].z}px`, '--turn': `${bend.spots[i].turn}deg` } as any : mode === 'mini' && x !== (main ?? all[1] ?? all[0]) ? { display: 'none' } : undefined}>
@@ -440,7 +446,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			</div>
 		</div>
 		{!mini && <>
-			{cast && <><Cheers call={call} /><Curtain call={call} conn={conn} cast={cast} /><OnScreen cast={cast} conn={conn} all /></>}
+			{cast && <><OfCast key="Cheers" of="Cheers" call={call} /><OfCast key="Curtain" of="Curtain" call={call} conn={conn} cast={cast} /><OfCast key="OnScreen" of="OnScreen" cast={cast} conn={conn} all /></>}
 			<div class="over">
 				<SwordBar x={sword} all={all} call={call} now={now} />
 				<PulseBar p={pulse} />
@@ -453,6 +459,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				{s.call?.knight && s.call.knight.state !== 'done' && awayK === s.call.knight.id && !group && <p class="tell"><Icon name="knight" />{t('The black knight is still waiting for answers.')} <button onClick={() => setAwayK(0)}>{t('Back to him')}</button></p>}
 				{mirrorUp && awayM === glass!.id && !group && <p class="tell"><Icon name="mirror" />{t('The mirror is still up.')} <button onClick={() => setAwayM(0)}>{t('Look into it')}</button></p>}
 				{s.promises > 0 && conn.member && !group && !split && !cast && s.call && !s.call.quests && toldQ !== s.call.id && now - s.call.startedAt < 900 && <p class="tell"><Icon name="banner" />{n('%n promise from an earlier meeting is waiting.', '%n promises from earlier meetings are waiting.', s.promises)} <button onClick={() => { setToldQ(s.call!.id); void attempt(() => conn.act('POST', '/quests', { on: true })) }}>{t('Look together')}</button><button onClick={() => setToldQ(s.call!.id)}>{t('Not now')}</button></p>}
+				{ripe && conn.member && !group && !split && !cast && !wellOn && <p class="tell"><Icon name="well" /><span>{t('The day has come. Did it come true?')} <b dir="auto">{ripe.body.slice(0, 90)}</b></span> <button onClick={() => { laid.current.add(ripe.id); setWellOn(ripe.id) }}>{t('Look into the well')}</button><button onClick={() => { laid.current.add(ripe.id); conn.emit() }}>{t('Not now')}</button></p>}
 				{mapFrom && !map && !split && <p class="tell"><Icon name="realm" />{t('{name} shows you the map of this meeting.', { name: mapFrom })} <button onClick={() => { setMapFrom(''); setMap(true) }}>{t('Have a look')}</button><button onClick={() => setMapFrom('')}>{t('Not now')}</button></p>}
 				{call.place && <p class="tell"><Icon name="world" />{t('{name} invites everyone to: {place}', { name: all.find((x) => x.sid === call.place!.from)?.name ?? '', place: backName[call.place.back]() })} <button onClick={() => { const b = call.place!.back; call.place = null; call.setLook({ ...loadLook(), back: b }); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }}>{t('Come along')}</button><button onClick={() => { call.place = null; conn.emit() }}>{t('Stay here')}</button></p>}
 				{call.problem && <p class="bad" role="alert">{problem[call.problem]}</p>}
@@ -467,6 +474,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			<Grail s={s} conn={conn} call={call} group={group} leave={leave} editing={goal} edit={setGoal} /><SealRite s={s} conn={conn} group={group} />
 			{s.call?.joust && <Later get={() => import('./joust').then((m) => m.JoustRite)} s={s} conn={conn} group={group} />}{joustAsk && <Later get={() => import('./joust').then((m) => m.JoustAsk)} conn={conn} close={() => setJoustAsk(false)} />}
 			{s.call?.knight && <Later get={() => import('./knight').then((m) => m.KnightRite)} s={s} conn={conn} group={group} away={awayK} setAway={setAwayK} />}{knightAsk && <Later get={() => import('./knight').then((m) => m.KnightAsk)} s={s} conn={conn} close={() => setKnightAsk(false)} />}
+			{dig && <Later get={() => import('./well').then((m) => m.Dig)} conn={conn} close={() => setDig(false)} />}{wellAt && <Later get={() => import('./well').then((m) => m.Well)} m={wellAt} conn={conn} close={() => setWellOn(0)} />}
 			{glass && <Later get={() => import('./mirror').then((m) => m.MirrorRite)} s={s} conn={conn} call={call} all={all} group={group} away={awayM} setAway={setAwayM} />}{mirrorAsk && <Later get={() => import('./mirror').then((m) => m.MirrorAsk)} s={s} conn={conn} call={call} all={all} close={() => setMirrorAsk(false)} />}
 			{s.call?.quests && <Later get={() => import('./quests').then((m) => m.QuestHall)} s={s} conn={conn} group={group} away={awayQ} setAway={setAwayQ} />}
 			{map && <Later get={() => import('./realm').then((m) => m.Realm)} s={s} conn={conn} call={call} close={() => setMap(false)} />}
@@ -495,7 +503,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				canFloat() && { icon: 'float', label: t('Small window above everything'), hint: '', run: () => float.open() },
 				{ icon: 'small', label: t('Make it small'), hint: '', run: expand }]} />}
 			{rune && <Rune conn={conn} ask={rune} close={() => setRune(null)} />}
-			{bridge && <Babel call={call} conn={conn} s={s} voice={interpreter} pair={bridge} setPair={setBridge} close={closeBridge} facing={facing} setFacing={setFacing} />}
+			{bridge && <Later get={() => import('./babel').then((b) => b.Babel)} call={call} conn={conn} s={s} voice={interpreter} pair={bridge} setPair={setBridge} close={closeBridge} facing={facing} setFacing={setFacing} />}
 			{more && <Tools tab={tab} setTab={setTab} close={() => setMore(false)} pages={{
 				group: [
 					{ icon: 'board', label: t('Board'), hint: t('Draw and stick notes together.'), run: () => board.show() },
@@ -507,6 +515,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 					conn.member && !group && !split && all.length > 1 && { icon: 'mirror', label: t('The mirror'), hint: t('Do you all mean the same? Everybody writes unseen, and you see where it differs.'), off: mirrorUp, run: () => setMirrorAsk(true) },
 					conn.member && !group && !split && s.realm.can && { icon: 'knight', label: t('The black knight'), hint: t('He looks for the weak points of a decision. Can you answer him?'), off: !!s.call?.knight && s.call.knight.state !== 'done', run: () => setKnightAsk(true) },
 					conn.member && !group && !split && (s.promises > 0 || !!s.call?.quests) && { icon: 'banner', label: t('What became of it?'), hint: t('The promises of earlier meetings, one banner each.'), badge: s.promises, off: !!s.call?.quests && !awayQ, run: () => { if (s.call?.quests) setAwayQ(false); else void attempt(() => conn.act('POST', '/quests', { on: true })) } },
+					conn.member && !group && !cast && { icon: 'well', label: t('The well'), hint: t('Everybody says in secret whether it will work. One day the coins rise.'), run: () => setDig(true) },
 					{ icon: 'gauge', label: t('Barometer'), hint: t('Everybody shows where they stand, between two ends.'), off: !!gauge.g, run: () => setAsking(true) },
 					{ icon: 'round', label: t('Silent round'), hint: t('All write at the same time, then all answers appear at once.'), run: () => setAsk(true) },
 					conn.member && { icon: 'horn', label: t('Blow the horn'), hint: t('Call in somebody who is missing.'), badge: absent.length, run: () => setHorn(true) }],
@@ -539,7 +548,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 				<div class="grp">{writing && <B cls="big-only" icon="quote" on={caps} label={caps ? t('Hide the captions') : t('Show the captions')} click={() => setCaps(!caps)} />}<B icon="chat" on={SIDE.includes(panel)} label={t('Chat, meeting notes and people (C)')} click={side} badge={SIDE.includes(panel) ? 0 : waiting.length + unread + (cast ? pending : 0)} /><button class={'rtv-round-b' + (more ? ' on' : '')} data-opens aria-label={t('More')} title={t('More')} aria-expanded={more} onClick={() => { setMore(!more); setFaces(false); setViews(false) }}><Icon name="more" /></button></div>
 				<button class="rtv-round-b hang" aria-label={t('Leave')} title={t('Leave')} onClick={() => leave()}><Icon name="leave" /></button>
 			</footer>
-			{panel && <aside class="rtv-panel"><header>{SIDE.includes(panel) ? <div class="rtv-ptabs" role="tablist">{([['chat', t('Chat'), unread], ['minutes', t('Meeting notes'), 0], ['people', t('People'), waiting.length], ...(writing || panel === 'said' ? [['said', t('Transcript'), 0]] : []), ...(cast || panel === 'qs' || qs.open ? [['qs', cast ? t('Livestream') : t('Questions'), cast ? pending : qs.open]] : [])] as [typeof panel, string, number][]).map(([k, l, b]) => <button key={k} role="tab" aria-selected={panel === k} onClick={() => setPanel(k)}>{l}{b > 0 && panel !== k && <i class="dot">{b}</i>}</button>)}</div> : <h2>{panel === 'chat' ? t('Chat') : panel === 'minutes' ? t('Meeting notes') : panel === 'said' ? t('Transcript') : panel === 'groups' ? t('Groups') : panel === 'look' ? t('How you appear') : panel === 'qs' ? cast ? t('Livestream') : t('Questions from the room') : t('People')}</h2>}<button class="rtv-ib" aria-label={t('Close')} onClick={() => setPanel('')}><Icon name="x" /></button></header>{panel === 'look' ? <Looks look={loadLook()} cam={call.cam} set={(l) => { call.setLook(l); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }} invite={all.length > 1 ? (b) => { call.invite(b); toast(t('Everyone is invited')) } : undefined} /> : panel === 'chat' ? <Chat conn={conn} s={s} /> : panel === 'minutes' ? <Minutes conn={conn} s={s} /> : panel === 'said' ? <Transcript conn={conn} s={s} live={call} /> : panel === 'qs' && cast ? <CastPanel conn={conn} cast={cast} call={call} /> : panel === 'qs' ? <Questions x={qs} conn={conn} all={all} /> : panel === 'groups' ? <Groups conn={conn} s={s} all={inside} /> : <People conn={conn} s={s} />}</aside>}
+			{panel && <aside class="rtv-panel"><header>{SIDE.includes(panel) ? <div class="rtv-ptabs" role="tablist">{([['chat', t('Chat'), unread], ['minutes', t('Meeting notes'), 0], ['people', t('People'), waiting.length], ...(writing || panel === 'said' ? [['said', t('Transcript'), 0]] : []), ...(cast || panel === 'qs' || qs.open ? [['qs', cast ? t('Livestream') : t('Questions'), cast ? pending : qs.open]] : [])] as [typeof panel, string, number][]).map(([k, l, b]) => <button key={k} role="tab" aria-selected={panel === k} onClick={() => setPanel(k)}>{l}{b > 0 && panel !== k && <i class="dot">{b}</i>}</button>)}</div> : <h2>{panel === 'chat' ? t('Chat') : panel === 'minutes' ? t('Meeting notes') : panel === 'said' ? t('Transcript') : panel === 'groups' ? t('Groups') : panel === 'look' ? t('How you appear') : panel === 'qs' ? cast ? t('Livestream') : t('Questions from the room') : t('People')}</h2>}<button class="rtv-ib" aria-label={t('Close')} onClick={() => setPanel('')}><Icon name="x" /></button></header>{panel === 'look' ? <Looks look={loadLook()} cam={call.cam} set={(l) => { call.setLook(l); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }} invite={all.length > 1 ? (b) => { call.invite(b); toast(t('Everyone is invited')) } : undefined} /> : panel === 'chat' ? <Chat conn={conn} s={s} /> : panel === 'minutes' ? <Minutes conn={conn} s={s} /> : panel === 'said' ? <Transcript conn={conn} s={s} live={call} /> : panel === 'qs' && cast ? <OfCast key="CastPanel" of="CastPanel" conn={conn} cast={cast} call={call} /> : panel === 'qs' ? <Questions x={qs} conn={conn} all={all} /> : panel === 'groups' ? <Groups conn={conn} s={s} all={inside} /> : <People conn={conn} s={s} />}</aside>}
 		</>}
 		{float.win && <Float win={float.win}><div class="fl">{[...screens.map((x) => ({ x, st: x.sid === conn.sid ? ownScreen : call.transport?.remotes.get(x.sid)?.screen ?? null, sc: true })), ...all.filter((x) => x.sid !== conn.sid).sort((a, b) => +(b.sid === call.speaking) - +(a.sid === call.speaking)).map((x) => ({ x, st: call.transport?.remotes.get(x.sid)?.cam ?? null, sc: false }))].slice(0, 4).map(({ x, st, sc }) => <div ref={sc ? undefined : (el) => { call.watch(x.sid, 'float', el ? x.cam ? 300 : 0 : null) }} key={(sc ? 's' : '') + x.sid} class={'ft' + (sc ? ' sc' : '') + (call.speaking === x.sid ? ' speaks' : '')}><Media stream={st} muted hidden={!sc && !x.cam} />{!sc && !x.cam && <Avatar id={x.actor} name={x.name} size={64} />}<span>{x.name}</span></div>)}{all.length === 1 && <p>{t('Nobody else is here yet.')}</p>}</div>
 			{said.length > 0 && caps && <p class="cap"><b>{said[said.length - 1].name}</b> {tail(reading(said[said.length - 1]) || said[said.length - 1].body)}</p>}

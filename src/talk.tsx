@@ -9,9 +9,10 @@ import { call as api, type RoomConn } from './room'
 import { roomFor } from './popup'
 import { FileCard, FilePicker, systemText } from './files'
 import type { Message, State, Talk } from './types'
-import { Avatar, Icon, Modal, attempt, focus, toast } from './ui'
+import { Avatar, Icon, Later, Modal, attempt, focus, toast } from './ui'
 import { Recorder, Voice } from './memo'
 import { Pics, albums, isPic } from './light'
+import { WellCard } from './wellcard'
 import { Tray, handed, pack, touch, useTray } from './parcels'
 
 const REACTS = ['👍', '❤️', '😂']
@@ -34,6 +35,7 @@ function MeetCard({ token, name, at }: { token: string, name: string, at: number
 export function Shown({ m, conn, names, other, album, changed }: { m: Message, conn: RoomConn, names: string[], changed?: () => void, other?: string, album?: Message[] }) {
 	if (m.deleted) return <p class="del">{t('Deleted message')}</p>
 	if (m.kind === 'file') return m.meta?.voice ? <Voice m={m} conn={conn} /> : isPic(m) ? <Pics list={album ?? [m]} conn={conn} /> : <FileCard m={m} conn={conn} />
+	if (m.meta?.well) return <WellCard m={m} conn={conn} names={names} changed={changed} />
 	if (m.meta?.ask) return <AskCard m={m} conn={conn} names={names} changed={changed} />
 	const link = m.meta?.meet?.token ?? m.body.match(ROOM)?.[1], only = !!link && !/\s/.test(m.body.trim())
 	return <>{!only && <div class={'txt' + (large(m.body) ? ' large' : '')} dir="auto"><Rich text={m.body} names={names} />{m.edited && <small> {t('edited')}</small>}</div>}
@@ -117,7 +119,7 @@ export const draft = (k: string, v?: string) => { try { const id = 'roundtable.d
 
 function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take }: { take?: { current: (f: Iterable<File> | null | undefined) => void }, conn: RoomConn, s: State, thread?: number, reply?: Message | null, setReply?: (m: Message | null) => void, edit: Message | null, setEdit: (m: Message | null) => void, sent: () => void }) {
 	const key = `${conn.token}.${thread}`
-	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files' | 'ask'>(''), [busy, setBusy] = useState(0)
+	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files' | 'ask' | 'well'>(''), [busy, setBusy] = useState(0)
 	const ta = useRef<HTMLTextAreaElement>(null), up = useRef<HTMLInputElement>(null), pics = useRef<HTMLInputElement>(null), snap = useRef<HTMLInputElement>(null)
 	const tray = useTray(), full = tray.items.length > 0, [original, setOriginal] = useState(false), [packing, setPacking] = useState(false)
 	const put = (f: Iterable<File> | null | undefined) => { if (conn.member) { tray.add(f); ta.current?.focus({ preventScroll: true }) } }
@@ -190,6 +192,7 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 					{ icon: 'clip', label: t('File from this device'), run: () => up.current?.click() },
 					{ icon: 'folder', label: t('File from Nextcloud'), run: () => setPop('files') },
 					{ icon: 'poll', label: t('Ask everybody'), run: () => setPop('ask') },
+					{ icon: 'well', label: t('Throw a coin into the well'), run: () => setPop('well') },
 					{ icon: 'table', label: t('Link to a video call'), run: () => attempt(() => conn.act('POST', '/meet')) },
 					{ icon: 'cal', label: t('Plan a meeting'), run: () => window.dispatchEvent(new CustomEvent('rtv-plan', { detail: conn.token })) },
 					!!text.trim() && { icon: 'clock', label: t('Send later'), run: () => setPop('later') }]} />}
@@ -212,6 +215,7 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 				: <button class="rtv-ib send" aria-label={t('Send')} disabled={packing || (!text.trim() && !full)}><Icon name="send" /></button>}</>}
 	</form>{/* Outside of it: a button in there would send what is being written. */}
 		{pop === 'files' && <FilePicker onClose={() => setPop('')} onPick={(ids) => { setPop(''); sent(); const album = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); attempt(async () => { try { for (let i = 0; i < ids.length; i++) await conn.api('POST', '/files', { fileId: ids[i], thread, album, n: i }) } finally { conn.poke(); await conn.refresh() } }) }} />}
+		{pop === 'well' && <Later get={() => import('./well').then((x) => x.Dig)} conn={conn} thread={thread} first={text.trim().slice(0, 500)} close={() => setPop('')} done={() => { setPop(''); setText(''); sent() }} />}
 		{pop === 'ask' && <AskForm conn={conn} thread={thread} first={text.trim()} close={() => setPop('')} done={() => { setPop(''); setText(''); sent() }} />}
 		{pop === 'later' && <SendLater close={() => setPop('')} pick={later} />}
 	</>
@@ -252,7 +256,7 @@ const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, o
 			{answer && <button aria-label={t('Reply')} title={t('Reply')} onClick={() => answer(m)}><Icon name="reply" /></button>}
 			<button aria-label={t('More')} title={t('More')} aria-expanded={pop === 'more'} onClick={() => setPop('more')}><Icon name="more" /></button>
 			{pop === 'more' && <Menu close={() => setPop('')} acts={[
-				mine && m.kind === 'text' && !m.meta?.meet && !m.meta?.ask && { icon: 'edit', label: t('Edit'), run: () => edit(m) },
+				mine && m.kind === 'text' && !m.meta?.meet && !m.meta?.ask && !m.meta?.well && { icon: 'edit', label: t('Edit'), run: () => edit(m) },
 				m.kind === 'text' && { icon: 'copy', label: t('Copy text'), run: () => copy(m.body, t('Copied')) },
 				conn.member && { icon: 'link', label: t('Copy link'), run: () => copy(link, t('Link copied. It works for members.')) },
 				conn.member && (m.kind === 'text' || mine) && { icon: 'forward', label: t('Forward'), run: () => setPop('forward') },

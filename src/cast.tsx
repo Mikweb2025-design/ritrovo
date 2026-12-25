@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Air, loadWorld } from './air'
-import { Board, useBoard } from './board'
+import { useBoard } from './board'
 import { Lamp, Told } from './tape'
 import { ChairSpeaks, useChair } from './chair'
 import { still } from './gl'
@@ -11,7 +11,7 @@ import { clock, n, t, when } from './nc'
 import type { RoomConn } from './room'
 import { B, Media, REACT, Tile, tail } from './stage'
 import type { Ask, Cast, Session, State } from './types'
-import { Avatar, Icon, Switch, attempt, focus, toast, useNow } from './ui'
+import { Avatar, Icon, Switch, attempt, focus, toast, useNow, Later } from './ui'
 import { PollView, usePoll } from './votes'
 
 /** What the audience sends up: it rises along the side of the picture, however many there are. */
@@ -133,7 +133,7 @@ export function Watch({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		{!mini && <header><div class="ti"><b>{s.room.name}</b><small>{all.map((x) => x.name).join(', ')}</small></div><OnAir cast={cast} now={now} /><Lamp s={s} all={all} /></header>}
 		<div class="room" ref={room} onClick={mini ? expand : undefined}>
 			{!board.open && screens.slice(0, 1).map((x) => <div class="rtv-tile screen" data-tile="screen" data-name={x.name} key={'s' + x.sid}><Media stream={call.transport?.remotes.get(x.sid)?.screen ?? null} muted /><span class="nm">{t('Screen of {name}', { name: x.name })}</span></div>)}
-			{board.open && !mini && <div class="sheet only"><Board x={board} conn={conn} all={all} call={call} /></div>}
+			{board.open && !mini && <div class="sheet only"><Later get={() => import('./boardview').then((b) => b.Board)} x={board} conn={conn} all={all} call={call} /></div>}
 			<div class="tiles" style={mode === 'grid' ? { '--tw': `${tw}px`, '--ar': ratio, maxWidth: `${cols * tw + (cols - 1) * 12 + 1}px` } as any : undefined}>{all.map((x: Session) => <div key={x.sid} class="slot" style={mode === 'mini' && x !== main ? { display: 'none' } : undefined}><Tile s={x} call={call} me={false} /></div>)}</div>
 			{!all.length && <p class="empty">{t('The people on stage will be right back.')}</p>}
 		</div>

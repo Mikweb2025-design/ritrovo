@@ -230,7 +230,7 @@ class ChatService {
 			$room = $this->db->one('rtv_rooms', ['id' => $l['room_id']]);
 			$m = $this->db->one('rtv_members', ['room_id' => $l['room_id'], 'uid' => $l['uid']]);
 			if ($l['message_id'] > 0) {
-				if ($room !== null && $m !== null) {
+				if ($room !== null && ($m !== null || $l['body'] === 'rise')) {
 					$this->recall($room, $l);
 				}
 				continue;
@@ -253,6 +253,14 @@ class ChatService {
 	private function recall(array $room, array $l): void {
 		$m = $this->db->one('rtv_messages', ['id' => $l['message_id'], 'room_id' => $room['id'], 'deleted' => 0]);
 		if ($m === null || ($m['expires_at'] > 0 && $m['expires_at'] < time())) {
+			return;
+		}
+		if ($l['body'] === 'rise') { // the day of a well has come, whoever dug it
+			$all = array_filter($this->db->all('rtv_members', ['room_id' => $room['id']]), fn ($b) => $this->level($room, $b) !== 'none');
+			if ($m['wants'] === WellService::OPEN && $all) {
+				$this->notifier->send(array_values(array_column($all, 'uid')), 'well', $room, $this->about($m), 'well', (string)$m['id']);
+			}
+			$this->db->bump($room['id']);
 			return;
 		}
 		if ($l['body'] === 'nudge') {
@@ -310,7 +318,7 @@ class ChatService {
 	}
 
 	public function closeAsk(array $room, array $m): void {
-		$this->db->update('rtv_messages', ['wants' => 0], ['id' => $m['id']]);
+		$this->db->update('rtv_messages', ['wants' => 0], ['id' => $m['id'], 'wants' => 1]);
 		$this->db->delete('rtv_later', ['message_id' => $m['id'], 'body' => 'nudge']);
 		$this->notifier->withdraw($room, 'nudge', (string)$m['id']);
 		$this->db->bump($room['id']);
@@ -340,6 +348,7 @@ class ChatService {
 		$rooms = [];
 		foreach ($this->db->expired(time()) as $m) {
 			$this->db->delete('rtv_reacts', ['message_id' => $m['id']]);
+			$this->db->delete('rtv_coins', ['message_id' => $m['id']]);
 			$this->db->delete('rtv_stars', ['message_id' => $m['id']]);
 			$this->db->delete('rtv_later', ['message_id' => $m['id']]);
 			$this->db->delete('rtv_messages', ['id' => $m['id']]);

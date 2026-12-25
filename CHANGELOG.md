@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 – 2026-12-25
+
+- New: **the well.** Will it work? Everybody throws a coin in secret: how sure they are, and why. Until the day you choose, only who has thrown one is known. Then the coins rise, and the table sees who felt it best
+- New: a well begins with a decision, in the chat or in the middle of a call. On its day everybody is reminded, and the next call asks how it went. "It is too early to say" lets the coins lie a while longer
+- New: "Whenever you were sure in this room, you were right 4 out of 5 times." Only you see your own record
+- Faster: joining a call loads about a quarter less. The board, recording, livestreams and the bridge of languages come when somebody uses them
+- Faster: during a call the page is redrawn half as often, which spares battery and fan
+
 ## 0.25.1 – 2026-12-25
 
 - Faster: when the server takes long to draw the first page of a document, the browser draws it after three seconds instead of fifteen

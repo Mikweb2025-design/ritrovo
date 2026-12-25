@@ -19,7 +19,7 @@ type Kit = typeof import('./incall')
 type Rooms_ = typeof import('./rooms')
 let rooms: Rooms_ | null = null
 const fetchRooms = () => import('./rooms').then((r) => (rooms = r))
-const Part = ({ of, ...props }: { of: keyof Rooms_, [k: string]: any }) => <Later now={rooms?.[of]} get={() => fetchRooms().then((r) => r[of])} {...props} />
+const Part = ({ of, ...props }: { of: keyof Rooms_, [k: string]: any }) => <Later ready={rooms?.[of]} get={() => fetchRooms().then((r) => r[of])} {...props} />
 let kit: Kit | null = null, coming: Promise<Kit> | null = null
 declare const __CALLCSS__: string
 /** The look of a call is as large as the look of everything else together, so it comes with the call. */
