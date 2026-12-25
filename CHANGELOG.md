@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.0 – 2026-12-25
+
+- New: **the mirror**. Everybody nods, and everybody means something else. Hold up the mirror: each person writes in a minute what they think was agreed, unseen by the others. Then the mirror breaks into as many pieces as there are people, each with a face, and shows where your versions really differ: another day, another person, another amount. Choose what is right and the pieces grow together again. The decision is completed with what you cleared up, and what you leave open is kept as an open question. An AI finds the differences and does not learn who wrote what; without one you compare the versions yourselves. Guests at the table write too
+- New in the chat: **ask everybody**. Put a question with ready answers into a conversation. Everybody answers with one touch, you see who is still missing, and whoever has not answered is reminded by itself at the time you choose. All open questions from all conversations stand together under *To answer*
+- New in the chat: **remind me of this** brings a message back when you need it, and **keep it as a decision** puts a message or the result of a question with the decisions, where Merlin finds it
+- New in the chat: the list shows where you left something unfinished
+- Better: **pages open much faster**. The first content no longer waits for the rest of Nextcloud and travels inside the page. On a computer slowed down four times it was there after 0.2 to 0.5 instead of 1.5 seconds
+- Better: the list of conversations is only sent again when something in it changed
+- Better: when something changes in a room, only what changed is sent: about 3 instead of 19 kB in a room with a longer conversation
+- Better: other pages of Nextcloud no longer load the texts of Round Table (about 100 kB)
+
 ## 0.21.1 – 2026-12-25
 
 - Fixed: right after somebody joined, or when the layout changed, a call could fall back to the large pictures for 45 seconds although small ones were enough. It now returns to the size that fits within a few seconds

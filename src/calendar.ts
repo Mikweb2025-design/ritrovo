@@ -1,6 +1,4 @@
-import { t, url } from './nc'
-
-declare const OC: { requestToken: string }
+import { t, token, url } from './nc'
 
 /**
  * Runs inside the Calendar app: a Round Table call can be added to any event, next to the button for Talk.
@@ -26,7 +24,7 @@ function type(el: HTMLTextAreaElement, text: string) {
 	el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }))
 }
 const words = (box: Element) => ['location', 'description'].map((k) => field(box, k)?.value ?? part(box, k)?.textContent ?? '').join('\n')
-const ask = (method: string, path: string, body?: object) => fetch(url('/api' + path), { method, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken, Accept: 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() })
+const ask = (method: string, path: string, body?: object) => fetch(url('/api' + path), { method, headers: { 'Content-Type': 'application/json', requesttoken: token(), Accept: 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() })
 
 /** Lets go of a text now, so the window takes its height before the next click and not during it. */
 const settle = (box: Element) => { const e = document.activeElement; if (e instanceof HTMLTextAreaElement && box.contains(e)) e.blur() }

@@ -1,12 +1,13 @@
 import { render } from 'preact'
 import { createPortal } from 'preact/compat'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { ChatView } from './chat'
 import { Composer } from './composer'
 import { Token } from './hall'
 import { HomeView, isPast, useHome } from './home'
 import type { Call } from './media/call'
 import { asset, boot, t, url, when } from './nc'
-import { ApiError, RoomConn, call as api, keep } from './room'
+import { ApiError, RoomConn, brought, call as api, keep } from './room'
 import { RoomView } from './roomview'
 import { portrait } from './portrait'
 import { badge, listen, pushed, ready } from './pwa'
@@ -14,6 +15,7 @@ import type { HomeRoom, Person, Talk } from './types'
 import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui'
 
 const start = boot()
+brought(start.state ?? null)
 type Kit = typeof import('./incall')
 let kit: Kit | null = null, coming: Promise<Kit> | null = null
 declare const __CALLCSS__: string
@@ -26,7 +28,6 @@ const dress = () => new Promise<void>((ok, no) => {
 /** Fetched once, tried again if the line was down. */
 const fetchKit = () => coming ??= Promise.all([import('./incall'), dress()]).then(([k]) => (kit = k), (e) => { coming = null; throw e })
 // The call covers the whole page, so it lives outside the content area of Nextcloud.
-const chatPart = () => import('./chat').then((m) => m.ChatView)
 if (start.uid) ready()
 const layer = document.createElement('div')
 layer.className = 'rtv rtv-top'
@@ -63,17 +64,17 @@ function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string)
 
 /** The conversations and how many of them wait to be read. */
 function useChats(shown: boolean) {
-	const [list, set] = useState<Talk[] | null>(start.chats?.chats ?? null), at = useRef(start.chats ? Date.now() : 0), late = useRef(0)
-	const load = () => { if (!start.uid) return; at.current = Date.now(); api<{ chats: Talk[], unread: number }>('GET', '/chats').then((r) => { set((old) => (JSON.stringify(old) === JSON.stringify(r.chats) ? old : r.chats)); badge(r.unread) }).catch(() => {}) }
+	const [list, set] = useState<Talk[] | null>(start.chats?.chats ?? null), [asks, setAsks] = useState(start.chats?.asks ?? 0), mark = useRef(''), at = useRef(start.chats ? Date.now() : 0), late = useRef(0)
+	const load = () => { if (!start.uid) return; at.current = Date.now(); api<{ chats?: Talk[], unread: number, asks: number, mark: string }>('GET', '/chats?have=' + mark.current).then((r) => { badge(r.unread); if (r.chats) { mark.current = r.mark; set(r.chats); setAsks(r.asks) } }).catch(() => {}) }
 	const soon = () => { clearTimeout(late.current); late.current = window.setTimeout(load, 150) }
 	useEffect(() => { if (Date.now() - at.current > 3000) load(); else badge(start.chats?.unread ?? 0); const i = setInterval(() => { if (Date.now() - at.current > (document.hidden ? 60000 : shown ? (pushed() ? 10000 : 5000) : 30000)) load() }, 1000), v = () => { if (!document.hidden) soon() }; document.addEventListener('visibilitychange', v); addEventListener('rtv-chats', soon); return () => { clearInterval(i); document.removeEventListener('visibilitychange', v); removeEventListener('rtv-chats', soon) } }, [shown])
-	return { list, soon }
+	return { list, soon, asks }
 }
 const place = () => ({ chat: /\/apps\/roundtable\/chat(\/|$)/.test(location.pathname), token: location.pathname.match(/\/apps\/roundtable\/(?:r|chat)\/(\w+)/)?.[1] ?? '' })
 
 function App() {
 	const [token, setToken] = useState(start.token), [chat, setChat] = useState(!!start.chat && !!start.uid), [meetFor, setMeetFor] = useState('')
-	const { list: chats, soon: chatsSoon } = useChats(chat), waiting = (chats ?? []).filter((c) => c.unread > 0 && c.notify !== 'none').length
+	const { list: chats, soon: chatsSoon, asks } = useChats(chat), waiting = (chats ?? []).filter((c) => c.unread > 0 && c.notify !== 'none').length
 	const [conn, setConn] = useState<RoomConn | null>(null)
 	const [callConn, setCallConn] = useState<RoomConn | null>(null)
 	const [call, setCall] = useState<Call | null>(null)
@@ -96,14 +97,14 @@ function App() {
 	const [seen, setSeen] = useState(0)
 	const shown = useRef<RoomConn | null>(null); shown.current = conn
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		setFail(''); setGate(false); setPre(false)
 		if (!token) { setConn(null); return }
 		if (callRef.current.conn?.token === token) { setConn(callRef.current.conn); setMini(false); return }
 		const c = new RoomConn(token)
 		const un = c.subscribe(() => draw((x) => x + 1))
 		setConn(c)
-		if (chat && start.uid) { c.recall(); if (c.state) draw((x) => x + 1) }
+		if (start.uid) { c.recall(); if (c.state) draw((x) => x + 1) }
 		let on = true // an answer for a room that is not shown any more must not touch the one that is
 		if (start.uid) c.enter().then((ok) => { if (!ok) { keep(token, null); c.state = null; c.stale = false } if (!on) return; if (!ok) setGate(true); else if (wantCall.current) { wantCall.current = false; setPre(true) } }).catch((e) => { keep(token, null); c.state = null; if (on) setFail(explain(e)) })
 		else setGate(true)
@@ -143,7 +144,9 @@ function App() {
 	}
 	const join = async (tr: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => {
 		if (call) leave()
-		const c = new (await fetchKit()).Call(conn!)
+		const [kit] = await Promise.all([fetchKit(), conn!.entered])
+		if (shown.current !== conn || !conn!.sid) { tr.mic?.stop(); tr.cam?.stop(); return } // somewhere else by now
+		const c = new kit.Call(conn!)
 		c.onOver = () => leaveNow.current()
 		setPre(false); setCall(c); setCallConn(conn); setMini(false)
 		if (!await attempt(() => c.start(tr)) && callRef.current.call === c) { await c.stop(); setCall(null); setCallConn(null) }
@@ -167,7 +170,7 @@ function App() {
 
 	const { Foyer, Invited, Watch, Prejoin, Stage } = kit ?? {} as Kit, wait = <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>
 	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '') + (chat ? ' in-chat' : '')}>
-		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <Later key="chat" get={chatPart} chats={chats} token={token} conn={right} s={right?.state ?? null} fail={fail} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
+		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <ChatView key="chat" chats={chats} asks={asks} token={token} conn={right} s={right?.state ?? null} fail={fail} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
 		: !token ? <HomeView home={home} open={open} plan={() => setPlan({})} reload={load} chat={() => open('', false, true)} unread={waiting} />
 			: fail ? <main class="rtv-gate"><p>{fail}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: gate && !conn?.sid ? <Gate token={token} onIn={async (n, p) => { await conn!.open(n, p); if (location.hash === '#call') setPre(true) }} />
@@ -187,6 +190,8 @@ function App() {
 	</div>
 }
 
-const el = document.getElementById('roundtable')
-if (el) document.body.append(layer)
-if (el) render(<App />, el)
+/** Draws the app. Not while this file is read: its texts may still be on their way. */
+export function begin() {
+	const el = document.getElementById('roundtable')
+	if (el) { document.body.append(layer); render(<App />, el) }
+}

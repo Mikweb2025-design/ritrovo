@@ -204,7 +204,7 @@ class RoomService {
 		return ['id' => $m['id'], 'actor' => $m['actor'], 'name' => str_starts_with($m['actor'], 'guest:') ? $m['actor_name'] : $this->name($m['actor']),
 			'kind' => $m['kind'], 'body' => $m['deleted'] ? '' : $m['body'], 'meta' => $m['meta'] !== '' && !$m['deleted'] ? $this->publicMeta($m) : null,
 			'replyTo' => $m['reply_to'], 'at' => $m['created_at'], 'edited' => $m['edited_at'] > 0, 'deleted' => $m['deleted'] === 1, 'reacts' => $reacts,
-			'thread' => $m['thread_id'], 'pinned' => $m['pinned'] > 0, 'ends' => $m['expires_at']];
+			'thread' => $m['thread_id'], 'pinned' => $m['pinned'] > 0, 'ends' => $m['expires_at']] + ($m['wants'] > 0 ? ['wants' => true] : []);
 	}
 
 	private function publicMeta(array $m): array {
@@ -237,11 +237,16 @@ class RoomService {
 		$rows = array_values(array_filter($rows, fn ($m) => $m['expires_at'] === 0 || $m['expires_at'] > time()));
 		$ids = array_column($rows, 'id');
 		$by = [];
+		$votes = [];
 		foreach ($this->db->all('rtv_reacts', ['message_id' => $ids]) as $r) {
+			if (str_starts_with($r['emoji'], 'ask:')) {
+				$votes[$r['message_id']][(int)substr($r['emoji'], 4)][] = $r['actor'];
+				continue;
+			}
 			$by[$r['message_id']][$r['emoji']][] = $r['actor'];
 		}
 		$threads = $this->db->threads($ids);
-		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])) + ['replies' => $threads[$m['id']] ?? null], $rows);
+		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])) + ['replies' => $threads[$m['id']] ?? null] + ($m['wants'] > 0 || isset($votes[$m['id']]) ? ['votes' => (object)($votes[$m['id']] ?? [])] : []), $rows);
 	}
 
 	/** What a room keeps for somebody who is no longer in it. */

@@ -31,9 +31,10 @@ function MeetCard({ token, name, at }: { token: string, name: string, at: number
 	return <div class="rtv-meet"><Icon name="table" /><p><b>{name || t('A round table')}</b><small>{at ? when(at) : t('Video call')}</small></p><button class="rtv-btn go s" onClick={() => go(token, true)}>{t('Join')}</button></div>
 }
 
-export function Shown({ m, conn, names, other, album }: { m: Message, conn: RoomConn, names: string[], other?: string, album?: Message[] }) {
+export function Shown({ m, conn, names, other, album, changed }: { m: Message, conn: RoomConn, names: string[], changed?: () => void, other?: string, album?: Message[] }) {
 	if (m.deleted) return <p class="del">{t('Deleted message')}</p>
 	if (m.kind === 'file') return m.meta?.voice ? <Voice m={m} conn={conn} /> : isPic(m) ? <Pics list={album ?? [m]} conn={conn} /> : <FileCard m={m} conn={conn} />
+	if (m.meta?.ask) return <AskCard m={m} conn={conn} names={names} changed={changed} />
 	const link = m.meta?.meet?.token ?? m.body.match(ROOM)?.[1], only = !!link && !/\s/.test(m.body.trim())
 	return <>{!only && <div class={'txt' + (large(m.body) ? ' large' : '')} dir="auto"><Rich text={m.body} names={names} />{m.edited && <small> {t('edited')}</small>}</div>}
 		{other && <div class="txt other" dir="auto"><Icon name="lang" /><Rich text={other} names={names} /></div>}
@@ -65,23 +66,58 @@ function Forward({ m, album, conn, close }: { m: Message, album?: Message[], con
 		{!list ? <div class="rtv-wait" /> : <ul>{list.filter((c) => c.token !== conn.token && c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 40).map((c) => <li key={c.token}><button onClick={() => attempt(async () => { const as = Math.random().toString(36).slice(2, 12).padEnd(8, '0'), l = album ?? [m]; for (let i = 0; i < l.length; i++) await conn.api('POST', `/messages/${l[i].id}/forward`, { to: c.token, album: as, n: i }); toast(t('Forwarded to {name}', { name: c.name })); close() })}><Avatar id={c.with} name={c.name} size={30} /><span>{c.name}</span></button></li>)}</ul>}</div></Modal>
 }
 
+/** What everybody answers with one touch. */
+function AskForm({ conn, thread, first, close, done }: { conn: RoomConn, thread: number, first: string, close: () => void, done: () => void }) {
+	const [q, setQ] = useState(first), [opts, setOpts] = useState([t('Yes'), t('No')]), [again, setAgain] = useState('1'), [busy, setBusy] = useState(false)
+	const good = opts.map((o) => o.trim()).filter((o, i, l) => o && l.indexOf(o) === i), soon: Record<string, () => number> = { 0: () => 0, h: () => Date.now() / 1000 + 3600 | 0, 1: () => +at(1, 9) / 1000 | 0, 7: () => +at((8 - new Date().getDay()) % 7 || 7, 9) / 1000 | 0 }
+	const go_ = async () => { if (busy || !q.trim() || good.length < 2) return; setBusy(true); if (await attempt(() => conn.act('POST', '/question', { body: q.trim(), options: good, remind: soon[again](), thread }))) done(); else setBusy(false) }
+	return <Modal title={t('Ask everybody')} onClose={close}><div class="rtv-askform" onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing && (e.target as Element).tagName === 'INPUT') { e.preventDefault(); void go_() } }}>
+		<label class="f"><span>{t('Your question')}</span><input ref={focus as any} value={q} maxLength={1000} dir="auto" placeholder={t('Does Thursday at six suit you?')} onInput={(e) => setQ(e.currentTarget.value)} /></label>
+		<div class="f"><span>{t('Possible answers')}</span>{opts.map((o, i) => <div class="o" key={i}><input value={o} maxLength={80} dir="auto" aria-label={t('Answer {n}', { n: i + 1 })} onInput={(e) => setOpts(opts.map((x, k) => (k === i ? e.currentTarget.value : x)))} />{opts.length > 2 && <button type="button" class="rtv-ib" aria-label={t('Remove answer {n}', { n: i + 1 })} onClick={() => setOpts(opts.filter((_, k) => k !== i))}><Icon name="x" /></button>}</div>)}
+			{opts.length < 8 && <button type="button" class="rtv-btn s" onClick={() => setOpts([...opts, ''])}><Icon name="plus" />{t('Another answer')}</button>}</div>
+		<label class="f"><span>{t('Remind whoever has not answered')}</span><select value={again} onChange={(e) => setAgain(e.currentTarget.value)}><option value="h">{t('In one hour')}</option><option value="1">{t('Tomorrow morning')}</option><option value="7">{t('Monday morning')}</option><option value="0">{t('never')}</option></select></label>
+		<footer><button type="button" class="rtv-btn" onClick={close}>{t('Cancel')}</button><button type="button" class="rtv-btn go" onClick={go_} disabled={busy || !q.trim() || good.length < 2}>{t('Ask')}</button></footer></div></Modal>
+}
+
+/** A question with its answers. Whoever has not answered is named, so nobody has to run after them. */
+function AskCard({ m, conn, names, changed }: { m: Message, conn: RoomConn, names: string[], changed?: () => void }) {
+	const s = conn.state!, ask = m.meta.ask as { options: string[] }, votes = m.votes ?? {}, open = !!m.wants, me = s.me.id, mine = m.actor === me, line = useRef<Promise<unknown>>(Promise.resolve())
+	const all = Object.values(votes).flat(), most = Math.max(0, ...Object.values(votes).map((v) => v.length)), name = (id: string) => s.members.find((x) => x.id === id)?.name ?? t('Somebody'), left = s.members.filter((x) => x.id !== m.actor && !all.includes(x.id)), ends = ask.options.map((_, i) => votes[i]?.length ?? 0), won = most > 0 && ends.filter((x) => x === most).length === 1 ? ends.indexOf(most) : -1
+	const put = (n: number) => { // shown at once, sent one after the other
+		const now = conn.state!.messages.find((x) => x.id === m.id)?.votes ?? votes, on = !!now[n]?.includes(me), next: Record<number, string[]> = {}
+		for (const [k, v] of Object.entries(now)) { const l = v.filter((x) => x !== me); if (l.length) next[+k] = l }
+		if (!on) next[n] = [...(next[n] ?? []), me]
+		conn.touch(m.id, (x) => ({ ...x, votes: next }))
+		line.current = line.current.then(() => attempt(async () => { try { await conn.act('POST', `/messages/${m.id}/vote`, { n, on: !on }) } catch (e) { void conn.refresh(); throw e } finally { changed?.() } }))
+	}
+	const wait = open && !mine && conn.member && !all.includes(me)
+	return <div class={'rtv-ask' + (wait ? ' wait' : '') + (open ? '' : ' over')}>
+		<div class="qu" dir="auto"><Icon name="question" /><div class="txt"><Rich text={m.body} names={names} /></div></div>
+		<div class="opts" role="group" aria-label={t('Possible answers')}>{ask.options.map((o, i) => { const by = votes[i] ?? [], on = by.includes(me); return <button key={i} class={(on ? 'on' : '') + (i === won && !open ? ' won' : '')} aria-pressed={on} disabled={!open || !conn.member || m.id < 0} title={by.map(name).join(', ')} style={{ '--part': all.length ? by.length / all.length : 0 } as any} onClick={() => put(i)}>
+			<span class="l" dir="auto">{on && <Icon name="check" />}{o}</span><span class="who">{by.slice(0, 5).map((id) => <Avatar key={id} id={id} name={name(id)} size={20} />)}</span><b>{by.length}</b></button> })}</div>
+		<footer><small>{!open ? t('This question is closed.') : !left.length ? t('Everybody has answered.') : left.length > 3 ? n('%n answer is still missing.', '%n answers are still missing.', left.length) : t('Still missing: {names}', { names: left.map((x) => (x.id === me ? t('You') : x.name)).join(', ') })}</small>
+			{mine && open && left.length > 0 && <button class="rtv-btn s" onClick={() => attempt(async () => { const r = await conn.api('POST', `/messages/${m.id}/ask`, {}); toast(r.n ? n('%n person was reminded.', '%n people were reminded.', r.n) : t('Nobody wants to be reminded here.')) })}>{t('Remind them')}</button>}
+			{(mine || (conn.moderator && s.room.kind !== 'direct')) && open && <button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', `/messages/${m.id}/ask`, { over: true }).finally(() => changed?.()))}>{t('Close the question')}</button>}
+			{!open && won >= 0 && conn.member && s.room.kind !== 'direct' && <button class="rtv-btn s" onClick={() => attempt(async () => { await conn.act('POST', '/moments', { kind: 'decision', body: `${plain(m.body)} ${ask.options[won]}`.slice(0, 1900) }); toast(t('Kept with the decisions. Merlin remembers it too.')) })}><Icon name="decide" />{t('Keep it as a decision')}</button>}</footer></div>
+}
+
 const at = (days: number, hour: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d }
 const stamp = (d: Date) => new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-function SendLater({ pick, close }: { pick: (at: number) => void, close: () => void }) {
+function SendLater({ pick, close, name = t('Send later'), go: ok = t('Send then') }: { pick: (at: number) => void, close: () => void, name?: string, go?: string }) {
 	const [own, setOwn] = useState(stamp(new Date(Date.now() + 36e5))), now = new Date()
 	const some: [string, Date][] = [[t('In one hour'), new Date(+now + 36e5)], ...(now.getHours() < 17 ? [[t('This evening'), at(0, 18)] as [string, Date]] : []), [t('Tomorrow morning'), at(1, 8)], [t('Monday morning'), at((8 - now.getDay()) % 7 || 7, 8)]]
-	return <Modal title={t('Send later')} onClose={close}><div class="rtv-later">{some.map(([l, d]) => <button type="button" key={l} onClick={() => pick(+d / 1000 | 0)}><b>{l}</b><small>{when(+d / 1000)}</small></button>)}
+	return <Modal title={name} onClose={close}><div class="rtv-later">{some.map(([l, d]) => <button type="button" key={l} onClick={() => pick(+d / 1000 | 0)}><b>{l}</b><small>{when(+d / 1000)}</small></button>)}
 		<label class="f"><span>{t('Another time')}</span><input type="datetime-local" value={own} min={stamp(now)} onInput={(e) => setOwn(e.currentTarget.value)} /></label>
-		<footer><button type="button" class="rtv-btn go" onClick={() => { const d = +new Date(own) / 1000 | 0; if (d * 1000 > Date.now()) pick(d); else toast(t('This time is already over.')) }}>{t('Send then')}</button></footer></div></Modal>
+		<footer><button type="button" class="rtv-btn go" onClick={() => { const d = +new Date(own) / 1000 | 0; if (d * 1000 > Date.now()) pick(d); else toast(t('This time is already over.')) }}>{ok}</button></footer></div></Modal>
 }
 
 /** The browser lets the field grow by itself; measuring it would lay out the whole conversation with every letter. */
 const GROWS = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
-const draft = (k: string, v?: string) => { try { const id = 'roundtable.draft.' + k; if (v === undefined) return sessionStorage.getItem(id) ?? ''; v ? sessionStorage.setItem(id, v) : sessionStorage.removeItem(id) } catch { /* private window */ } return '' }
+export const draft = (k: string, v?: string) => { try { const id = 'roundtable.draft.' + k; if (v === undefined) return sessionStorage.getItem(id) ?? ''; v ? sessionStorage.setItem(id, v) : sessionStorage.removeItem(id) } catch { /* private window */ } return '' }
 
 function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take }: { take?: { current: (f: Iterable<File> | null | undefined) => void }, conn: RoomConn, s: State, thread?: number, reply?: Message | null, setReply?: (m: Message | null) => void, edit: Message | null, setEdit: (m: Message | null) => void, sent: () => void }) {
 	const key = `${conn.token}.${thread}`
-	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files'>(''), [busy, setBusy] = useState(0)
+	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files' | 'ask'>(''), [busy, setBusy] = useState(0)
 	const ta = useRef<HTMLTextAreaElement>(null), up = useRef<HTMLInputElement>(null), pics = useRef<HTMLInputElement>(null), snap = useRef<HTMLInputElement>(null)
 	const tray = useTray(), full = tray.items.length > 0, [original, setOriginal] = useState(false), [packing, setPacking] = useState(false)
 	const put = (f: Iterable<File> | null | undefined) => { if (conn.member) { tray.add(f); ta.current?.focus({ preventScroll: true }) } }
@@ -152,6 +188,7 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 					{ icon: 'photo', label: t('Photos and videos'), run: () => pics.current?.click() },
 					{ icon: 'clip', label: t('File from this device'), run: () => up.current?.click() },
 					{ icon: 'folder', label: t('File from Nextcloud'), run: () => setPop('files') },
+					{ icon: 'poll', label: t('Ask everybody'), run: () => setPop('ask') },
 					{ icon: 'table', label: t('Link to a video call'), run: () => attempt(() => conn.act('POST', '/meet')) },
 					{ icon: 'cal', label: t('Plan a meeting'), run: () => window.dispatchEvent(new CustomEvent('rtv-plan', { detail: conn.token })) },
 					!!text.trim() && { icon: 'clock', label: t('Send later'), run: () => setPop('later') }]} />}
@@ -174,14 +211,15 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 				: <button class="rtv-ib send" aria-label={t('Send')} disabled={packing || (!text.trim() && !full)}><Icon name="send" /></button>}</>}
 	</form>{/* Outside of it: a button in there would send what is being written. */}
 		{pop === 'files' && <FilePicker onClose={() => setPop('')} onPick={(ids) => { setPop(''); sent(); const album = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); attempt(async () => { try { for (let i = 0; i < ids.length; i++) await conn.api('POST', '/files', { fileId: ids[i], thread, album, n: i }) } finally { conn.poke(); await conn.refresh() } }) }} />}
+		{pop === 'ask' && <AskForm conn={conn} thread={thread} first={text.trim()} close={() => setPop('')} done={() => { setPop(''); setText(''); sent() }} />}
 		{pop === 'later' && <SendLater close={() => setPop('')} pick={later} />}
 	</>
 }
 
 interface RowProps { m: Message, first: boolean, conn: RoomConn, s: State, names: string[], quote?: Message | null, jump: (id: number) => void, answer?: (m: Message) => void, open?: (m: Message) => void, edit: (m: Message) => void, seen?: { id: string, name: string }[], changed: () => void, inThread?: boolean, today?: string, album?: Message[] }
 const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, open, edit, seen, changed, inThread, album }: RowProps) {
-	const mine = m.actor === s.me.id, sending = m.id < 0, star = !!s.me.stars?.includes(m.id)
-	const [pop, setPop] = useState<'' | 'more' | 'emoji' | 'forward'>(''), [other, setOther] = useState('')
+	const mine = m.actor === s.me.id, sending = m.id < 0, star = !!s.me.stars?.includes(m.id), bell = s.me.recalls?.[m.id] ?? 0
+	const [pop, setPop] = useState<'' | 'more' | 'emoji' | 'forward' | 'remind'>(''), [other, setOther] = useState('')
 	const act = (method: string, path: string, body?: object) => attempt(async () => { await conn.act(method, path, body); changed() })
 	const react = (emoji: string) => {
 		setPop('')
@@ -199,8 +237,8 @@ const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, o
 			{first && <header><b>{m.name}</b><time>{time(m.at)}</time></header>}
 			{m.meta?.forwarded && !m.deleted && <small class="fw"><Icon name="reply" />{t('Forwarded from {name}', { name: m.meta.forwarded })}</small>}
 			{quote && <a class="q" href={'#m' + quote.id} onClick={(e) => { e.preventDefault(); jump(quote.id) }}><b>{quote.name}</b> {quote.deleted ? t('Deleted message') : plain(quote.body).slice(0, 120)}</a>}
-			<Shown m={m} conn={conn} names={names} other={other} album={album} />
-			{(m.pinned || star || m.ends > 0) && !m.deleted && <span class="signs">{m.pinned && <span title={t('Pinned')}><Icon name="pin" /></span>}{star && <span title={t('Starred')}><Icon name="star" /></span>}{m.ends > 0 && <span title={t('Disappears {when}', { when: when(m.ends) })}><Icon name="clock" /></span>}</span>}
+			<Shown m={m} conn={conn} names={names} other={other} album={album} changed={changed} />
+			{(m.pinned || star || bell > 0 || m.ends > 0) && !m.deleted && <span class="signs">{m.pinned && <span title={t('Pinned')}><Icon name="pin" /></span>}{star && <span title={t('Starred')}><Icon name="star" /></span>}{bell > 0 && <span title={t('Comes back {when}', { when: when(bell) })}><Icon name="bell" /></span>}{m.ends > 0 && <span title={t('Disappears {when}', { when: when(m.ends) })}><Icon name="clock" /></span>}</span>}
 		</div>
 			{m.reacts.length > 0 && <div class="reacts">{m.reacts.map((r) => <button key={r.e} class={r.by.includes(s.me.id) ? 'on' : ''} title={r.by.map((id) => s.members.find((x) => x.id === id)?.name ?? t('Guest')).join(', ')} onClick={() => react(r.e)}>{r.e} {r.by.length}</button>)}</div>}
 			{m.replies && open && <button class="thr" onClick={() => open(m)}>{m.replies.who.slice(0, 3).map((id) => <Avatar key={id} id={id} name={s.members.find((x) => x.id === id)?.name ?? '?'} size={20} />)}<b>{n('%n answer', '%n answers', m.replies.n)}</b><small>{time(m.replies.at)}</small></button>}
@@ -213,23 +251,26 @@ const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, o
 			{answer && <button aria-label={t('Reply')} title={t('Reply')} onClick={() => answer(m)}><Icon name="reply" /></button>}
 			<button aria-label={t('More')} title={t('More')} aria-expanded={pop === 'more'} onClick={() => setPop('more')}><Icon name="more" /></button>
 			{pop === 'more' && <Menu close={() => setPop('')} acts={[
-				mine && m.kind === 'text' && !m.meta?.meet && { icon: 'edit', label: t('Edit'), run: () => edit(m) },
+				mine && m.kind === 'text' && !m.meta?.meet && !m.meta?.ask && { icon: 'edit', label: t('Edit'), run: () => edit(m) },
 				m.kind === 'text' && { icon: 'copy', label: t('Copy text'), run: () => copy(m.body, t('Copied')) },
 				conn.member && { icon: 'link', label: t('Copy link'), run: () => copy(link, t('Link copied. It works for members.')) },
 				conn.member && (m.kind === 'text' || mine) && { icon: 'forward', label: t('Forward'), run: () => setPop('forward') },
 				conn.member && { icon: 'pin', label: m.pinned ? t('Unpin') : t('Pin for everyone'), run: () => act('POST', `/messages/${m.id}/pin`, { on: !m.pinned }) },
 				conn.member && { icon: 'star', label: star ? t('Remove the star') : t('Star for me'), run: () => act('POST', `/messages/${m.id}/star`, { on: !star }) },
 				m.kind === 'text' && !mine && conn.member && s.speech.ai && { icon: 'lang', label: other ? t('Hide the translation') : t('Translate'), run: () => (other ? setOther('') : attempt(async () => setOther((await conn.api('POST', `/messages/${m.id}/translate`, { to: tongues.read || home() })).text))) },
+				conn.member && { icon: 'bell', label: bell ? t('Do not remind me') : t('Remind me of this'), run: () => (bell ? act('POST', `/messages/${m.id}/remind`, { at: 0 }) : setPop('remind')) },
+				conn.member && room && m.kind === 'text' && { icon: 'decide', label: t('Keep it as a decision'), run: () => attempt(async () => { await conn.act('POST', '/moments', { kind: 'decision', body: plain(m.body).slice(0, 1900) }); toast(t('Kept with the decisions. Merlin remembers it too.')) }) },
 				conn.member && room && m.kind === 'text' && { icon: 'table', label: t('Put it on the round table'), run: () => attempt(async () => { await conn.act('POST', '/points', { title: plain(m.body).slice(0, 240), minutes: 5 }); toast(t('It is a topic now. It has 5 minutes.')) }) },
 				conn.member && m.kind === 'text' && { icon: 'check', label: t('Make it a task for me'), run: () => attempt(async () => { await conn.act('POST', '/moments', { kind: 'task', body: plain(m.body).slice(0, 900), assignee: s.me.id }); toast(t('You find it on your start page under tasks.')) }) },
 				conn.member && !inThread && { icon: 'mail', label: t('Mark as unread from here'), run: () => attempt(async () => { await conn.api('PUT', '/mine', { unreadFrom: m.id }); go('', false, !!boot().uid) }) },
 				(mine || (conn.moderator && room)) && { icon: 'trash', label: album && album.length > 1 ? n('Delete %n picture', 'Delete %n pictures', album.length) : t('Delete'), bad: true, run: () => attempt(async () => { for (const x of album ?? []) if (x.id < 0) conn.drop(x.id); for (const x of (album ?? [m]).filter((y) => y.id > 0)) await conn.api('DELETE', `/messages/${x.id}`); conn.poke(); await conn.refresh(); changed() }) }]} />}
 			{pop === 'emoji' && <Emoji pick={react} close={() => setPop('')} />}
 		</div>}
+		{pop === 'remind' && <SendLater name={t('When shall it come back?')} go={t('Remind me')} close={() => setPop('')} pick={(at) => { setPop(''); void act('POST', `/messages/${m.id}/remind`, { at }).then((ok) => ok && toast(t('You will be reminded {when}.', { when: when(at) }))) }} />}
 		{pop === 'forward' && <Forward m={m} album={album?.filter((x) => x.id > 0)} conn={conn} close={() => setPop('')} />}
 	</article>
 }, (a, b) => a.m === b.m && a.first === b.first && a.conn === b.conn && a.names === b.names && a.quote === b.quote && a.inThread === b.inThread && (a.album === b.album || (a.album?.length === b.album?.length && !!a.album?.every((x, i) => x === b.album![i]))) && a.today === b.today && a.s.members === b.s.members && a.s.speech.ai === b.s.speech.ai
-	&& !!a.s.me.stars?.includes(a.m.id) === !!b.s.me.stars?.includes(b.m.id) && who(a.seen) === who(b.seen))
+	&& !!a.s.me.stars?.includes(a.m.id) === !!b.s.me.stars?.includes(b.m.id) && a.s.me.recalls?.[a.m.id] === b.s.me.recalls?.[b.m.id] && who(a.seen) === who(b.seen))
 const who = (l?: { id: string }[]) => l?.map((x) => x.id).join() ?? ''
 
 function Typing({ conn, s, where }: { conn: RoomConn, s: State, where: number }) {
@@ -314,7 +355,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 			lastWho = m.actor; lastAt = m.at
 			return <Fragment key={key}>{head}<Row album={album} today={today} m={m} first={first} conn={conn} s={s} names={names} quote={m.replyTo ? byId.get(m.replyTo) : null} jump={(id) => run.current.jump(id)} answer={setReply} open={setThread} edit={setEdit} seen={album ? album.flatMap((x) => seen[x.id] ?? []) : seen[m.id]} changed={() => { if (conn.older.some((x) => x.id === m.id)) { const from = conn.older[0].id; conn.older = []; conn.back(from + 40).catch(() => {}) } }} /></Fragment>
 		})
-	}, [all, names, fresh, count, missed, seen, s.members, s.me.stars, s.speech.ai, today])
+	}, [all, names, fresh, count, missed, seen, s.members, s.me.stars, JSON.stringify(s.me.recalls), s.speech.ai, today])
 	return <div class={'rtv-chat' + (drag ? ' drag' : '') + (thread ? ' two' : '')} onDragOver={(e) => { if (conn.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); take.current(e.dataTransfer?.files) }}>
 		<section class="main">
 			{top}

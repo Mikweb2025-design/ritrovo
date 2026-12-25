@@ -74,7 +74,7 @@ await step('details and search', async () => {
 })
 await step('a call out of the chat', async () => {
 	await S.page.locator('.rtv-meet').first().getByRole('button', { name: 'Join' }).click(); await S.page.locator('.rtv-pre .xl').click(); ok('the link leads into the call', await S.page.locator('.rtv-stage').waitFor({ timeout: 15000 }).then(() => true, () => false)); await S.page.locator('.rtv-stage footer .bye, .rtv-stage footer .leave, .rtv-stage footer .red').or(S.page.getByRole('button', { name: 'Leave' })).first().click()
-	await P.locator('.rtv-talk main header').getByRole('button', { name: 'Call' }).click(); await P.locator('.rtv-pre .xl').click(); await P.locator('.rtv-stage').waitFor({ timeout: 15000 }); ok('the other is told', await Q.locator('.rtv-talk main header').getByRole('button', { name: 'Join' }).waitFor({ timeout: 9000 }).then(() => true, () => false))
+	await P.locator('.rtv-talk main header').getByRole('button', { name: 'Call', exact: true }).click(); await P.locator('.rtv-pre .xl').click(); await P.locator('.rtv-stage').waitFor({ timeout: 15000 }); ok('the other is told', await Q.locator('.rtv-talk main header').getByRole('button', { name: 'Join' }).waitFor({ timeout: 9000 }).then(() => true, () => false))
 	await P.locator('.rtv-stage > footer').getByRole('button', { name: /^Chat/ }).click(); await wait(900); await shot(A, '8-call'); ok('the same conversation beside the call', await P.locator('.rtv-panel article', { hasText: 'posters' }).count() > 0)
 	await P.getByRole('button', { name: 'Leave' }).first().click(); await wait(800)
 })

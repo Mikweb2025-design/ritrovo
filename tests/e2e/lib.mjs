@@ -26,7 +26,7 @@ export async function person(id, { w = 1440, h = 900, guest = false, dark = fals
 	return { id, browser, ctx, page, app: (p = '/') => page.goto(URL_ + '/index.php/apps/roundtable' + p), close: () => browser.close() }
 }
 export async function api(p, method, path, body) {
-	return p.page.evaluate(async ([m, u, b]) => { const r = await fetch(OC.generateUrl('/apps/roundtable/api' + u), { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: b ? JSON.stringify(b) : undefined }); return r.json() }, [method, path, body])
+	return p.page.evaluate(async ([m, u, b]) => { while (!window.OC?.generateUrl) await new Promise((r) => setTimeout(r, 30)); const r = await fetch(OC.generateUrl('/apps/roundtable/api' + u), { method: m, headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: b ? JSON.stringify(b) : undefined }); return r.json() }, [method, path, body])
 }
 /** Bytes really received per remote person: the honest answer to "does the video arrive?" */
 export const playing = (page) => page.evaluate(() => [...document.querySelectorAll('.rtv-stage .rtv-tile')].map((t) => { const v = t.querySelector('video'); return { name: t.dataset.name, w: v?.videoWidth ?? 0, t: v?.currentTime ?? 0, hidden: v?.hidden, link: t.querySelector('.link')?.textContent ?? '' } }))

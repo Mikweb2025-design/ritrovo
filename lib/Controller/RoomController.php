@@ -27,6 +27,7 @@ use OCA\RoundTable\Service\Db;
 use OCA\RoundTable\Service\FileService;
 use OCA\RoundTable\Service\GroupService;
 use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\MirrorService;
 use OCA\RoundTable\Service\Notifier;
 use OCA\RoundTable\Service\RoomService;
 use OCA\RoundTable\Service\Shrink;
@@ -63,6 +64,7 @@ class RoomController extends Base {
 		private RiteService $rites,
 		private JoustService $jousts,
 		private KnightService $knights,
+		private MirrorService $mirrors,
 		private QuestService $quests,
 		private RealmService $realm,
 		private HornService $horns,
@@ -103,9 +105,9 @@ class RoomController extends Base {
 	#[AnonRateLimit(limit: 30, period: 60)]
 	#[UserRateLimit(limit: 120, period: 60)]
 	#[BruteForceProtection(action: 'roundtable')]
-	public function join(string $token, string $name = '', string $password = '', bool $member = false): JSONResponse {
+	public function join(string $token, string $name = '', string $password = '', bool $member = false, string $have = ''): JSONResponse {
 		$known = $member;
-		return $this->answer(function () use ($token, $name, $password, $known): array {
+		return $this->answer(function () use ($token, $name, $password, $known, $have): array {
 			$room = $this->access->room($token);
 			$user = $this->users->getUser();
 			$role = $user !== null ? $this->access->memberRole($room, $user->getUID()) : null;
@@ -142,7 +144,7 @@ class RoomController extends Base {
 			}
 			$in = ['sid' => $sid, 'key' => $key, 'admitted' => $admitted];
 			// Members get everything at once instead of asking three times.
-			return $known && $member ? $in + ['member' => true, 'state' => $this->view($token, $room, new Actor($user->getUID(), $name, $user->getUID(), $role, $this->db->one('rtv_sessions', ['sid' => $sid])))] : $in;
+			return $known && $member ? $in + ['member' => true, 'state' => self::news($this->view($token, $room, new Actor($user->getUID(), $name, $user->getUID(), $role, $this->db->one('rtv_sessions', ['sid' => $sid]))), $have)] : $in;
 		});
 	}
 
@@ -168,11 +170,39 @@ class RoomController extends Base {
 	}
 
 	#[PublicPage]
-	public function state(string $token): JSONResponse {
-		return $this->answer(function () use ($token): array {
+	public function state(string $token, string $have = ''): JSONResponse {
+		return $this->answer(function () use ($token, $have): array {
 			[$room, $me] = $this->access->enter($token, false, true);
-			return $this->view($token, $room, $me);
+			return self::news($this->view($token, $room, $me), $have);
 		});
+	}
+
+	/** Every small change makes everybody ask again. Large parts somebody already has in just this form stay at home. */
+	private static function news(array $out, string $known): array {
+		if ($known === '') {
+			return $out;
+		}
+		$have = explode(',', $known);
+		// The messages go in blocks: a new one sends the last few again, not all of them.
+		$blocks = [];
+		foreach ($out['messages'] as $m) {
+			$blocks[intdiv($m['id'], 32)][] = $m;
+		}
+		$out['messages'] = [];
+		$out['marks'] = ['blocks' => []];
+		foreach ($blocks as $b) {
+			$mark = 'ms' . substr(md5(json_encode($b, JSON_THROW_ON_ERROR)), 0, 12);
+			$out['marks']['blocks'][] = $mark;
+			$out['messages'][] = in_array($mark, $have, true) ? 0 : $b;
+		}
+		foreach (['pins', 'moments', 'points', 'members', 'rounds'] as $part) {
+			$mark = $part[0] . $part[1] . substr(md5(json_encode($out[$part], JSON_THROW_ON_ERROR)), 0, 12);
+			$out['marks'][$part] = $mark;
+			if (in_array($mark, $have, true)) {
+				unset($out[$part]);
+			}
+		}
+		return $out;
 	}
 
 	private function view(string $token, array $room, Actor $me): array {
@@ -223,7 +253,7 @@ class RoomController extends Base {
 				// Nobody, not even a moderator, sees an answer before the round is revealed.
 				'answers' => $r['state'] === 'revealed' ? array_map(fn ($a) => ['name' => $a['actor_name'], 'body' => $a['body']], $answers[$r['id']] ?? []) : []],
 				array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
-			'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call), 'ravens' => $this->ravens->view($room), 'joust' => $this->jousts->view($room, $call, $me), 'knight' => $this->knights->view($room, $call, $me), 'quests' => $this->quests->view($room, $call, $me)] : null,
+			'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call), 'ravens' => $this->ravens->view($room), 'joust' => $this->jousts->view($room, $call, $me), 'knight' => $this->knights->view($room, $call, $me), 'mirror' => $this->mirrors->view($room, $call, $me), 'quests' => $this->quests->view($room, $call, $me)] : null,
 			'speech' => ['can' => $this->speech->canWrite(), 'live' => $this->speech->isLive(), 'tr' => $this->speech->canTranslate(), 'ai' => $this->speech->canAsk(), 'say' => $this->speech->speaks(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
 				'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0, 'minutes' => $this->protocol->able(), 'due' => $heard !== null && $this->protocol->due($heard),
 				'lines' => $heard ? array_map(fn ($x) => ['id' => $x['id'], 'actor' => $x['actor'], 'name' => $x['actor_name'], 'at' => $x['at'], 'body' => $x['body'], 'lang' => (string)($x['lang'] ?? '')], $this->speech->lines($heard['id'], 400)) : []],
@@ -233,7 +263,7 @@ class RoomController extends Base {
 			'lastId' => $last['id'] ?? 0,
 		];
 		if (($out['cast']['seat'] ?? false) && $out['call'] !== null) {
-			$out['call'] = ['grail' => null, 'seal' => null, 'horns' => [], 'ravens' => [], 'joust' => null, 'knight' => null, 'quests' => null] + $out['call']; // for those at the table
+			$out['call'] = ['grail' => null, 'seal' => null, 'horns' => [], 'ravens' => [], 'joust' => null, 'knight' => null, 'mirror' => null, 'quests' => null] + $out['call']; // for those at the table
 			$out['rounds'] = array_values(array_filter($out['rounds'], fn ($r) => !$r['sky']));
 		}
 		if (($out['cast']['seat'] ?? false) && !$out['cast']['live']) {
@@ -259,7 +289,8 @@ class RoomController extends Base {
 		$m = $me->isMember() ? $this->db->one('rtv_members', ['room_id' => $room['id'], 'uid' => $me->uid]) : null;
 		return $m === null ? [] : ['notify' => $this->chat->level($room, $m), 'fav' => $m['fav'] > 0, 'lastRead' => $m['last_read'],
 			'stars' => array_column($this->db->all('rtv_stars', ['room_id' => $room['id'], 'uid' => $me->uid]), 'message_id'),
-			'later' => array_map(fn ($l) => ['id' => $l['id'], 'body' => $l['body'], 'at' => $l['at'], 'thread' => $l['thread_id']], $this->db->all('rtv_later', ['room_id' => $room['id'], 'uid' => $me->uid], 'at'))];
+			'later' => array_map(fn ($l) => ['id' => $l['id'], 'body' => $l['body'], 'at' => $l['at'], 'thread' => $l['thread_id']], $this->db->all('rtv_later', ['room_id' => $room['id'], 'uid' => $me->uid, 'message_id' => 0], 'at')),
+			'recalls' => array_column($this->db->all('rtv_later', ['room_id' => $room['id'], 'uid' => $me->uid, 'body' => 'recall', 'message_id' => ['>', 0]]), 'at', 'message_id') ?: null];
 	}
 
 	/** The heartbeat: presence, new messages and connection signals in one request. */
@@ -385,7 +416,7 @@ class RoomController extends Base {
 			[$room, $me] = $this->access->enter($token);
 			$m = $this->access->owned('rtv_messages', $id, $room);
 			$body = RoomService::clean($body, 8000);
-			if ($m['actor'] !== $me->id || $m['kind'] !== 'text' || $m['deleted'] || $body === '') {
+			if ($m['actor'] !== $me->id || $m['kind'] !== 'text' || $m['deleted'] || $body === '' || isset((json_decode($m['meta'], true) ?: [])['ask'])) { // nobody's answer may stand under another question
 				throw new Refused('not_yours');
 			}
 			$this->db->update('rtv_messages', ['body' => $body, 'edited_at' => time()], ['id' => $id]);
@@ -402,10 +433,12 @@ class RoomController extends Base {
 			if (($m['actor'] !== $me->id && (!$me->isModerator() || $room['kind'] === 'direct')) || $m['kind'] === 'system') {
 				throw new Refused('not_yours');
 			}
-			$this->db->update('rtv_messages', ['body' => '', 'meta' => '', 'deleted' => 1], ['id' => $id]);
+			$this->db->update('rtv_messages', ['body' => '', 'meta' => '', 'deleted' => 1, 'wants' => 0], ['id' => $id]);
 			$this->db->update('rtv_messages', ['pinned' => 0], ['id' => $id]);
 			$this->db->delete('rtv_reacts', ['message_id' => $id]);
 			$this->db->delete('rtv_stars', ['message_id' => $id]);
+			$this->db->delete('rtv_later', ['message_id' => $id]);
+			$this->notifier->withdraw($room, 'nudge', (string)$id);
 			$this->notifier->withdraw($room, 'chat');
 			$this->db->bump($room['id']);
 		});

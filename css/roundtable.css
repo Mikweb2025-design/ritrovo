@@ -464,3 +464,36 @@ dialog.rtv-light { width: 100vw; height: 100dvh; max-width: none; max-height: no
 .rtv-ravenask .w { display: grid; gap: 6px; margin-top: 4px; } .rtv .rtv-ravenask .w input { width: 100%; height: 48px; margin: 0; padding: 0 18px; border-radius: 24px; font-size: 16px; } .rtv-ravenask .hint { margin: 0; font-size: 14px; opacity: .85; } .rtv-ravenask .acts { display: flex; justify-content: end; gap: 10px; margin-top: 8px; }
 @media (max-width: 560px) { .rtv-ravenask .bird { padding-inline: 4px 14px; gap: 8px; } .rtv-ravenask .bird img { width: 92px; height: 92px; } .rtv-ravenask .bird p { font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .rtv-nestb img { transition: none; } }
+/* A question that wants an answer. */
+.rtv-ask { display: grid; gap: 12px; min-width: min(340px, 66vw); margin: 4px 0; padding: 16px; border-radius: 24px; background: linear-gradient(150deg, #2a2e63, #14163a); color: #fff; box-shadow: inset 0 0 0 1.5px #aab4ff44; }
+.rtv-ask.wait { box-shadow: inset 0 0 0 2px #ffc65c, 0 0 26px #ffb64a38; }
+.rtv-ask .qu { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; font-size: 17px; font-weight: 620; line-height: 1.35; }
+.rtv-ask .qu > svg { width: 26px; height: 26px; color: #ffc65c; }
+.rtv-ask .txt, .rtv-ask .txt * { color: #fff !important; }
+.rtv-ask .opts { display: grid; gap: 7px; }
+.rtv .rtv-ask .opts button { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; margin: 0; padding: 7px 16px; overflow: hidden; border: 0; border-radius: 23px; background: #ffffff16 !important; color: #fff !important; font-size: 15.5px; font-weight: 560; text-align: start; white-space: normal; cursor: pointer; opacity: 1; }
+.rtv-ask .opts button::before { content: ''; position: absolute; inset: 0; transform: scaleX(var(--part)); transform-origin: left; background: #6d74d6; opacity: .55; transition: transform .6s cubic-bezier(.2, .9, .3, 1); }
+[dir=rtl] .rtv-ask .opts button::before { transform-origin: right; }
+.rtv-ask .opts button.on::before, .rtv-ask .opts button.won::before { background: #e0a23c; opacity: .7; }
+.rtv .rtv-ask .opts button:not(:disabled):hover { background: #ffffff26 !important; }
+.rtv .rtv-ask .opts button:disabled { cursor: default; }
+.rtv-ask .opts button > * { position: relative; }
+.rtv-ask .opts .l { flex: 1; display: flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.rtv-ask .opts .l svg { flex: none; width: 17px; height: 17px; }
+.rtv-ask .opts .who { display: flex; }
+.rtv-ask .opts .who > * + * { margin-inline-start: -6px; }
+.rtv-ask footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rtv .rtv-ask footer small { flex: 1 1 100%; color: #cfd2f6 !important; font-size: 13.5px; }
+.rtv .rtv-ask footer .rtv-btn { background: #ffffff1c !important; color: #fff !important; }
+.rtv-askform { display: grid; gap: 16px; }
+.rtv-askform .o { display: flex; gap: 6px; margin-bottom: 7px; }
+.rtv-askform .o input { flex: 1; min-width: 0; }
+.rtv .rtv-list .flt { display: grid; grid-template-columns: 1fr 1fr; }
+.rtv-list .flt em { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #ffc65c; color: #1a1235; font: 700 12px/18px inherit; font-size: 12px; font-style: normal; text-align: center; }
+.rtv-list .found .quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 12px 52px; }
+.rtv-list .dr { color: #ffc65c; font-weight: 640; }
+@media (prefers-reduced-motion: reduce) { .rtv-ask .opts button::before { transition: none; } }
+.rtv .rtv-list .found .quick .rtv-btn { display: inline-flex; align-items: center !important; width: auto; min-height: 34px; height: auto; padding: 5px 15px; border-radius: 17px; background: #ffffff1f !important; color: #fff !important; font-size: 14px; }
+.rtv .rtv-list .found .quick .rtv-btn:hover { background: #ffc65c !important; color: #1a1235 !important; }
+.rtv-chat article .b:has(> .rtv-ask) { padding: 0; background: none; box-shadow: none; }
+.rtv-chat article .b:has(> .rtv-ask) > header { padding: 0 4px; color: inherit; }

@@ -49,6 +49,9 @@ const harbour = new Map<string, RoomConn>()
 /** What the conversations looked like when they were left: going back shows them at once, the news follow. */
 const kept = new Map<string, State>()
 export const keep = (token: string, s: State | null) => { kept.delete(token); if (s) kept.set(token, s); if (kept.size > 25) kept.delete(kept.keys().next().value!) }
+/** What the page brought along. */
+let first: State | null = null
+export const brought = (s: State | null) => { first = s }
 const ahead = new Set<string>()
 /** The pointer rests on a conversation: fetch it before the click. */
 export async function peek(token: string) {
@@ -162,22 +165,19 @@ export class RoomConn {
 	get member() { return !!this.state && this.state.me.role !== 'guest' }
 
 	/** Shows what was there last time until the server has answered. */
-	recall() { const s = kept.get(this.token); if (s) { const now = Date.now() / 1000; this.state = { ...s, call: null, cast: null, messages: s.messages.filter((m) => !m.ends || m.ends > now) }; this.stale = true; this.top = s.messages[s.messages.length - 1]?.id ?? 0 } }
+	recall() { const now = Date.now() / 1000, fresh = first?.room.token === this.token ? first : null, s = fresh ? this.whole(fresh) : kept.get(this.token); first = null; if (s) { this.state = { ...s, ...(fresh ? {} : { call: null, cast: null }), messages: s.messages.filter((m) => !m.ends || m.ends > now) }; this.stale = true; this.top = s.messages[s.messages.length - 1]?.id ?? 0 } }
 
 	/** For members. False when this person is a visitor who has to come in by the door. */
-	async enter() {
-		const e = (window as any).__rtvEarly
-		let j: any = null
-		if (e?.token === this.token) {
-			delete (window as any).__rtvEarly
-			const r: Response | null = await e.answer.catch(() => null) // no answer: ask again
-			if (r) { j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(j.error ?? 'failed', r.status) }
-		}
-		j ??= await call('POST', `/r/${this.token}/join`, { member: true })
+	/** Settled as soon as the server knows this window; the room may be drawn before. */
+	entered: Promise<unknown> = Promise.resolve()
+	enter(): Promise<boolean> { const p = this.arrive(); this.entered = p.catch(() => {}); return p }
+	private async arrive() {
+		const { parts, blocks } = this
+		const j: any = await call('POST', `/r/${this.token}/join`, { member: true, have: this.have() })
 		if (!j.member) return false
 		if (this.closed) { this.sid = j.sid; this.key = j.key; this.bye(); return true }
 		this.sid = j.sid; this.key = j.key; this.admitted = j.admitted
-		this.take(j.state)
+		this.take(this.whole(j.state, parts, blocks))
 		this.loop()
 		return true
 	}
@@ -190,13 +190,31 @@ export class RoomConn {
 		this.emit()
 	}
 
-	async refresh() { this.take(await this.api<State>('GET', '/state')) }
+	/** Whether a mirror hangs before the table now. */
+	get mirrored() { const m = this.state?.call?.mirror; return !!m && m.state !== 'whole' && m.state !== 'broken' }
+	/** The large parts as the server last sent them, each with its mark: what has not changed is not sent again. */
+	private parts: Record<string, { mark: string, is: unknown }> = {}
+	private blocks = new Map<string, Message[]>()
+	private have() { return [...Object.values(this.parts).map((p) => p.mark), ...this.blocks.keys()].join(',') || '0' }
+	/** Puts together again what came and what was there already. */
+	private whole({ marks, ...rest }: any, parts = this.parts, blocks = this.blocks): State {
+		const s = rest as any
+		if (!marks) return s
+		const { blocks: order, ...own } = marks as { blocks: string[] } & Record<string, string>, next = { ...this.parts }
+		for (const [k, mark] of Object.entries(own)) { if (!(k in s)) s[k] = parts[k].is; next[k] = { mark: mark as string, is: s[k] } }
+		this.parts = next; this.blocks = new Map(order.map((mark, i) => [mark, (s.messages[i] || blocks.get(mark)) as Message[]])); s.messages = [...this.blocks.values()].flat()
+		return s
+	}
+	async refresh() {
+		const { parts, blocks } = this
+		this.take(this.whole(await this.api<any>('GET', '/state?have=' + this.have()), parts, blocks))
+	}
 
 	private take(s: State) {
 		if (this.state && !this.stale && s.room.rev < this.rev) return // an older answer that took longer
 		this.skew = s.now - Date.now() / 1000
 		if (this.inCall && !this.callId) this.callId = s.call?.id ?? 0
-		const from = s.messages[0]?.id ?? 0, had = this.state?.messages ?? []
+		const from = s.messages[0]?.id ?? 0, had = (this.state?.messages ?? []).filter((m) => !m.ends || m.ends > s.now)
 		// What was kept from the last visit may have been changed or deleted since: the past is fetched again when somebody goes there.
 		const before = this.stale ? [] : had.filter((m) => !m.thread && m.id < from)
 		if (this.stale) this.older = []

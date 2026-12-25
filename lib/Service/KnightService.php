@@ -53,12 +53,15 @@ class KnightService {
 		if ($body === '') {
 			throw new Refused('knight_what', 400);
 		}
+		if ($call['mirror'] > 0) {
+			throw new Refused('mirror_here', 409);
+		}
 		$old = $call['knight'] > 0 ? $this->db->one('rtv_knights', ['id' => $call['knight']]) : null;
 		if ($old !== null && $old['state'] === 'summon' && $old['created_at'] < time() - self::SLOW) { // he never arrived
 			$this->remove($call, $old['id']);
 		}
 		$id = $this->db->insert('rtv_knights', ['room_id' => $room['id'], 'call_id' => $call['id'], 'moment_id' => $momentId, 'body' => $body, 'blows' => '[]', 'state' => 'summon', 'actor' => $me->id, 'actor_name' => $me->name, 'created_at' => time(), 'ended_at' => 0, 'turn' => 0]);
-		if ($this->db->update('rtv_calls', ['knight' => $id], ['id' => $call['id'], 'knight' => 0, 'ended_at' => 0]) !== 1) {
+		if ($this->db->update('rtv_calls', ['knight' => $id], ['id' => $call['id'], 'knight' => 0, 'mirror' => 0, 'ended_at' => 0]) !== 1) {
 			$this->db->delete('rtv_knights', ['id' => $id]);
 			throw new Refused('knight_here', 409);
 		}

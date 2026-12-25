@@ -22,6 +22,7 @@
 * **Private conversations, groups and threads**, with mentions, reactions, pinned and starred messages, files, voice messages and search across everything.
 * **Photos and videos straight from your phone:** several at once, as one wall. Draw on them before you send them, open them as large as the screen, swipe through them.
 * **An app on your phone and computer:** install it on iPhone, Android, Windows, Mac or Linux straight from the page. New messages arrive even when it is closed, encrypted for your device.
+* **Ask everybody:** a question that is answered with one touch. You see who is missing, and the app reminds them for you. Any message can come back to you later, or become a decision.
 * **Send later, disappearing messages**, a summary of what you missed and translation, if the administrator has connected an AI service.
 * Call from any conversation, or put a link to the video call into it.
 
@@ -43,6 +44,7 @@
 * **The seal:** everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
 * **Lanterns:** end together. Everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
 * **The horn:** call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
+* **The mirror:** do you all mean the same? Everybody writes unseen what was agreed, and the mirror shows where your versions differ, before somebody does the wrong thing.
 * **The raven:** not at the table? Your raven listens for your name, your words and your topics, and brings you the exact sentence wherever you are in Nextcloud.
 * **Merlin remembers:** when the talk comes to something you decided in an earlier meeting, a crystal ball shows that decision, the day and the original words, and warns you when you are about to contradict it. Or ask it: “What did we decide about …?”
 * **Your chair speaks for you:** can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.
@@ -77,7 +79,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.21.1</version>
+	<version>0.22.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>RoundTable</namespace>
@@ -89,6 +91,7 @@
 	<repository type="git">https://github.com/Mikweb2025-design/roundtable.git</repository>
 	<screenshot small-thumbnail="https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/social.jpg">https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/cover.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/table.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/mirror.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/tapestry.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/knight.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/quests.jpg</screenshot>

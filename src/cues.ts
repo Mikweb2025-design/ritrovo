@@ -6,7 +6,7 @@ import type { Session } from './types'
 import { toast } from './ui'
 
 /* Small sounds of a call, made on the spot: wood for a raised hand, bells for coming and going. Only the one who hears them decides about them. */
-export type Cue = 'hand' | 'come' | 'go' | 'note' | 'late'
+export type Cue = 'hand' | 'come' | 'go' | 'note' | 'late' | 'glass' | 'whole'
 const KEY = 'roundtable.cues', last = new Map<Cue, number>()
 let on = (() => { try { return localStorage.getItem(KEY) !== 'off' } catch { return true } })()
 export const cuesOn = () => on
@@ -38,6 +38,8 @@ export function cue(what: Cue) {
 		else if (what === 'come') { bell(c, out, at, 523.25, 0.7, 0.22); bell(c, out, at + 0.11, 783.99, 1.0, 0.22) }
 		else if (what === 'go') { bell(c, out, at, 783.99, 0.6, 0.16); bell(c, out, at + 0.11, 523.25, 0.9, 0.16) }
 		else if (what === 'note') bell(c, out, at, 1174.66, 0.5, 0.15)
+		else if (what === 'glass') { knock(c, out, at, 0.5); for (let i = 0; i < 9; i++) bell(c, out, at + 0.02 + 0.5 * (i / 9) ** 1.6, 1900 + ((i * 1327) % 2600), 0.35 + ((i * 7) % 5) / 9, 0.11) }
+		else if (what === 'whole') [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => bell(c, out, at + i * 0.1, hz, 1.8, 0.17))
 		else { bell(c, out, at, 392, 2.2, 0.3); bell(c, out, at + 0.5, 392, 2.4, 0.24) }
 		document.dispatchEvent(new CustomEvent('roundtable:cue', { detail: what })); return true
 	} catch { return false /* sound is a bonus */ }

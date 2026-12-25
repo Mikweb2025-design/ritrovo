@@ -33,6 +33,10 @@ class PageController extends Controller {
 		private \OCA\RoundTable\Service\MediaService $media,
 		private \OCP\IURLGenerator $urls,
 		private \OCA\RoundTable\Service\ChatService $chats,
+		private \OCP\App\IAppManager $apps,
+		private \OCP\L10N\IFactory $languages,
+		private \OCP\IDateTimeZone $zone,
+		private \Psr\Container\ContainerInterface $box,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -108,12 +112,48 @@ class PageController extends Controller {
 		}
 	}
 
+	/** Where the app lives, for a page that starts before Nextcloud's own scripts. */
+	private function place(): array {
+		return ['api' => rtrim($this->urls->linkToRoute('roundtable.page.index'), '/'), 'web' => $this->urls->getWebroot()];
+	}
+
+	/** The door of the app and the parts it asks for first, so that a browser fetches them side by side. */
+	private function scripts(): array {
+		$js = __DIR__ . '/../../js/';
+		$v = '?v=' . substr(md5($this->apps->getAppVersion(Application::APP_ID) . filemtime($js . 'roundtable-l10n-main.mjs')), 0, 8);
+		$at = dirname($this->urls->linkTo(Application::APP_ID, 'js/roundtable-l10n-main.mjs')) . '/';
+		$lang = substr($this->languages->findLanguage(Application::APP_ID), 0, 2);
+		if (is_file($js . 'words/l10n-' . $lang . '.mjs')) {
+			Util::addInitScript(Application::APP_ID, 'words/l10n-' . $lang);
+		}
+		Util::addInitScript(Application::APP_ID, 'roundtable-l10n-main');
+		$soon = array_map(fn ($f) => 'parts/' . basename($f), glob($js . 'parts/app-*.mjs') ?: []);
+		return ['main' => $at . 'roundtable-l10n-main.mjs' . $v, 'soon' => array_map(fn ($f) => $at . $f, $soon)];
+	}
+
+	/** What the page shows first travels inside it. If that fails, the app asks for it as it always could. */
+	private function first(string $token, bool $chat): array {
+		try {
+			if ($token !== '') {
+				$r = $this->box->get(RoomController::class)->state($token, '0');
+				return $r->getStatus() === 200 ? ['state' => $r->getData()] : [];
+			}
+			if ($chat) {
+				return [];
+			}
+			$from = (new \DateTimeImmutable('today', $this->zone->getTimeZone()))->getTimestamp();
+			$r = $this->box->get(HomeController::class)->home($from, $from + 86400);
+			return $r->getStatus() === 200 ? ['home' => ['from' => $from, 'data' => $r->getData()]] : [];
+		} catch (\Throwable) {
+			return [];
+		}
+	}
+
 	private function app(string $token, bool $chat = false): Response {
 		$u = $this->session->getUser();
-		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName(), 'chat' => $chat, 'max' => \OCA\RoundTable\Service\FileService::limit(), 'chats' => $chat && $u !== null ? $this->list($u->getUID()) : null]);
+		$this->state->provideInitialState('boot', $this->place() + ['token' => $token, 'uid' => $u?->getUID(), 'name' => $u?->getDisplayName(), 'chat' => $chat, 'max' => \OCA\RoundTable\Service\FileService::limit(), 'chats' => $chat && $u !== null ? $this->list($u->getUID()) : null] + ($u !== null ? $this->first($token, $chat) : []));
 		Util::addStyle(Application::APP_ID, 'roundtable');
-		Util::addScript(Application::APP_ID, 'roundtable-main');
-		return $this->prepare(new TemplateResponse(Application::APP_ID, 'main'));
+		return $this->prepare(new TemplateResponse(Application::APP_ID, 'main', $this->scripts()));
 	}
 
 	#[PublicPage]
@@ -136,10 +176,9 @@ class PageController extends Controller {
 			$r->throttle(['action' => 'roundtable']);
 			return $r;
 		}
-		$this->state->provideInitialState('boot', ['token' => $token, 'uid' => null, 'name' => '']);
+		$this->state->provideInitialState('boot', $this->place() + ['token' => $token, 'uid' => null, 'name' => '']);
 		Util::addStyle(Application::APP_ID, 'roundtable');
-		Util::addScript(Application::APP_ID, 'roundtable-main');
-		$r = new PublicTemplateResponse(Application::APP_ID, 'main');
+		$r = new PublicTemplateResponse(Application::APP_ID, 'main', $this->scripts());
 		$r->setHeaderTitle('Round Table');
 		$r->setFooterVisible(false);
 		return $this->prepare($r);

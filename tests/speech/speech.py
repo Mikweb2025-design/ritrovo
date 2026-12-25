@@ -40,6 +40,12 @@ class H(http.server.BaseHTTPRequestHandler):
             t = json.dumps({"places": [{"id": i, "name": n, "kind": k, "size": s, "note": o, "line": at(w), "roads": r} for i, n, k, s, o, w, r in full if at(w)] + [{"id": "", "name": "x"}, "junk", {"id": "far", "name": "<b>Far</b>", "kind": "nonsense", "line": 999999, "roads": ["nowhere", 3]}][:2]})
         if task.startswith("You are the black knight"):
             t = json.dumps({"blows": ["What happens if it rains? There is no roof at the harbour.", "Three thousand euros were not enough last year. Why should they be now?", "Nobody has asked the neighbours yet, and the music plays until midnight."]})
+        if task.startswith("You are a mirror"):
+            v = text.split("Versions:\n")[1].strip().split("\n"); day = {l[0]: ("friday" if "friday" in l.lower() else "monday" if "monday" in l.lower() else "") for l in v}
+            fri, mon = [k for k, d in day.items() if d == "friday"], [k for k, d in day.items() if d == "monday"]
+            t = json.dumps({"same": "The tents are ordered.", "cracks": [{"what": "The day", "versions": [{"who": fri, "says": "The tents are ordered by Friday."}, {"who": mon + ["Z", 7], "says": "The tents are ordered by Monday."}]}, {"what": "nothing", "versions": [{"who": ["A"], "says": "x"}]}, "junk"] if fri and mon else []})
+            if "Garbled" in text: t = "hm, well"
+            print("mirror", any(n in text for n in ("Anna:", "Marco:", "Sofia:")), flush=True)
         if task.startswith("You judge whether an answer"):
             ok = any(w in text.split("Answer:")[1].lower() for w in ("tent", "sponsor", "letter")); t = json.dumps({"holds": ok, "reply": "That takes the weight off." if ok else "That does not say who does it, or by when."})
             if "Garbled" in text.split("Answer:")[1]: t = "hm, well"

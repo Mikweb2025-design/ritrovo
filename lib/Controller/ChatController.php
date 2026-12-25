@@ -38,8 +38,13 @@ class ChatController extends Base {
 	}
 
 	#[NoAdminRequired]
-	public function chats(): JSONResponse {
-		return $this->answer(fn () => $this->chat->list($this->userId));
+	public function chats(string $have = ''): JSONResponse {
+		return $this->answer(function () use ($have): array {
+			$l = $this->chat->list($this->userId);
+			// Asked every few seconds, and nearly always nothing has changed.
+			$mark = substr(md5(json_encode([$l['chats'], $l['asks']], JSON_THROW_ON_ERROR)), 0, 12);
+			return $have === $mark ? ['now' => $l['now'], 'mark' => $mark, 'unread' => $l['unread']] : $l + ['mark' => $mark];
+		});
 	}
 
 	#[NoAdminRequired]
@@ -57,6 +62,8 @@ class ChatController extends Base {
 			if ($what === 'stars') {
 				$ids = array_column($this->db->all('rtv_stars', ['uid' => $this->userId], 'id', true, 100), 'message_id');
 				$rows = $this->db->all('rtv_messages', ['id' => $ids], 'id', true);
+			} elseif ($what === 'asks') {
+				$rows = $this->db->all('rtv_messages', ['id' => $this->db->asked($this->userId)], 'id', true);
 			} else {
 				$q = $what === 'mentions' ? '@' . $this->rooms->name($this->userId) : trim($q);
 				$rows = mb_strlen($q) < 2 ? [] : $this->db->all('rtv_messages', ['id' => array_map('intval', array_column($this->db->searchMessages($this->userId, $q, 60, $only), 'id'))], 'id', true);
@@ -125,6 +132,60 @@ class ChatController extends Base {
 		});
 	}
 
+	/** Asks the whole conversation something. Everybody answers with one touch. */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 300)]
+	public function ask(string $token, string $body = '', array $options = [], int $remind = 0, int $thread = 0): JSONResponse {
+		return $this->answer(function () use ($token, $body, $options, $remind, $thread): array {
+			[$room, $me] = $this->access->member($token);
+			return ['id' => $this->chat->ask($room, $me, $body, $options, $remind, $thread)];
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 120, period: 60)]
+	public function vote(string $token, int $id, int $n = -1, bool $on = true): JSONResponse {
+		return $this->answer(function () use ($token, $id, $n, $on): void {
+			[$room, $me] = $this->access->member($token);
+			$this->chat->vote($room, $me, $this->access->owned('rtv_messages', $id, $room), $n, $on);
+		});
+	}
+
+	/** Whoever asked ends it, or reminds the others once more. */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 6, period: 300)]
+	public function askAgain(string $token, int $id, bool $over = false): JSONResponse {
+		return $this->answer(function () use ($token, $id, $over): array {
+			[$room, $me] = $this->access->member($token);
+			$m = $this->access->owned('rtv_messages', $id, $room);
+			if ($m['actor'] !== $me->id && (!$over || !$me->isModerator() || $room['kind'] === 'direct')) {
+				throw new Refused('not_yours');
+			}
+			if ($over) {
+				$this->chat->closeAsk($room, $m);
+				return ['n' => 0];
+			}
+			return ['n' => $this->chat->nudge($room, $m)];
+		});
+	}
+
+	/** Brings a message back at a time of one's own choice. 0 forgets about it. */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 300)]
+	public function remind(string $token, int $id, int $at = 0): JSONResponse {
+		return $this->answer(function () use ($token, $id, $at): void {
+			[$room, $me] = $this->access->member($token);
+			$m = $this->access->owned('rtv_messages', $id, $room);
+			if ($at !== 0 && ($m['deleted'] || $at < time() || $at > time() + 366 * 86400)) {
+				throw new Refused('bad_time', 400);
+			}
+			$this->db->delete('rtv_later', ['room_id' => $room['id'], 'uid' => $me->uid, 'message_id' => $id, 'body' => 'recall']);
+			if ($at > 0) {
+				$this->db->insert('rtv_later', ['room_id' => $room['id'], 'thread_id' => 0, 'uid' => $me->uid, 'body' => 'recall', 'at' => $at, 'message_id' => $id]);
+			}
+		});
+	}
+
 	#[NoAdminRequired]
 	public function star(string $token, int $id, bool $on = true): JSONResponse {
 		return $this->answer(function () use ($token, $id, $on): void {
@@ -148,7 +209,7 @@ class ChatController extends Base {
 				throw new Refused('not_yours');
 			}
 			// Passed on twice, they are two walls and not one.
-			unset($meta['album'], $meta['n']);
+			unset($meta['album'], $meta['n'], $meta['ask']);
 			if ($m['kind'] === 'file' && preg_match('/^[a-z0-9]{6,20}$/', $album)) {
 				$meta += ['album' => $album, 'n' => max(0, min(200, $n))];
 			}
@@ -207,7 +268,7 @@ class ChatController extends Base {
 	public function dropLater(string $token, int $id): JSONResponse {
 		return $this->answer(function () use ($token, $id): void {
 			[$room, $me] = $this->access->member($token);
-			$this->db->delete('rtv_later', ['id' => $id, 'room_id' => $room['id'], 'uid' => $me->uid]);
+			$this->db->delete('rtv_later', ['id' => $id, 'room_id' => $room['id'], 'uid' => $me->uid, 'message_id' => 0]);
 		});
 	}
 

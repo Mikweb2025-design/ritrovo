@@ -364,6 +364,10 @@ class MinutesService {
 		foreach (KnightService::done($this->db, $room['id'], $call['id']) as $k) {
 			$out[] = ['title' => $l->t('Black knight: %s', [$this->line($k['body'])]), 'items' => array_map(fn ($b) => $this->line($b['text']) . ' – ' . ($b['state'] === 'stands' ? $l->t('still open') : $this->line($b['answer']) . ' (' . $this->line($b['by']) . ')'), $k['blows'])];
 		}
+		foreach (MirrorService::done($this->db, $room['id'], $call['id']) as $m) {
+			$items = array_map(fn ($c) => ($c['what'] !== '' ? $this->line($c['what']) . ': ' : '') . ($c['right'] >= 0 ? $this->line($c['versions'][$c['right']]['says']) : $l->t('still open')), $m['cracks']);
+			$out[] = ['title' => $l->t('Mirror: %s', [$this->line($m['body'])]), 'items' => $items ?: [$m['whole'] ? $l->t('Everybody means the same.') : $l->t('still open')]];
+		}
 		return $out;
 	}
 }

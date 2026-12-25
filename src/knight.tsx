@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { still, surface } from './gl'
+import { useKeys } from './keys'
 import { asset, t } from './nc'
 import type { RoomConn } from './room'
 import type { Knight, State } from './types'
@@ -81,15 +82,6 @@ function Figure({ came, down, of, gone, rage }: { came: boolean, down: number, o
 		return () => x?.stop()
 	}, [])
 	return <div class={'figure' + (flat ? ' flat' : '') + (gone ? ' gone' : '')} aria-hidden="true">{(flat || !shown) && <img src={asset('img/knight.webp')} alt="" />}{!flat && <canvas ref={cv} style={{ opacity: shown ? 1 : 0 }} />}</div>
-}
-
-/** While the keyboard of a phone is up, everything moves into the part of the screen that is left. */
-function useKeys(box: { current: HTMLElement | null }) {
-	useEffect(() => {
-		const v = window.visualViewport; if (!v) return
-		const fit = () => { const e = box.current; if (!e) return; const up = innerHeight - v.height > 120 && e.contains(document.activeElement); e.classList.toggle('keys', up); e.style.setProperty('--top', v.offsetTop + 'px'); e.style.setProperty('--high', v.height + 'px'); if (up) document.activeElement!.scrollIntoView({ block: 'center' }) }
-		v.addEventListener('resize', fit); v.addEventListener('scroll', fit); return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit) }
-	})
 }
 
 export function KnightAsk({ s, conn, close }: { s: State, conn: RoomConn, close: () => void }) {

@@ -8,9 +8,11 @@ declare(strict_types=1);
 namespace OCA\RoundTable\Notification;
 
 use OCA\RoundTable\AppInfo\Application;
+use OCA\RoundTable\Service\Db;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\L10N\IFactory;
+use OCP\Notification\AlreadyProcessedException;
 use OCP\Notification\INotification;
 use OCP\Notification\INotifier;
 use OCP\Notification\UnknownNotificationException;
@@ -20,6 +22,7 @@ class Notifier implements INotifier {
 		private IFactory $l10n,
 		private IURLGenerator $urls,
 		private IUserManager $users,
+		private Db $db,
 	) {
 	}
 
@@ -37,6 +40,9 @@ class Notifier implements INotifier {
 		}
 		$l = $this->l10n->get(Application::APP_ID, $languageCode);
 		$p = $n->getSubjectParameters();
+		if (in_array($n->getSubject(), ['asks', 'nudge', 'recall'], true) && !$this->stands($n, $p)) {
+			throw new AlreadyProcessedException();
+		}
 		$room = (string)($p['room'] ?? '');
 		$link = $this->urls->linkToRouteAbsolute('roundtable.page.room', ['token' => $p['token'] ?? '']);
 		$by = (string)($p['by'] ?? '');
@@ -60,6 +66,9 @@ class Notifier implements INotifier {
 			'answered' => [$l->t('%1$s answered you', [$who]), (string)($p['title'] ?? '') . ' · ' . $room, $l->t('Watch'), $link],
 			'added' => [$l->t('%1$s added you to %2$s', [$who, $room]), '', $l->t('Open'), empty($p['chat']) ? $link : $chat],
 			'message' => [empty($p['direct']) ? $l->t('%1$s in %2$s', [$who, $room]) : $who, (string)($p['text'] ?? ''), $l->t('Reply'), $chat],
+			'asks' => [$l->t('%1$s wants an answer in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Answer'), $chat],
+			'nudge' => [$l->t('%1$s is still waiting for your answer', [$who]), (string)($p['text'] ?? '') . ' · ' . $room, $l->t('Answer'), $chat],
+			'recall' => [$l->t('You wanted to come back to this'), ($who !== '' ? $who . ': ' : '') . (string)($p['text'] ?? ''), $l->t('Open'), $chat],
 			'mention' => [$l->t('%1$s mentioned you in %2$s', [$who, $room]), (string)($p['text'] ?? ''), $l->t('Reply'), $chat],
 			'task' => [$l->t('%1$s gave you a task in %2$s', [$who, $room]), (string)($p['title'] ?? ''), $l->t('Open'), $link],
 			'dissolved' => [$l->t('%s has nothing left to discuss', [$room]), $l->t('Everything is settled. You can call it off and give everyone the time back.'), $l->t('Decide'), $link],
@@ -86,5 +95,22 @@ class Notifier implements INotifier {
 			}
 		}
 		return $n;
+	}
+
+	/** Whether the message is still there for this person, and the question still waits for them. */
+	private function stands(INotification $n, array $p): bool {
+		$m = $this->db->one('rtv_messages', ['id' => (int)($p['message'] ?? 0), 'deleted' => 0]);
+		if ($m === null || ($m['expires_at'] > 0 && $m['expires_at'] < time()) || $this->db->one('rtv_members', ['room_id' => $m['room_id'], 'uid' => $n->getUser()]) === null) {
+			return false;
+		}
+		if ($n->getSubject() === 'recall') {
+			return true;
+		}
+		foreach ($m['wants'] === 1 ? $this->db->all('rtv_reacts', ['message_id' => $m['id'], 'actor' => $n->getUser()]) : [] as $r) {
+			if (str_starts_with($r['emoji'], 'ask:')) {
+				return false;
+			}
+		}
+		return $m['wants'] === 1;
 	}
 }

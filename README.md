@@ -17,7 +17,8 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![Your rooms at a glance](docs/store/home.jpg) | ![A board for everybody](docs/store/board.jpg) |
 | ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
 | ![A meeting that ends with lanterns](docs/store/sky.jpg) | ![Call in who is missing](docs/store/horn.jpg) |
-| ![Your raven listens for you](docs/store/raven.jpg) | ![Say it without saying it](docs/store/signs.jpg) |
+| ![Do you all mean the same?](docs/store/mirror.jpg) | ![Your raven listens for you](docs/store/raven.jpg) |
+| ![Say it without saying it](docs/store/signs.jpg) | ![Ask everybody, chase nobody](docs/store/ask.jpg) |
 | ![Merlin remembers what you decided](docs/store/merlin.jpg) | ![Your chair speaks for you](docs/store/chair.jpg) |
 | ![Living places and filters](docs/store/looks.jpg) | ![Livestream with moderated questions](docs/store/stream.jpg) |
 | ![The sword goes round](docs/store/sword.jpg) | ![Stand in front of your slides](docs/store/front.jpg) |
@@ -40,6 +41,8 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 - **The seal.** Everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
 - **Lanterns.** End together: everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
 - **The horn.** Call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
+- **Ask everybody, chase nobody.** A question in the chat that is answered with one touch. You see who is missing, and the app reminds them for you.
+- **The mirror.** Do you all mean the same? Everybody writes unseen what was agreed. The mirror breaks where your versions differ, and grows together when you have cleared it up.
 - **The raven.** Not at the table? Your raven listens for your name, your words and your topics, and brings you the exact sentence wherever you are in Nextcloud. Answer through it, or come in.
 - **Merlin remembers.** When the talk comes to something you decided in an earlier meeting, a crystal ball shows that decision, the day and the original words, and warns you when you are about to contradict it. Or ask it: “What did we decide about …?”
 - **Your chair speaks for you.** Can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.

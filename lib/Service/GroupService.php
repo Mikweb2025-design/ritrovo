@@ -47,6 +47,9 @@ class GroupService {
 		if ($this->read($call) !== null) {
 			throw new Refused('groups_running', 409);
 		}
+		if ($call['mirror'] > 0) {
+			throw new Refused('mirror_here', 409);
+		}
 		$here = array_values(array_filter($this->rooms->sessions($room), fn ($s) => $s['in_call'] === 1 && $s['admitted'] === 1));
 		$n = max(2, min(self::MOST, $n));
 		$g = ['n' => $n, 'ends' => $minutes > 0 ? time() + 60 * min(240, $minutes) : 0, 'task' => RoomService::clean($task, 300), 'free' => $free, 'who' => [], 'res' => [], 'help' => []];
@@ -61,11 +64,13 @@ class GroupService {
 				$g['who'][$who] = $i % $n + 1;
 			}
 		}
+		if ($this->db->update('rtv_calls', ['grps' => json_encode($g, JSON_THROW_ON_ERROR)], ['id' => $call['id'], 'mirror' => 0]) === 0) {
+			throw new Refused('mirror_here', 409);
+		}
 		foreach ($here as $s) {
 			$this->db->update('rtv_sessions', ['grp' => $g['who'][$s['actor']] ?? 0], ['id' => $s['id']]);
 		}
 		$this->rooms->system($room, $actor, 'groups_on', ['n' => $n]);
-		$this->db->update('rtv_calls', ['grps' => json_encode($g, JSON_THROW_ON_ERROR)], ['id' => $call['id']]);
 		$this->db->bump($room['id']);
 	}
 

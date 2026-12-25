@@ -97,7 +97,7 @@ class ChatService {
 				'last' => $m === null ? null : ['id' => $m['id'], 'mine' => $m['actor'] === $uid, 'name' => str_starts_with($m['actor'], 'guest:') ? $m['actor_name'] : $this->rooms->name($m['actor']), 'kind' => $m['kind'], 'body' => mb_substr($m['body'], 0, 160), 'voice' => str_contains($m['meta'], '"voice"')]];
 		}
 		usort($out, fn ($a, $b) => $b['at'] <=> $a['at']);
-		return ['now' => time(), 'chats' => $out, 'unread' => count(array_filter($out, fn ($c) => $c['unread'] > 0 && $c['notify'] !== 'none'))];
+		return ['now' => time(), 'asks' => count($this->db->asked($uid)), 'chats' => $out, 'unread' => count(array_filter($out, fn ($c) => $c['unread'] > 0 && $c['notify'] !== 'none'))];
 	}
 
 	/** @param string[] $uids @return array<string,array{s:string,icon:string,text:string}> */
@@ -135,16 +135,19 @@ class ChatService {
 		if ($thread > 0) {
 			$this->db->bump($room['id']); // the first message shows how many answered
 		}
+		if (isset($meta['ask'])) {
+			$this->db->update('rtv_messages', ['wants' => 1], ['id' => $id]);
+		}
 		if (isset($meta['album']) && $this->sibling($room, $me, $meta['album'], null, $id) !== null) {
 			// Ten photos are one message, not ten calls for attention.
 			$this->wave($room, array_column($this->db->all('rtv_members', ['room_id' => $room['id']]), 'uid'));
 			return $id;
 		}
-		$this->tell($room, $me, $id, isset($meta['voice']) ? '🎤 ' . gmdate('i:s', (int)$meta['voice']) : ($kind === 'file' ? (str_starts_with((string)($meta['mime'] ?? ''), 'image/') ? '📷 ' : '📎 ') . $body : $body), $replyTo, $thread);
+		$this->tell($room, $me, $id, isset($meta['voice']) ? '🎤 ' . gmdate('i:s', (int)$meta['voice']) : ($kind === 'file' ? (str_starts_with((string)($meta['mime'] ?? ''), 'image/') ? '📷 ' : '📎 ') . $body : $body), $replyTo, $thread, isset($meta['ask']));
 		return $id;
 	}
 
-	private function tell(array $room, Actor $me, int $id, string $text, int $replyTo, int $thread): void {
+	private function tell(array $room, Actor $me, int $id, string $text, int $replyTo, int $thread, bool $ask = false): void {
 		$members = $this->db->all('rtv_members', ['room_id' => $room['id']]);
 		$this->wave($room, array_column($members, 'uid'));
 		$looking = [];
@@ -157,7 +160,7 @@ class ChatService {
 		foreach (array_filter([$thread, $replyTo]) as $m) {
 			$concerned[$this->db->one('rtv_messages', ['id' => $m, 'room_id' => $room['id']])['actor'] ?? ''] = true;
 		}
-		$told = ['mention' => [], 'message' => []];
+		$told = ['mention' => [], 'message' => [], 'asks' => []];
 		$all = preg_match('/(^|\s)@(all|alle|tutti|everyone)\b/iu', $text) === 1;
 		foreach ($members as $m) {
 			$uid = $m['uid'];
@@ -166,7 +169,9 @@ class ChatService {
 				continue;
 			}
 			$named = str_contains($text, '@') && ($all || mb_stripos($text, '@' . $this->rooms->name($uid)) !== false || preg_match('/@' . preg_quote($uid, '/') . '\b/iu', $text));
-			if ($named && $room['kind'] !== 'direct') {
+			if ($ask) {
+				$told['asks'][] = $uid;
+			} elseif ($named && $room['kind'] !== 'direct') {
 				$told['mention'][] = $uid;
 			} elseif ($level === 'all' || isset($concerned[$uid])) {
 				$told['message'][] = $uid;
@@ -224,6 +229,12 @@ class ChatService {
 			}
 			$room = $this->db->one('rtv_rooms', ['id' => $l['room_id']]);
 			$m = $this->db->one('rtv_members', ['room_id' => $l['room_id'], 'uid' => $l['uid']]);
+			if ($l['message_id'] > 0) {
+				if ($room !== null && $m !== null) {
+					$this->recall($room, $l);
+				}
+				continue;
+			}
 			if ($room !== null && $m !== null && $this->users->get($l['uid'])?->isEnabled()) {
 				if ($l['thread_id'] > 0 && $this->db->one('rtv_messages', ['id' => $l['thread_id'], 'room_id' => $l['room_id']]) === null) {
 					$l['thread_id'] = 0; // the thread is gone, the words are not
@@ -238,12 +249,99 @@ class ChatService {
 		}
 	}
 
+	/** A reminder is due: of a message for whoever wanted it, or of a question for those who have not answered. */
+	private function recall(array $room, array $l): void {
+		$m = $this->db->one('rtv_messages', ['id' => $l['message_id'], 'room_id' => $room['id'], 'deleted' => 0]);
+		if ($m === null || ($m['expires_at'] > 0 && $m['expires_at'] < time())) {
+			return;
+		}
+		if ($l['body'] === 'nudge') {
+			$this->nudge($room, $m);
+			return;
+		}
+		$this->db->delete('rtv_later', ['uid' => $l['uid'], 'message_id' => $m['id'], 'body' => 'recall']);
+		$this->notifier->send([$l['uid']], 'recall', $room, $this->about($m), 'recall', (string)$m['id']);
+		$this->db->bump($room['id'], true); // the bell goes from the message
+	}
+
+	private function about(array $m): array {
+		$guest = str_starts_with($m['actor'], 'guest:');
+		return ['by' => $guest ? '' : $m['actor'], 'byName' => (string)$m['actor_name'], 'text' => mb_substr((string)$m['body'], 0, 300), 'message' => $m['id'], 'thread' => $m['thread_id']];
+	}
+
+	/** Asks something everybody answers with one touch. @param string[] $options */
+	public function ask(array $room, Actor $me, string $body, array $options, int $remind, int $thread): int {
+		$body = RoomService::clean($body, 1000);
+		$options = array_slice(array_values(array_unique(array_filter(array_map(fn ($o) => is_string($o) ? RoomService::clean($o, 80) : '', $options), fn ($o) => $o !== ''))), 0, 8);
+		if ($body === '' || count($options) < 2) {
+			throw new Refused($body === '' ? 'empty' : 'ask_two', 400);
+		}
+		if ($remind !== 0 && ($remind < time() || $remind > time() + 366 * 86400)) {
+			throw new Refused('bad_time', 400);
+		}
+		$id = $this->say($room, $me, 'text', $body, ['ask' => ['options' => $options, 'remind' => $remind]], 0, $thread);
+		if ($remind > 0) {
+			$this->db->insert('rtv_later', ['room_id' => $room['id'], 'thread_id' => 0, 'uid' => $me->uid, 'body' => 'nudge', 'at' => $remind, 'message_id' => $id]);
+		}
+		$this->db->bump($room['id']);
+		return $id;
+	}
+
+	/** One answer for each person, given or taken back. */
+	public function vote(array $room, Actor $me, array $m, int $n, bool $on): void {
+		$ask = (json_decode($m['meta'], true) ?: [])['ask'] ?? null;
+		if ($ask === null || $m['wants'] !== 1 || $m['deleted'] || !isset($ask['options'][$n])) {
+			throw new Refused('ask_over', 409);
+		}
+		$this->db->transaction(function () use ($room, $me, $m, $n, $on, $ask): void {
+			if ($this->db->update('rtv_messages', ['wants' => 1], ['id' => $m['id'], 'wants' => 1]) === 0 // one after the other; some databases do not count a row that stays the same
+				&& $this->db->one('rtv_messages', ['id' => $m['id'], 'wants' => 1]) === null) {
+				throw new Refused('ask_over', 409);
+			}
+			$who = ['message_id' => $m['id'], 'actor' => $me->id];
+			$this->db->delete('rtv_reacts', $who + ['emoji' => $on ? array_map(fn ($i) => 'ask:' . $i, array_keys($ask['options'])) : 'ask:' . $n]);
+			if ($on) {
+				$this->db->insertNew('rtv_reacts', $who + ['emoji' => 'ask:' . $n, 'room_id' => $room['id']]);
+			}
+		});
+		$this->notifier->withdraw($room, 'nudge', (string)$m['id'], $me->uid);
+		$this->db->bump($room['id']);
+		$this->wave($room, array_column($this->db->all('rtv_members', ['room_id' => $room['id']]), 'uid'));
+	}
+
+	public function closeAsk(array $room, array $m): void {
+		$this->db->update('rtv_messages', ['wants' => 0], ['id' => $m['id']]);
+		$this->db->delete('rtv_later', ['message_id' => $m['id'], 'body' => 'nudge']);
+		$this->notifier->withdraw($room, 'nudge', (string)$m['id']);
+		$this->db->bump($room['id']);
+	}
+
+	/** Reminds those who have not answered. @return int how many */
+	public function nudge(array $room, array $m): int {
+		if ($m['wants'] !== 1) {
+			return 0;
+		}
+		$done = array_column(array_filter($this->db->all('rtv_reacts', ['message_id' => $m['id']]), fn ($r) => str_starts_with($r['emoji'], 'ask:')), 'actor');
+		$left = [];
+		foreach ($this->db->all('rtv_members', ['room_id' => $room['id']]) as $b) {
+			if ($b['uid'] !== $m['actor'] && !in_array($b['uid'], $done, true) && $this->level($room, $b) !== 'none') {
+				$left[] = $b['uid'];
+			}
+		}
+		$this->notifier->withdraw($room, 'nudge', (string)$m['id']);
+		if ($left) {
+			$this->notifier->send($left, 'nudge', $room, $this->about($m), 'nudge', (string)$m['id']);
+		}
+		return count($left);
+	}
+
 	/** Messages with an end. */
 	public function expire(): void {
 		$rooms = [];
 		foreach ($this->db->expired(time()) as $m) {
 			$this->db->delete('rtv_reacts', ['message_id' => $m['id']]);
 			$this->db->delete('rtv_stars', ['message_id' => $m['id']]);
+			$this->db->delete('rtv_later', ['message_id' => $m['id']]);
 			$this->db->delete('rtv_messages', ['id' => $m['id']]);
 			$rooms[$m['room_id']] = true;
 		}
