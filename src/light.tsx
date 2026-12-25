@@ -40,7 +40,7 @@ function useThumb(m: Message, conn: RoomConn) {
 export function Travel({ m, conn, all }: { m: Message, conn: RoomConn, all?: Message[] }) {
 	const bad = m.meta?.bad as string, part = m.meta?.part ?? 0
 	return <span class={'rtv-way' + (bad ? ' bad' : '')} role="status">
-		{bad ? <button type="button" class="again" onClick={(e) => { e.stopPropagation(); for (const x of all ?? [m]) if (x.meta?.bad) conn.ship(x.id) }}><Icon name="again" />{t('Again')}</button> : <i class="ring" style={{ '--p': `${Math.round(part * 100)}%` }} role="progressbar" aria-valuenow={Math.round(part * 100)} aria-label={m.body} />}
+		{bad ? <button type="button" class="again" onClick={(e) => { e.stopPropagation(); for (const x of all ?? [m]) if (x.meta?.bad) conn.ship(x.id) }}><Icon name="again" />{t('Again')}</button> : <i class="upring" style={{ '--p': `${Math.round(part * 100)}%` }} role="progressbar" aria-valuenow={Math.round(part * 100)} aria-label={m.body} />}
 		<button type="button" class="stop" aria-label={t('Do not send')} title={bad ? explain({ key: bad }) : t('Do not send')} onClick={(e) => { e.stopPropagation(); conn.drop(m.id) }}><Icon name="x" /></button></span>
 }
 
@@ -86,7 +86,7 @@ function Sheet({ m, conn, zoomed }: { m: Message, conn: RoomConn, zoomed: (z: bo
 		onPointerDown={(e) => { if (film) return; pts.current.set(e.pointerId, [e.clientX, e.clientY]); if (pts.current.size === 1) { const now = Date.now(); if (now - tap.current < 300) { tap.current = 0; const r = el.current!.getBoundingClientRect(); z.current.k > 1 ? place(1, 0, 0) : place(2.5, (r.left + r.width / 2 - e.clientX) * 1.5, (r.top + r.height / 2 - e.clientY) * 1.5) } else tap.current = now } }}
 		onPointerMove={(e) => { const p = pts.current, was = p.get(e.pointerId); if (!was || film) return; const { k, x, y } = z.current, other = [...p].find(([id]) => id !== e.pointerId)?.[1]; if (other) { const d = Math.hypot(e.clientX - other[0], e.clientY - other[1]) / Math.max(1, Math.hypot(was[0] - other[0], was[1] - other[1])); place(k * d, x, y) } else if (k > 1) place(k, x + e.clientX - was[0], y + e.clientY - was[1]); p.set(e.pointerId, [e.clientX, e.clientY]) }}
 		onPointerUp={(e) => pts.current.delete(e.pointerId)} onPointerCancel={(e) => pts.current.delete(e.pointerId)}>
-		{bad ? <p>{t('This file can not be opened any more. It may have been moved or deleted.')}</p> : !go ? <button class="load" onClick={() => setGo(true)}><Icon name="play" />{t('Play')} · {bytes(m.meta?.size ?? 0)}</button> : film ? (sharp ? <video src={src} controls autoplay playsInline /> : <div class="get"><i class="ring" style={{ '--p': `${Math.round(far * 100)}%` }} /><small>{bytes((m.meta?.size ?? 0) * far)} / {bytes(m.meta?.size ?? 0)}</small></div>) : src ? <img src={src} alt={m.body} draggable={false} class={sharp ? '' : 'soft'} /> : <div class="get"><i class="spin" /></div>}</div>
+		{bad ? <p>{t('This file can not be opened any more. It may have been moved or deleted.')}</p> : !go ? <button class="load" onClick={() => setGo(true)}><Icon name="play" />{t('Play')} · {bytes(m.meta?.size ?? 0)}</button> : film ? (sharp ? <video src={src} controls autoplay playsInline /> : <div class="get"><i class="upring" style={{ '--p': `${Math.round(far * 100)}%` }} /><small>{bytes((m.meta?.size ?? 0) * far)} / {bytes(m.meta?.size ?? 0)}</small></div>) : src ? <img src={src} alt={m.body} draggable={false} class={sharp ? '' : 'soft'} /> : <div class="get"><i class="spin" /></div>}</div>
 }
 
 /** All pictures of the conversation, one at a time, as large as the screen. */

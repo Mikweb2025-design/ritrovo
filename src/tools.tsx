@@ -24,12 +24,13 @@ function useAway(close: () => void) {
 /** Everything that is not needed all the time: three short pages instead of one long list. */
 export function Tools({ tab, setTab, pages, close }: { tab: Tab, setTab: (t: Tab) => void, pages: Record<Tab, (Tool | false | null | undefined)[]>, close: () => void }) {
 	const box = useAway(close), [at, setAt] = useState<Tool | null>(null)
-	const tabs: [Tab, string, string][] = [['group', t('Together'), t('Everybody sees what you start here.')], ['you', t('Just for you'), t('Nobody else notices any of this.')], ['meet', t('This meeting'), t('What the meeting is for, and what stays of it.')]]
+	const tabs: [Tab, string, string][] = [['group', t('Together'), t('Everybody sees what you start here.')], ['you', t('Just for you'), t('Only you see this. Captions also switch the transcript on, and everybody is told.')], ['meet', t('This meeting'), t('What the meeting is for, and what stays of it.')]]
 	const move = (e: KeyboardEvent) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const i = (tabs.findIndex((x) => x[0] === tab) + d + 3) % 3; setTab(tabs[i][0]); setAt(null); (box.current?.querySelectorAll('[role=tab]')[i] as HTMLElement)?.focus() }
 	return <div class={'rtv-more ' + tab} ref={box}>
 		<div class="tabs" role="tablist" onKeyDown={move}>{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => { setTab(k); setAt(null) }}>{l}</button>)}</div>
 		<div class="tiles3" role="tabpanel" key={tab}>{pages[tab].map((x, i) => x && <button key={x.label} class={x.bad ? 'bad' : ''} style={{ '--i': i } as any} disabled={x.off} title={x.hint} onPointerEnter={() => setAt(x)} onPointerLeave={() => setAt(null)} onFocus={() => setAt(x)} onBlur={() => setAt(null)} onClick={() => { close(); x.run() }}><Icon name={x.icon} off={x.crossed} /><span>{x.label}</span>{!!x.badge && <i class="dot">{x.badge}</i>}</button>)}</div>
 		<p class="hint" aria-hidden="true">{at?.hint || tabs.find((x) => x[0] === tab)![2]}</p>
+		<button class="guide" onClick={() => { close(); dispatchEvent(new CustomEvent('rtv-guide', { detail: { group: 'menu_together', you: 'menu_foryou', meet: 'menu_meeting' }[tab] })) }}>{t('What does all of this do? Open the guide')}</button>
 	</div>
 }
 

@@ -4,6 +4,8 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 
 ![Round Table: meetings that shrink](docs/store/cover.jpg)
 
+**The guide**, every function explained with pictures: [Deutsch](docs/guide/de.md) · [English](docs/guide/en.md). As PDF beside every [release](https://github.com/Mikweb2025-design/roundtable/releases/latest), and inside the app behind the question mark on the start page.
+
 **How it compares** with Nextcloud Talk, Google Meet and Microsoft Teams: [one picture and all sources](docs/COMPARISON.md).
 
 | | |

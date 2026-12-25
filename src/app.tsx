@@ -126,6 +126,8 @@ function App() {
 
 	const open = (tk: string, join = false, inChat = false, id = 0) => { wantCall.current = join; if (tk !== token || inChat !== chat || id) { history.pushState(null, '', url(inChat ? (tk ? `/chat/${tk}` : '/chat') : tk ? `/r/${tk}` : '/') + (id ? '#m' + id : '')); setChat(inChat); setToken(tk); if (id && tk === token) dispatchEvent(new Event('hashchange')); if (join && tk === token) setPre(true) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
 	const openNow = useRef(open); openNow.current = open
+	const [guide, setGuide] = useState<string | null>(null)
+	useEffect(() => { const h = (e: any) => setGuide(e.detail ?? ''); addEventListener('rtv-guide', h); return () => removeEventListener('rtv-guide', h) }, [])
 	useEffect(() => {
 		if (!start.uid) return
 		const go = (e: any) => openNow.current(e.detail.token, e.detail.call, e.detail.chat), plan = (e: any) => { setMeetFor(e.detail); setPlan({ people: shown.current?.state?.members.filter((m) => m.id !== start.uid).map((m) => ({ id: m.id, name: m.name })) }) }
@@ -185,6 +187,7 @@ function App() {
 						: conn && s && s.cast?.seat && !conn.member ? (call && callConn === conn && !mini ? <main class="rtv-home" /> : kit ? <Foyer conn={conn} s={s} enter={watch} seen={seen} /> : wait) : conn && s ? <Part of="RoomView" key={token} conn={conn} s={s} chat={start.uid && conn.member ? () => open(token, false, true) : undefined} inCall={!!call && callConn === conn} join={() => setPre(true)} back={start.uid ? () => open('') : undefined} rooms={start.uid ? (close: () => void) => <Rooms rooms={home?.rooms ?? []} active={token} open={open} plan={() => setPlan({})} close={close} /> : undefined} gone={() => { if (conn) conn.forget = true; conn.close(); open(''); load() }} />
 							: wait}
 		{(callConn ?? conn)?.error === 'signed_out' && createPortal(<p class="rtv-off out" role="alert">{t('You were signed out. What you have not sent yet stays here.')}<button type="button" class="rtv-btn s" onClick={() => location.reload()}>{t('Load again')}</button></p>, layer)}
+		{guide !== null && createPortal(<Later get={() => import('./guide').then((m) => m.Guide)} at={guide} close={() => setGuide(null)} />, layer)}
 		{conn?.error === 'offline' && <p class="rtv-off" role="status">{explain(new ApiError('offline', 0))}</p>}
 		{plan && createPortal(<Part of="Composer" people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk: string) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />, layer)}
 		{createPortal(<>

@@ -669,7 +669,7 @@
 .rtv .rtv-more .tiles3 button:disabled { opacity: .45; background: none; }
 .rtv-more .tiles3 .bad { --g: #ff8b7e; }
 .rtv-more .tiles3 .dot { position: absolute; top: 8px; inset-inline-start: calc(50% + 14px); }
-.rtv-more .hint { margin: 8px 8px 2px; min-height: 20px; font-size: 14px; line-height: 1.4; text-align: center; color: #cfd1ee; }
+.rtv .rtv-more .guide { display: block; margin: 2px auto 0; padding: 6px 12px; min-height: 0; border: 0; border-radius: 10px; background: none; color: #ffd68a; font-size: 13.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; } .rtv-more .hint { margin: 8px 8px 2px; min-height: 20px; font-size: 14px; line-height: 1.4; text-align: center; color: #cfd1ee; }
 .rtv :is(.rtv-viewb, .rtv-hornb) { flex: none; width: 46px; height: 46px; display: grid; place-items: center; margin-inline-start: auto; border-radius: 16px; background: #ffffff1c; color: #fff; }
 .rtv :is(.rtv-viewb, .rtv-hornb):is(:hover, [aria-expanded=true]) { background: var(--lamp); color: #2a1c00; }
 :is(.rtv-viewb, .rtv-hornb) svg { width: 23px; height: 23px; }

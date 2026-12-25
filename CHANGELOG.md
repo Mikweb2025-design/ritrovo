@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.29.0 – 2026-12-26
+
+The guide
+- Every function explained step by step, with pictures, in German and English. Inside the app: the question mark on the start page, or “What does all of this do?” in the menu “More” of a call. With a search
+- The same guide on GitHub, and as PDF beside the release
+
+Fixed
+- The wax seal and the people around it were invisible when you sealed a decision
+- The frame around whoever speaks was only a small ring in a corner
+- A note that was just written down no longer covers the tools of the board
+- “Just for you” now says that captions switch the transcript on for everybody
+
 ## 0.28.4 – 2026-12-25
 
 “What was that?”
