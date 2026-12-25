@@ -14,6 +14,7 @@ use OCA\RoundTable\Service\Db;
 use OCA\RoundTable\Service\HornService;
 use OCA\RoundTable\Service\JoustService;
 use OCA\RoundTable\Service\MeetingService;
+use OCA\RoundTable\Service\RavenService;
 use OCA\RoundTable\Service\RealmService;
 use OCA\RoundTable\Service\RiteService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -30,6 +31,7 @@ class RiteController extends Base {
 		private MeetingService $meetings,
 		private RiteService $rites,
 		private HornService $horns,
+		private RavenService $ravens,
 		private JoustService $jousts,
 		private RealmService $realm,
 		private Db $db,
@@ -96,6 +98,40 @@ class RiteController extends Base {
 		return $this->answer(function () use ($token, $uid, $why): void {
 			[$room, $me] = $this->access->member($token);
 			$this->horns->blow($room, $this->call($room), $me, $uid, $why);
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 300)]
+	public function raven(string $token, bool $name = true, bool $topic = true, bool $decision = false, string $words = ''): JSONResponse {
+		return $this->answer(function () use ($token, $name, $topic, $decision, $words): void {
+			[$room, $me] = $this->access->member($token);
+			$this->ravens->send($room, $me, $name, $topic, $decision, $words);
+		});
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 300)]
+	public function ravenSay(string $token, string $text = ''): JSONResponse {
+		return $this->answer(function () use ($token, $text): void {
+			[$room, $me] = $this->access->member($token);
+			$this->ravens->say($room, $me, $text);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function ravenHome(string $token): JSONResponse {
+		return $this->answer(function () use ($token): void {
+			[$room, $me] = $this->access->member($token);
+			$this->ravens->away($room, (string)$me->uid);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function ravenOut(string $token, string $uid): JSONResponse {
+		return $this->answer(function () use ($token, $uid): void {
+			[$room] = $this->access->moderator($token);
+			$this->ravens->away($room, $uid);
 		});
 	}
 

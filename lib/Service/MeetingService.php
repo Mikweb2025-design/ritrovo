@@ -28,6 +28,7 @@ class MeetingService {
 		private CastService $cast,
 		private MediaService $media,
 		private KnightService $knights,
+		private RavenService $ravens,
 		private IStatusManager $status,
 		private LoggerInterface $logger,
 	) {
@@ -68,6 +69,7 @@ class MeetingService {
 		if ($actor->isMember()) {
 			$this->notifier->withdraw($room, 'room', '', $actor->uid);
 			$this->notifier->withdraw($room, 'horn', '', $actor->uid);
+			$this->ravens->home($room, $actor->uid);
 			$this->db->delete('rtv_horns', ['call_id' => $call['id'], 'uid' => $actor->uid]);
 			try {
 				$this->status->setUserStatus($actor->uid, IUserStatus::MESSAGE_CALL, IUserStatus::BUSY, true);
@@ -170,6 +172,7 @@ class MeetingService {
 		$this->rooms->system($room, $by, 'call_ended', ['seconds' => $now - $call['started_at'], 'people' => count(json_decode($call['people'], true) ?: [])]);
 		$this->notifier->withdraw($room);
 		$this->notifier->withdraw($room, 'horn');
+		$this->ravens->over($room);
 		$file = $this->minutes->store($room, $call);
 		if ($file !== null) {
 			$this->db->update('rtv_calls', ['minutes_file' => $file['fileId']], ['id' => $call['id']]);
@@ -281,6 +284,7 @@ class MeetingService {
 		if ($point !== null && $point['state'] !== 'active') {
 			$this->db->update('rtv_points', ['state' => 'active', 'started_at' => $now], ['id' => $point['id']]);
 			$this->ringTopic($room, $point, 2, 0);
+			$this->ravens->topic($room, $point);
 		}
 		$points = $this->points($room);
 		$in = Shrink::startsIn($points, $now);
@@ -322,6 +326,9 @@ class MeetingService {
 			'assignee' => $assignee, 'due' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) ? $due : '', 'actor' => $actor->id, 'actor_name' => $actor->name,
 			'created_at' => time(), 'task_uri' => ''];
 		$row['id'] = $this->db->insert('rtv_moments', $row);
+		if ($kind === 'decision') {
+			$this->ravens->decided($room, $actor->id, $actor->name, $body);
+		}
 		if ($assignee !== '') {
 			if ($assignee === $actor->uid) {
 				$this->takeTask($row, $room, $assignee);

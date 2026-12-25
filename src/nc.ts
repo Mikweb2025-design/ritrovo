@@ -11,7 +11,7 @@ export const n = (one: string, many: string, count: number, v?: Record<string, u
 export const url = (p: string) => OC.generateUrl('/apps/roundtable' + p)
 export const root = () => (OC.getRootPath ? OC.getRootPath() : '')
 export const asset = (p: string) => {
-	const s = document.querySelector<HTMLScriptElement>('script[src*="/roundtable/js/roundtable-main"]')
+	const s = document.querySelector<HTMLScriptElement>('script[src*="/roundtable/js/roundtable-"]')
 	return s ? new URL('../' + p, s.src).toString() : url('/../' + p)
 }
 export const token = () => OC.requestToken

@@ -17,6 +17,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 | ![Your rooms at a glance](docs/store/home.jpg) | ![A board for everybody](docs/store/board.jpg) |
 | ![The grail fills as you reach your goal](docs/store/grail.jpg) | ![Everybody seals the decision](docs/store/seal.jpg) |
 | ![A meeting that ends with lanterns](docs/store/sky.jpg) | ![Call in who is missing](docs/store/horn.jpg) |
+| ![Your raven listens for you](docs/store/raven.jpg) | ![Say it without saying it](docs/store/signs.jpg) |
 | ![Merlin remembers what you decided](docs/store/merlin.jpg) | ![Your chair speaks for you](docs/store/chair.jpg) |
 | ![Living places and filters](docs/store/looks.jpg) | ![Livestream with moderated questions](docs/store/stream.jpg) |
 | ![The sword goes round](docs/store/sword.jpg) | ![Stand in front of your slides](docs/store/front.jpg) |
@@ -39,6 +40,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 - **The seal.** Everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
 - **Lanterns.** End together: everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
 - **The horn.** Call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
+- **The raven.** Not at the table? Your raven listens for your name, your words and your topics, and brings you the exact sentence wherever you are in Nextcloud. Answer through it, or come in.
 - **Merlin remembers.** When the talk comes to something you decided in an earlier meeting, a crystal ball shows that decision, the day and the original words, and warns you when you are about to contradict it. Or ask it: “What did we decide about …?”
 - **Your chair speaks for you.** Can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.
 - **Livestream.** A few speak, everybody else watches from a foyer with a countdown. Questions go to the moderators first, and they decide what everybody sees. Raise a hand and you may be brought on stage.

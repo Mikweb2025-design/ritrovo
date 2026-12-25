@@ -21,6 +21,8 @@ import { canSpeak, useInterpreter } from './voice'
 import { VoicePick } from './voicepick'
 import { Vow } from './vow'
 import { callIn, HornCall, Horns, missing } from './horn'
+import { RavenAsk } from './raven'
+import { RavenHome, Ravens } from './ravencall'
 import { Grail, SealRite } from './rites'
 import { Later } from './ui'
 import { Sky, SkyAsk } from './sky'
@@ -88,7 +90,18 @@ export function Tile({ s, call, me, pan, style, big }: { s: Session, call: Call,
 	const cam = me ? !!call.cam?.enabled : !!s.cam
 	const mic = me ? !!call.mic?.enabled : !!s.mic
 	const fly = call.flyers.filter((f) => f.sid === s.sid)
-	return <div class={`rtv-tile${call.speaking === s.sid ? ' speaks' : ''}${big ? ' big' : ''}`} data-tile="cam" data-name={s.name} data-voice={s.sid} style={style}>
+	const box = useRef<HTMLDivElement>(null)
+	useEffect(() => {
+		const el = box.current
+		if (!el || me) return
+		let near = true, h = el.clientHeight
+		// Hidden pages, folded away tiles and those scrolled out of sight need no picture at all.
+		const tell = () => call.watch(s.sid, el, !cam ? 0 : !document.hidden ? near ? h * Math.min(2, devicePixelRatio || 1) : 0 : el.contains(document.pictureInPictureElement ?? null) ? 400 : 'pictureInPictureEnabled' in document ? 0 : 200)
+		const size = new ResizeObserver(() => { h = el.clientHeight; tell() }), sight = new IntersectionObserver((e) => { near = e[e.length - 1].isIntersecting; tell() }, { rootMargin: '120px' })
+		size.observe(el); sight.observe(el); document.addEventListener('visibilitychange', tell); el.addEventListener('leavepictureinpicture', tell); tell()
+		return () => { size.disconnect(); sight.disconnect(); document.removeEventListener('visibilitychange', tell); el.removeEventListener('leavepictureinpicture', tell); call.watch(s.sid, el, null) }
+	}, [me, cam, s.sid, call])
+	return <div ref={box} class={`rtv-tile${call.speaking === s.sid ? ' speaks' : ''}${big ? ' big' : ''}`} data-tile="cam" data-name={s.name} data-voice={s.sid} style={style}>
 		{call.speaking === s.sid && <i class="ring"><i /></i>}
 		<Media stream={me ? own : r?.cam ?? null} muted={me} pan={me ? undefined : pan} mirror={me} hidden={!cam} />
 		{!cam && <Avatar id={s.actor} name={s.name} size={big ? 150 : 92} />}
@@ -268,7 +281,7 @@ const worldName: Record<World, () => string> = { dusk: () => t('Dusk'), aurora: 
 export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn: RoomConn, s: State, mini: boolean, expand: () => void, leave: (over?: boolean) => void }) {
 	const chair = useChair(call)
 	const merlin = useMerlin(call, conn, s, conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0)
-	const [goal, setGoal] = useState(false), [skyAsk, setSkyAsk] = useState(false), [horn, setHorn] = useState(false)
+	const [goal, setGoal] = useState(false), [skyAsk, setSkyAsk] = useState(false), [horn, setHorn] = useState(false), [raven, setRaven] = useState(false)
 	const gauge = useGauge(call, conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0), [asking, setAsking] = useState(false), [again, setAgain] = useState(false), [agenda, setAgenda] = useState(false)
 	const inGroup = conn.sessions.find((x) => x.sid === conn.sid)?.group ?? 0, pulse = usePulse(call, inGroup)
 	useEffect(() => { setAgain(false) }, [inGroup])
@@ -452,6 +465,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			{s.call?.quests && <Later get={() => import('./quests').then((m) => m.QuestHall)} s={s} conn={conn} group={group} away={awayQ} setAway={setAwayQ} />}
 			{map && <Later get={() => import('./realm').then((m) => m.Realm)} s={s} conn={conn} call={call} close={() => setMap(false)} />}
 			<Sky s={s} conn={conn} leave={leave} />{skyAsk && <SkyAsk conn={conn} close={() => setSkyAsk(false)} />}{horn && <HornCall s={s} conn={conn} close={() => setHorn(false)} />}
+			{!group && <><Ravens s={s} conn={conn} chairs={false} />{conn.member && <RavenHome s={s} conn={conn} />}</>}{raven && <RavenAsk s={s} conn={conn} close={() => setRaven(false)} leaving sent={() => leave()} />}
 			<TimeUp s={s} conn={conn} now={now} />
 			{polling && <PollAsk ask={poll.ask} close={() => setPolling(false)} />}
 			{poll.p && !polling && !gauge.g && !asking && !board.open && <PollView x={poll} conn={conn} all={all} />}
@@ -496,6 +510,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 					{ icon: 'again', label: t('What was that?'), hint: t('Hear the last seconds again. Key R.'), run: () => setAgain(true) },
 					!!s.speech.ai && conn.member && { icon: 'spark', label: t('Ask the AI'), hint: t('What did I miss, what was agreed, who said what.'), run: () => setPanel('said') },
 					conn.member && { icon: 'orb', label: t('Ask Merlin'), hint: t('What was decided in earlier meetings.'), run: () => merlin.open() },
+					conn.member && !cast && !group && s.room.kind !== 'direct' && { icon: 'raven', label: t('Leave my raven here'), hint: t('Go and do something else. It calls you when they need you.'), run: () => setRaven(true) },
 					writing && { icon: 'mic', crossed: !call.writeMe, label: call.writeMe ? t('Leave my voice out') : t('Write my voice down'), hint: t('Only what you say, for the rest of this call.'), run: () => { call.writeMe = !call.writeMe; conn.emit() } },
 					{ icon: 'bell', crossed: !cuesOn(), label: cuesOn() ? t('Switch the sounds off') : t('Switch the sounds on'), hint: t('A knock when somebody raises a hand, a bell when somebody comes or goes.'), run: () => { setCues(!cuesOn()); conn.emit() } }],
 				meet: [
@@ -519,7 +534,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 			</footer>
 			{panel && <aside class="rtv-panel"><header>{SIDE.includes(panel) ? <div class="rtv-ptabs" role="tablist">{([['chat', t('Chat'), unread], ['minutes', t('Meeting notes'), 0], ['people', t('People'), waiting.length], ...(writing || panel === 'said' ? [['said', t('Transcript'), 0]] : []), ...(cast || panel === 'qs' || qs.open ? [['qs', cast ? t('Livestream') : t('Questions'), cast ? pending : qs.open]] : [])] as [typeof panel, string, number][]).map(([k, l, b]) => <button key={k} role="tab" aria-selected={panel === k} onClick={() => setPanel(k)}>{l}{b > 0 && panel !== k && <i class="dot">{b}</i>}</button>)}</div> : <h2>{panel === 'chat' ? t('Chat') : panel === 'minutes' ? t('Meeting notes') : panel === 'said' ? t('Transcript') : panel === 'groups' ? t('Groups') : panel === 'look' ? t('How you appear') : panel === 'qs' ? cast ? t('Livestream') : t('Questions from the room') : t('People')}</h2>}<button class="rtv-ib" aria-label={t('Close')} onClick={() => setPanel('')}><Icon name="x" /></button></header>{panel === 'look' ? <Looks look={loadLook()} cam={call.cam} set={(l) => { call.setLook(l); if (!cam) toast(t('Your camera stays off. This is how you appear once you switch it on.')) }} invite={all.length > 1 ? (b) => { call.invite(b); toast(t('Everyone is invited')) } : undefined} /> : panel === 'chat' ? <Chat conn={conn} s={s} /> : panel === 'minutes' ? <Minutes conn={conn} s={s} /> : panel === 'said' ? <Transcript conn={conn} s={s} live={call} /> : panel === 'qs' && cast ? <CastPanel conn={conn} cast={cast} call={call} /> : panel === 'qs' ? <Questions x={qs} conn={conn} all={all} /> : panel === 'groups' ? <Groups conn={conn} s={s} all={inside} /> : <People conn={conn} s={s} />}</aside>}
 		</>}
-		{float.win && <Float win={float.win}><div class="fl">{[...screens.map((x) => ({ x, st: x.sid === conn.sid ? ownScreen : call.transport?.remotes.get(x.sid)?.screen ?? null, sc: true })), ...all.filter((x) => x.sid !== conn.sid).sort((a, b) => +(b.sid === call.speaking) - +(a.sid === call.speaking)).map((x) => ({ x, st: call.transport?.remotes.get(x.sid)?.cam ?? null, sc: false }))].slice(0, 4).map(({ x, st, sc }) => <div key={(sc ? 's' : '') + x.sid} class={'ft' + (sc ? ' sc' : '') + (call.speaking === x.sid ? ' speaks' : '')}><Media stream={st} muted hidden={!sc && !x.cam} />{!sc && !x.cam && <Avatar id={x.actor} name={x.name} size={64} />}<span>{x.name}</span></div>)}{all.length === 1 && <p>{t('Nobody else is here yet.')}</p>}</div>
+		{float.win && <Float win={float.win}><div class="fl">{[...screens.map((x) => ({ x, st: x.sid === conn.sid ? ownScreen : call.transport?.remotes.get(x.sid)?.screen ?? null, sc: true })), ...all.filter((x) => x.sid !== conn.sid).sort((a, b) => +(b.sid === call.speaking) - +(a.sid === call.speaking)).map((x) => ({ x, st: call.transport?.remotes.get(x.sid)?.cam ?? null, sc: false }))].slice(0, 4).map(({ x, st, sc }) => <div ref={sc ? undefined : (el) => { call.watch(x.sid, 'float', el ? x.cam ? 300 : 0 : null) }} key={(sc ? 's' : '') + x.sid} class={'ft' + (sc ? ' sc' : '') + (call.speaking === x.sid ? ' speaks' : '')}><Media stream={st} muted hidden={!sc && !x.cam} />{!sc && !x.cam && <Avatar id={x.actor} name={x.name} size={64} />}<span>{x.name}</span></div>)}{all.length === 1 && <p>{t('Nobody else is here yet.')}</p>}</div>
 			{said.length > 0 && caps && <p class="cap"><b>{said[said.length - 1].name}</b> {tail(reading(said[said.length - 1]) || said[said.length - 1].body)}</p>}
 			<div class="fc_"><B icon="mic" off={!mic} label={t('Microphone')} click={() => call.setMic(!mic)} /><B icon="cam" off={!cam} label={t('Camera')} click={() => call.setCam(!cam)} /><B icon="hand" on={!!conn.live.hand} label={t('Raise hand')} click={() => call.hand(!conn.live.hand)} /><button class="rtv-round-b hang" aria-label={t('Leave')} title={t('Leave')} onClick={() => leave()}><Icon name="leave" /></button></div></Float>}
 		{mini && <div class="minibar"><button class="rtv-round-b" aria-label={t('Back to the call')} onClick={expand}><Icon name="focus" /></button><B icon="mic" off={!mic} label={t('Microphone')} click={() => call.setMic(!mic)} /><button class="rtv-round-b hang" aria-label={t('Leave')} onClick={() => leave()}><Icon name="leave" /></button></div>}

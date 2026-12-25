@@ -60,6 +60,7 @@ class SpeechService {
 		private IConfig $system,
 		private ICacheFactory $caches,
 		private Ai $ai,
+		private RavenService $ravens,
 	) {
 	}
 
@@ -546,6 +547,7 @@ class SpeechService {
 
 	/** “Decision: we ship on Friday.” goes into the minutes as it was said. */
 	private function spoken(array $line, string $text): void {
+		$this->ravens->hear($line, $text);
 		$all = preg_split('/(?<=[.!?…])\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 		foreach ($all as $i => $sentence) {
 			foreach (self::SPOKEN as $kind => $words) {
@@ -557,6 +559,9 @@ class SpeechService {
 				if (mb_strlen($body) > 3) {
 					$this->db->insert('rtv_moments', ['room_id' => $line['room_id'], 'call_id' => $line['call_id'], 'point_id' => $line['point_id'], 'kind' => $kind,
 						'body' => mb_strtoupper(mb_substr($body, 0, 1)) . mb_substr($body, 1), 'assignee' => '', 'due' => '', 'actor' => $line['actor'], 'actor_name' => $line['actor_name'], 'created_at' => max(1, $line['at']), 'task_uri' => '']);
+					if ($kind === 'decision' && ($room = $this->db->one('rtv_rooms', ['id' => $line['room_id']])) !== null) {
+						$this->ravens->decided($room, $line['actor'], $line['actor_name'], $body);
+					}
 				}
 			}
 		}

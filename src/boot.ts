@@ -1,5 +1,6 @@
+import { cawSound } from './caw'
 import { hornSound } from './hornsound'
-import { t, token, url } from './nc'
+import { asset, t, token, url } from './nc'
 
 /**
  * Runs on every page: when Nextcloud receives a call notification it rings here, wherever the person is.
@@ -29,18 +30,31 @@ function chime() {
 
 function stop() { clearInterval(timer); box?.remove(); box = null }
 
-function ring(title: string, text: string, link: string, topic: boolean, horn = false) {
-	if (box?.classList.contains('horn') && !horn) return // somebody waits for an answer; the ordinary call can wait
+function ring(title: string, text: string, link: string, topic: boolean, horn = false, raven = false) {
+	if (box && (box.matches('.horn') && !horn || box.matches('.raven') && !horn && !raven)) return // somebody waits for an answer; the ordinary call can wait
+	const typed = box?.classList.contains('raven') ? box.querySelector('input') : null
+	if (typed && (typed.value || document.activeElement === typed)) { // an answer is being written: only the words above it change
+		if (raven) { box!.querySelector('b')!.textContent = title; box!.querySelector('span')!.textContent = text }
+		return
+	}
 	stop()
 	if (horn) clearTimeout(later)
 	const el = document.createElement('div')
-	el.className = 'roundtable-ring' + (topic ? ' topic' : '') + (horn ? ' horn' : '')
+	el.className = 'roundtable-ring' + (topic ? ' topic' : '') + (horn ? ' horn' : '') + (raven ? ' raven' : '')
 	el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', title)
 	const p = document.createElement('p'), b = document.createElement('b'), s = document.createElement('span')
 	b.textContent = title; s.textContent = text; p.append(b, s)
 	const go = document.createElement('a'), no = document.createElement('button')
 	go.href = link; go.textContent = t('Join'); no.type = 'button'; no.textContent = t('Later'); no.onclick = stop; go.onclick = () => { stop(); if (location.pathname === new URL(link, location.href).pathname) location.reload() }
+	if (raven) { const i = document.createElement('img'); i.src = asset('img/raven/perch2.webp'); i.alt = ''; el.append(i) }
 	el.append(p, go)
+	if (raven) {
+		const f = document.createElement('form'), x = document.createElement('input'), b = document.createElement('button')
+		x.maxLength = 300; x.placeholder = t('A few words for the table …'); x.setAttribute('aria-label', x.placeholder); x.onfocus = () => clearInterval(timer); b.textContent = t('Let it fly')
+		const sorry = () => { b.disabled = false; s.textContent = t('That did not work. Please try again.') }
+		f.onsubmit = (e) => { e.preventDefault(); if (!x.value.trim()) return; b.disabled = true; fetch(url(`/api/r/${link.match(/\/r\/(\w+)/)![1]}/raven/say`), { method: 'POST', headers: { requesttoken: token(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text: x.value }) }).then((r) => { if (r.ok) { tabs?.postMessage(''); stop() } else sorry() }, sorry) }
+		f.append(x, b); el.append(f)
+	}
 	if (horn) for (const m of [2, 5]) {
 		const b = document.createElement('button'); b.type = 'button'; b.textContent = t('In {n} minutes', { n: m }); b.onclick = () => { reply(link, m); stop(); later = window.setTimeout(() => void remind(title, link), m * 60000 - 15000) }
 		el.append(b)
@@ -49,10 +63,10 @@ function ring(title: string, text: string, link: string, topic: boolean, horn = 
 	el.append(no)
 	document.body.append(el)
 	box = el
-	const sound = () => (horn ? hornSound(audioCtx ??= new AudioContext()) : chime())
+	const sound = () => (raven ? cawSound(audioCtx ??= new AudioContext()) : horn ? hornSound(audioCtx ??= new AudioContext()) : chime())
 	sound()
 	let n = 0
-	timer = window.setInterval(() => { if (++n > (horn ? 5 : 9)) stop(); else sound() }, horn ? 6000 : 3000)
+	timer = window.setInterval(() => { if (++n > (raven ? 4 : horn ? 5 : 9)) stop(); else if (!raven || n === 1) sound() }, raven ? 9000 : horn ? 6000 : 3000)
 }
 
 /** Only if they are really still waiting. */
@@ -73,5 +87,5 @@ bus?.subscribe('notifications:notification:received', (e: any) => {
 	if (x?.app !== 'roundtable' || !calls.test(x.link ?? '') || document.querySelector('.rtv-stage')) return
 	const at = Date.parse(x.datetime)
 	if (at && at < since) return
-	ring(x.subject, x.message, x.link, x.objectType === 'point', x.objectType === 'horn')
+	ring(x.subject, x.message, x.link, x.objectType === 'point', x.objectType === 'horn', x.objectType === 'raven')
 })

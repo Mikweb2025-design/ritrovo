@@ -88,6 +88,11 @@ const cards = {
 		${text(80, 150, 640, 'Agree now.<br><em>Meet less.</em>', 'Every topic has its place, as wide as its minutes. When all say “Fine with me”, it closes in gold and the meeting gets shorter.', 100)}
 		${crop('plan', [800, 90, 900, 830], [1138, 122, 460])}${logo()}` },
 	// The hall with the wooden table: the first thing you see of every room.
+	// raven.png: perch2 of raven.py at 1400 pixels
+	raven: { html: `<img class="abs" src="${data(root + 'img/hall/5.jpg', 'image/jpeg')}" style="width:2000px;left:-300px;top:-90px;filter:brightness(.5) blur(5px)"><div class="abs" style="inset:0;background:radial-gradient(900px 700px at 78% 52%, #ffb35a40, #0000 70%),linear-gradient(90deg, #0f0a09ee 0, #0f0a0977 60%, #0f0a0900)"></div>
+		<img class="abs" src="${pic('raven')}" style="width:980px;left:690px;top:40px;filter:drop-shadow(0 0 40px #ffb35a66)">
+		${text(80, 84, 790, 'Your <em>raven</em> listens for you', 'Not at the table? It brings you the exact sentence, and carries your answer back.', 100)}
+		<div class="abs" style="left:80px;top:560px;width:690px;padding:34px 38px;border-radius:34px;background:linear-gradient(120deg,#4a2810,#22120a);box-shadow:0 0 0 1.5px #ffc65c66,0 40px 110px #000a"><div style="font-size:31px;font-weight:680">Anna speaks of you in Harvest</div><p style="margin-top:10px;font-size:28px;color:#ffe9c9">“Marco should tell us whether the numbers are right.”</p><div style="display:flex;gap:14px;margin-top:24px;font-size:24px;font-weight:600"><span style="background:#ffc65c;color:#22120a;padding:13px 26px;border-radius:99px">Join</span><span style="flex:1;background:#fff;color:#4a3a30;padding:13px 26px;border-radius:99px;font-weight:450">They are right, I checked.</span></div></div>${logo()}` },
 	table: { html: `<img class="abs" src="${pic('table')}" style="width:1600px;left:0;top:200px"><div class="abs" style="inset:0;background:linear-gradient(#0f0a09 0, #0f0a09 17%, #0f0a0900 34%, #0f0a0900 88%, #0f0a09)"></div>
 		${text(80, 46, 1440, 'Take a seat at the <em>round table</em>', '')}${logo()}` },
 	hall: { html: `<img class="abs" src="${pic('plan')}" style="width:2350px;left:-34px;top:36px"><div class="abs" style="inset:0;background:linear-gradient(#0c0d22 0, #0c0d22 19%, #0c0d2200 33%, #0c0d2200 90%, #0c0d22)"></div>

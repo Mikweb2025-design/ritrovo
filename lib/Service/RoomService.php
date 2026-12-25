@@ -246,10 +246,10 @@ class RoomService {
 
 	/** What a room keeps for somebody who is no longer in it. */
 	public function forget(array $room, string $uid): void {
-		foreach (['rtv_later', 'rtv_stars', 'rtv_stances'] as $t) {
+		foreach (['rtv_ravens', 'rtv_later', 'rtv_stars', 'rtv_stances'] as $t) {
 			$this->db->delete($t, ['room_id' => $room['id'], 'uid' => $uid]);
 		}
-		foreach (['room', 'invite', 'chat'] as $o) {
+		foreach (['room', 'invite', 'chat', 'raven'] as $o) {
 			$this->notifier->withdraw($room, $o, '', $uid);
 		}
 	}
@@ -275,6 +275,7 @@ class RoomService {
 		$this->notifier->withdraw($room);
 		$this->notifier->withdraw($room, 'invite');
 		$this->notifier->withdraw($room, 'chat');
+		$this->notifier->withdraw($room, 'raven');
 		$this->db->transaction(function () use ($room): void {
 			foreach (Db::ROOM_TABLES as $t) {
 				$this->db->delete($t, ['room_id' => $room['id']]);

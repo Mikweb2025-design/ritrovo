@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { Chairs, LeaveChair } from './chair'
+import { RavenNest } from './raven'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Hall } from './hall'
 import { enamel } from './table'
@@ -107,7 +108,7 @@ function HowTo({ close }: { close?: () => void }) {
 	return <section class="rtv-howto">{close && <button class="rtv-ib x" aria-label={t('Close')} onClick={close}><Icon name="x" /></button>}<h3>{t('What are topics?')}</h3><p>{t('The list of what you want to discuss.')}</p><ol>{steps.map(([i, a, b]) => <li key={i}><Icon name={i} /><span><b>{a}</b>{b}</span></li>)}</ol>{close && <button class="rtv-btn s" onClick={close}>{t('Understood')}</button>}</section>
 }
 
-export function Points({ conn, s, talk, people }: { conn: RoomConn, s: State, talk: () => void, people: () => void }) {
+export function Points({ conn, s, talk, people, join }: { conn: RoomConn, s: State, talk: () => void, people: () => void, join?: () => void }) {
 	const [pick, setPick] = useState(0)
 	const open = s.points.filter((p) => p.state === 'open' || p.state === 'active')
 	const settled = s.points.filter((p) => p.state === 'settled'), done = s.points.filter((p) => p.state === 'done')
@@ -120,6 +121,7 @@ export function Points({ conn, s, talk, people }: { conn: RoomConn, s: State, ta
 		<Hall conn={conn} s={s} picked={p?.id} pick={setPick} talk={talk} people={people} />
 		<div class="rtv-agd">
 			<header><h2>{t('What you talk about')}</h2>{total > 0 && <b>{t('{n} min', { n: total })}</b>}</header>
+			{conn.member && !conn.inCall && join && <RavenNest s={s} conn={conn} join={join} />}
 			{!s.points.length && <HowTo />}
 			{s.points.length > 0 && open.length === 0 && done.length === 0 && s.room.kind === 'meeting' && s.room.state === 'open' && <div class="rtv-free"><h3>{t('Nothing left to discuss')}</h3><p>{t('Everybody agrees on every topic. Give people their time back.')}</p>{conn.moderator ? <button class="rtv-btn go" onClick={() => attempt(() => conn.act('POST', '/cancel'))}>{t('Call it off')}</button> : <p>{t('Moderators can call it off now.')}</p>}</div>}
 			{conn.member && s.room.state === 'open' ? <section class="rtv-plan">{open.filter((x) => x.state === 'active').map((x) => <p class="nowon" key={x.id}><i />{t('Now: {title}', { title: x.title })}</p>)}<TopicList conn={conn} open={open} picked={p?.id} pick={setPick} detail={(x) => <PointCard key={x.id} p={x} conn={conn} s={s} />} /><AddTopic add={add} /></section>
@@ -326,7 +328,7 @@ export function RoomView({ conn, s, join, inCall, back, gone, rooms, chat }: { c
 				{!inCall && r.state === 'open' && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name={s.cast ? 'cast' : 'cam'} />{s.cast?.seat ? s.cast.live ? t('Watch now') : t('Take a seat') : s.cast && !s.call ? t('Go backstage') : s.call ? t('Join') : t('Start call')}{s.call && !s.cast?.seat && <small>{n('%n inside', '%n inside', Math.max(1, conn.sessions.filter((x) => x.inCall).length))}</small>}</button>}
 			</div>
 		</header>
-		<div class={'body ' + tab} role="tabpanel">{tab === 'points' ? <Points conn={conn} s={s} talk={() => setTab('chat')} people={() => setTab('people')} /> : tab === 'chat' ? <Chat conn={conn} s={s} /> : tab === 'minutes' ? <div class="pane"><Minutes conn={conn} s={s} /></div> : <div class="pane"><People conn={conn} s={s} /></div>}</div>
+		<div class={'body ' + tab} role="tabpanel">{tab === 'points' ? <Points conn={conn} s={s} talk={() => setTab('chat')} people={() => setTab('people')} join={inCall ? undefined : join} /> : tab === 'chat' ? <Chat conn={conn} s={s} /> : tab === 'minutes' ? <div class="pane"><Minutes conn={conn} s={s} /></div> : <div class="pane"><People conn={conn} s={s} /></div>}</div>
 		{settings && <RoomSettings conn={conn} s={s} onClose={() => setSettings(false)} gone={gone} />}
 	</main>
 }

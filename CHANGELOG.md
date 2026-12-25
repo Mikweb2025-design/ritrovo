@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0 – 2026-12-25
+
+- New: **the raven**. You cannot be at a meeting, or only for a part of it? Leave your raven at the table. It listens for your name, for words you choose, for your topics and for decisions, and flies to you with the exact sentence, on whichever page of Nextcloud you are. Answer in a few words and it carries them back to the table, or come in yourself: "While you were away" shows what it heard. Everybody at the table sees the raven, so nobody listens in secret. Names and words need the transcript to be on
+- Better: **calls with many people need far less of your connection**. Through the media server of Talk every camera now sends three sizes, and you receive only the one that fits the size you see. With eight people that was 0.3 instead of 2.6 Mbit/s in our measurement. Nothing is sent for people you cannot see, and only the voices while the page is in the background
+- Better: a picture that stops coming is noticed after a few seconds and fetched again
+
 ## 0.20.0 – 2026-12-25
 
 - New: **a round table you sit at**. The table view of a call is now a real hall: carved chairs in buttoned leather around a table of inlaid wood, candles, and evening in the windows. The others sit in the backs of their chairs, your own picture stands before you in a small frame, empty chairs stay empty. The topic with its time lies on the wood, and the sword points at whoever has the word. There are chairs for up to ten people, and upright phones have a hall of their own for up to three; larger rounds show as a grid

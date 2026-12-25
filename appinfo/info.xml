@@ -43,6 +43,7 @@
 * **The seal:** everybody lays a hand on a decision. The wax only sets when nobody is missing and nobody has said no, and the names stay with it in the notes.
 * **Lanterns:** end together. Everybody writes one thought on a paper lantern, and when the last one is lit they all rise over a lake at night.
 * **The horn:** call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
+* **The raven:** not at the table? Your raven listens for your name, your words and your topics, and brings you the exact sentence wherever you are in Nextcloud.
 * **Merlin remembers:** when the talk comes to something you decided in an earlier meeting, a crystal ball shows that decision, the day and the original words, and warns you when you are about to contradict it. Or ask it: “What did we decide about …?”
 * **Your chair speaks for you:** can not come? Leave up to 90 seconds of video for a topic. It is played to everybody when that topic comes up, and their answers come back to you as video.
 * **Livestream:** a few people speak, everybody else watches from a foyer with a countdown. Questions reach the moderators first, who decide what everybody sees, and a raised hand can be brought on stage.
@@ -76,7 +77,7 @@
 **Connections.** Round Table uses the servers already set up for Nextcloud Talk: high-performance backend, STUN and TURN, nothing to enter twice. Talk itself is not needed. Without a media server browsers connect directly, which is good for up to about six people. With one, media is decrypted on that server, as with Talk.
 
 **Speech recognition** needs a provider on your Nextcloud, for example the app Local Whisper, or an AI service connected in the settings of Round Table, for example IONOS AI Model Hub. What is said goes there while the transcript is on, and the transcript itself to the service that writes the meeting notes. Sound sent for the transcript is deleted as soon as it has been written down.]]></description>
-	<version>0.20.0</version>
+	<version>0.21.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Round Table contributors</author>
 	<namespace>RoundTable</namespace>
@@ -92,7 +93,7 @@
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/knight.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/quests.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/realm.jpg</screenshot>
-	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/joust.jpg</screenshot>
+	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/raven.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/hall.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/chat.jpg</screenshot>
 	<screenshot>https://github.com/Mikweb2025-design/roundtable/raw/main/docs/store/merlin.jpg</screenshot>

@@ -14,6 +14,7 @@ use OCA\RoundTable\Service\HornService;
 use OCA\RoundTable\Service\JoustService;
 use OCA\RoundTable\Service\KnightService;
 use OCA\RoundTable\Service\QuestService;
+use OCA\RoundTable\Service\RavenService;
 use OCA\RoundTable\Service\RealmService;
 use OCA\RoundTable\Service\RecordingService;
 use OCA\RoundTable\Service\RiteService;
@@ -65,6 +66,7 @@ class RoomController extends Base {
 		private QuestService $quests,
 		private RealmService $realm,
 		private HornService $horns,
+		private RavenService $ravens,
 		private GroupService $groups,
 		private CastService $cast,
 		private ChairService $chairs,
@@ -210,6 +212,7 @@ class RoomController extends Base {
 				'spent' => $p['spent'], 'outcome' => $p['outcome'], 'stances' => $stances[$p['id']] ?? []], $raw),
 			'tape' => $this->tapes->view($room, $me, $call),
 			'chairs' => $this->chairs->view($room),
+			'raven' => $this->ravens->own($room, $me),
 			'startsIn' => (object)Shrink::startsIn($raw, time()),
 			'moments' => array_map(fn ($m) => ['id' => $m['id'], 'callId' => $m['call_id'], 'pointId' => $m['point_id'], 'kind' => $m['kind'], 'body' => $m['body'],
 				'assignee' => $m['assignee'], 'assigneeName' => $m['assignee'] !== '' ? $this->rooms->name($m['assignee']) : '', 'due' => $m['due'],
@@ -220,7 +223,7 @@ class RoomController extends Base {
 				// Nobody, not even a moderator, sees an answer before the round is revealed.
 				'answers' => $r['state'] === 'revealed' ? array_map(fn ($a) => ['name' => $a['actor_name'], 'body' => $a['body']], $answers[$r['id']] ?? []) : []],
 				array_reverse($this->db->all('rtv_rounds', ['room_id' => $room['id']], 'id', true, 20))),
-			'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call), 'joust' => $this->jousts->view($room, $call, $me), 'knight' => $this->knights->view($room, $call, $me), 'quests' => $this->quests->view($room, $call, $me)] : null,
+			'call' => $call ? ['id' => $call['id'], 'startedAt' => $call['started_at'], 'people' => json_decode($call['people'], true) ?: [], 'transcript' => $call['transcript'] === 1, 'groups' => $this->groups->view($call)] + $this->rites->view($room, $call) + ['horns' => $this->horns->view($room, $call), 'ravens' => $this->ravens->view($room), 'joust' => $this->jousts->view($room, $call, $me), 'knight' => $this->knights->view($room, $call, $me), 'quests' => $this->quests->view($room, $call, $me)] : null,
 			'speech' => ['can' => $this->speech->canWrite(), 'live' => $this->speech->isLive(), 'tr' => $this->speech->canTranslate(), 'ai' => $this->speech->canAsk(), 'say' => $this->speech->speaks(), 'sum' => $this->speech->canSummarise(), 'callId' => $heard['id'] ?? 0, 'ended' => ($heard['ended_at'] ?? 0) > 0,
 				'waiting' => $heard ? $this->db->count('rtv_lines', ['call_id' => $heard['id'], 'state' => 'wait']) : 0, 'summary' => $heard['summary'] ?? '', 'summaryState' => $heard['summary_state'] ?? 0, 'minutes' => $this->protocol->able(), 'due' => $heard !== null && $this->protocol->due($heard),
 				'lines' => $heard ? array_map(fn ($x) => ['id' => $x['id'], 'actor' => $x['actor'], 'name' => $x['actor_name'], 'at' => $x['at'], 'body' => $x['body'], 'lang' => (string)($x['lang'] ?? '')], $this->speech->lines($heard['id'], 400)) : []],
@@ -230,7 +233,7 @@ class RoomController extends Base {
 			'lastId' => $last['id'] ?? 0,
 		];
 		if (($out['cast']['seat'] ?? false) && $out['call'] !== null) {
-			$out['call'] = ['grail' => null, 'seal' => null, 'horns' => [], 'joust' => null, 'knight' => null, 'quests' => null] + $out['call']; // for those at the table
+			$out['call'] = ['grail' => null, 'seal' => null, 'horns' => [], 'ravens' => [], 'joust' => null, 'knight' => null, 'quests' => null] + $out['call']; // for those at the table
 			$out['rounds'] = array_values(array_filter($out['rounds'], fn ($r) => !$r['sky']));
 		}
 		if (($out['cast']['seat'] ?? false) && !$out['cast']['live']) {

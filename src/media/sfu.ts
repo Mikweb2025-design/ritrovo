@@ -1,9 +1,9 @@
-import { remote, tune, type Remote, type Tracks, type Transport } from './transport'
+import { layers, remote, spread, tune, type Remote, type Size, type Tracks, type Transport } from './transport'
 
 export interface ServerInfo { url: string, backend: string, ticket: string, room: string }
 type Lane = 'video' | 'screen'
 interface Pub { pc: RTCPeerConnection, pending: RTCIceCandidateInit[] }
-interface Sub { pc: RTCPeerConnection, sid: string, pending: RTCIceCandidateInit[], streamId?: string }
+interface Sub { pc: RTCPeerConnection, sid: string, pending: RTCIceCandidateInit[], streamId?: string, size?: Size, since?: number, tries?: number, least?: Size, leastAt?: number, bytes?: number }
 
 /**
  * Speaks the protocol of the Nextcloud signaling server, the one Talk uses for large calls:
@@ -78,11 +78,11 @@ export class Sfu implements Transport {
 		this.pubs.set(lane, pub)
 		if (lane === 'video') {
 			pc.addTransceiver(this.tracks.audio ?? 'audio', { direction: 'sendonly' })
-			pc.addTransceiver(this.tracks.video ?? 'video', { direction: 'sendonly' })
+			pc.addTransceiver(this.tracks.video ?? 'video', { direction: 'sendonly', sendEncodings: layers() })
 		} else pc.addTransceiver(this.tracks.screen!, { direction: 'sendonly' })
 		pc.onicecandidate = (e) => { if (e.candidate) this.to(this.own, { type: 'candidate', roomType: lane, payload: { candidate: e.candidate.toJSON() }, to: this.own }) }
 		pc.onconnectionstatechange = () => {
-			if (pc.connectionState === 'connected') { pc.getSenders().forEach((s, i) => tune(s, lane === 'screen' ? 'screen' : i ? 'video' : 'audio', 1)); this.send({ k: 'pub', lane }) }
+			if (pc.connectionState === 'connected') { pc.getSenders().forEach((s, i) => { if (lane === 'screen' || !i) tune(s, lane === 'screen' ? 'screen' : 'audio', 1) }); if (lane === 'video') this.fan(true); this.send({ k: 'pub', lane }) }
 			if (pc.connectionState === 'failed' && !this.closed && this.pubs.get(lane) === pub) window.setTimeout(() => { if (!this.closed && this.pubs.get(lane) === pub) this.publish(lane) }, 1000)
 		}
 		await pc.setLocalDescription(await pc.createOffer())
@@ -102,12 +102,55 @@ export class Sfu implements Transport {
 		this.want = new Set(sids.filter((s) => s !== this.sid))
 		for (const sid of [...this.remotes.keys()]) if (!this.want.has(sid)) this.unsub(sid)
 		for (const sid of this.want) if (!this.remotes.has(sid)) { this.remotes.set(sid, remote(sid)); this.onChange() }
+		this.fan()
 		this.nudge()
+	}
+
+	private wide = false
+	private others = false
+	private fold = 0
+	private renewed = new Map<string, number>()
+	private sizes = new Map<string, Size>()
+	/** Sends all three sizes from three people on. Whoever watches may choose a smaller one only from four on, so it is certainly there. */
+	private fan(again = false) {
+		const many = this.others || this.want.size > 1, s = this.pubs.get('video')?.pc.getSenders()[1]
+		const set = () => { const x = this.pubs.get('video')?.pc.getSenders()[1]; if (x && !spread(x, this.wide)) tune(x, 'video', 1) }
+		if (s && (again || many !== this.wide)) {
+			clearTimeout(this.fold); this.wide = many
+			// The small ones stop later than they are needed: whoever still watches one first has to change over.
+			if (many || again) set(); else this.fold = window.setTimeout(set, 6000)
+		}
+		this.subs.forEach((x, id) => { if (id.startsWith('video')) this.pick(x) })
+	}
+	crowd(on: boolean) { if (on !== this.others) { this.others = on; this.fan() } }
+	size(sid: string, n: Size) { if (this.sizes.get(sid) !== n) { this.sizes.set(sid, n); const x = this.subs.get('video' + sid); if (x) this.pick(x) } }
+	private pick(x: Sub) {
+		const n = this.sizes.get(x.sid) ?? 1, size: Size = n && this.want.size < 3 ? 3 : n && x.least && Date.now() - x.leastAt! < 45000 ? Math.max(n, x.least) as Size : n, to = this.toRemote.get(x.sid)
+		if (x.size === size || !to || x.pc.connectionState !== 'connected') return
+		x.size = size; x.since = Date.now()
+		// The voice keeps coming in any case; only the picture rests while nobody sees it.
+		this.to(to, { type: 'selectStream', roomType: 'video', sid: x.streamId, payload: size ? { video: true, substream: size - 1, temporal: size === 1 ? 1 : 2 } : { video: false } })
 	}
 
 	/** Ask for streams that are still missing; a publisher may simply have been slower than we were. */
 	private nudge() {
 		for (const sid of this.want) this.ask(sid, 'video')
+		this.subs.forEach((x, id) => { if (id.startsWith('video') && x.size) void this.look(x) })
+	}
+
+	/** A picture that should come and does not: a busy or weak device leaves out the small sizes, and the server never offers a larger one by itself. */
+	private async look(x: Sub) {
+		if (x.pc.connectionState !== 'connected' || Date.now() - x.since! < 2200) return
+		let bytes = 0
+		try { for (const s of (await x.pc.getStats()).values()) if (s.type === 'inbound-rtp' && s.kind === 'video') bytes += s.bytesReceived ?? 0 } catch { return }
+		const still = bytes === x.bytes; x.bytes = bytes
+		if (this.closed || !this.sizes.get(x.sid) || this.subs.get('video' + x.sid) !== x) return
+		if (!still) { x.tries = 0; if (x.least && Date.now() - x.leastAt! > 45000) { x.least = undefined; this.pick(x) } return }
+		x.tries = (x.tries ?? 0) + 1
+		if (x.size! < 3) { x.least = (x.size! + 1) as Size; x.leastAt = Date.now(); this.pick(x) }
+		else if (x.tries < 3 || x.tries % 8 === 0) { x.size = undefined; this.pick(x) }
+		// Taking it anew also interrupts the voice for a moment, so that happens once and not again for a long time: the camera itself may stand still.
+		else if (x.tries === 3 && Date.now() - (this.renewed.get(x.sid) ?? -1e9) > 600000) { this.renewed.set(x.sid, Date.now()); this.ask(x.sid, 'video', true) }
 	}
 
 	private ask(sid: string, lane: Lane, force = false) {
@@ -150,6 +193,7 @@ export class Sfu implements Transport {
 		pc.ontrack = (e) => { target.addTrack(e.track); this.onChange() }
 		pc.onicecandidate = (e) => { if (e.candidate) this.to(from, { type: 'candidate', roomType: lane, sid: d.sid, payload: { candidate: e.candidate.toJSON() } }) }
 		pc.onconnectionstatechange = () => {
+			if (lane === 'video' && pc.connectionState === 'connected') this.pick(sub)
 			if (lane === 'video') { r.ready = pc.connectionState === 'connected'; r.failed = pc.connectionState === 'failed' }
 			if (pc.connectionState === 'failed') this.ask(sid, lane, true)
 			this.onChange()
@@ -170,7 +214,7 @@ export class Sfu implements Transport {
 	private unsub(sid: string) {
 		this.unscreen(sid)
 		this.subs.get('video' + sid)?.pc.close(); this.subs.delete('video' + sid)
-		this.remotes.delete(sid); this.asked.delete('video' + sid)
+		this.remotes.delete(sid); this.sizes.delete(sid); this.asked.delete('video' + sid)
 		this.onChange()
 	}
 
@@ -182,7 +226,7 @@ export class Sfu implements Transport {
 
 	close() {
 		this.closed = true
-		clearInterval(this.timer)
+		clearInterval(this.timer); clearTimeout(this.fold)
 		this.tx({ type: 'bye', bye: {} })
 		this.ws?.close()
 		this.pubs.forEach((p) => p.pc.close()); this.subs.forEach((s) => s.pc.close())

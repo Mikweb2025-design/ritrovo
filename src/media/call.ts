@@ -8,7 +8,7 @@ import { Rewind } from './rewind'
 import { Film, type Show } from './record'
 import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
-import type { Transport } from './transport'
+import { sizeFor, type Size, type Transport } from './transport'
 import { loadPrefs, savePrefs, capture, audio, hush, ears, meter } from './devices'
 export * from './devices'
 
@@ -389,7 +389,34 @@ export class Call {
 		window.setTimeout(() => { this.flyers = this.flyers.filter((x) => x !== f); this.conn.emit() }, 3200)
 	}
 
+	/** Every place that shows somebody says how many pixels high it does; the largest one counts. */
+	private seen = new Map<string, Map<unknown, number>>()
+	private calm = new Map<string, number>()
+	watch(sid: string, by: unknown, px: number | null) {
+		const m = this.seen.get(sid) ?? new Map<unknown, number>()
+		if (px === null) m.delete(by); else m.set(by, px)
+		this.seen.set(sid, m)
+	}
+	/** Asks for the size that fits. More at once, less only after two quiet seconds, so that a changing layout does not make pictures jump. */
+	private sizes() {
+		const t = this.transport
+		if (!t?.size) return
+		t.crowd?.(!!this.conn.cast)
+		for (const sid of t.remotes.keys()) {
+			const seen = this.seen.get(sid), px = seen?.size ? Math.max(...seen.values()) : 200
+			const dark = this.conn.sessions.find((s) => s.sid === sid)?.cam === false // nothing to see, whoever asks
+			let want: Size = dark ? 0 : sizeFor(this.recorder ? Math.max(px, 300) : px)
+			const now = this.asked.get(sid) ?? 1
+			if (want < now) { const since = this.calm.get(sid) ?? Date.now(); this.calm.set(sid, since); if (Date.now() - since < 2000) want = now } else this.calm.delete(sid)
+			if (want !== now || !this.asked.has(sid)) { this.calm.delete(sid); this.asked.set(sid, want) }
+			t.size(sid, want)
+		}
+		for (const sid of this.asked.keys()) if (!t.remotes.has(sid)) { this.asked.delete(sid); this.calm.delete(sid) }
+	}
+	private asked = new Map<string, Size>()
+
 	private listen() {
+		if (this.beat % 3 === 0) this.sizes()
 		const d = dresser(this.cam)
 		if (d) d.enough = this.transport?.kind === 'server' || (this.transport?.remotes.size ?? 0) < 2 ? 720 : 360
 		if (d) d.voice = Math.min(1, (this.levels.get(this.conn.sid) ?? 0) * 2)
@@ -421,12 +448,14 @@ export class Call {
 		}
 		if (!write && this.scribe) { this.scribe.stop(); this.scribe = null }
 		let top = '', max = 0.09
+		const marks = new Map<string, HTMLElement[]>()
+		document.querySelectorAll<HTMLElement>('[data-voice]').forEach((el) => { const l = marks.get(el.dataset.voice!); if (l) l.push(el); else marks.set(el.dataset.voice!, [el]) })
 		for (const [sid, m] of this.meters) {
 			const muted = sid === this.conn.sid ? !this.mic?.enabled : this.conn.sessions.find((s) => s.sid === sid)?.mic === false
 			const v = muted ? 0 : m.level()
 			this.levels.set(sid, v)
 			// Silence is written once and then left alone.
-			document.querySelectorAll<HTMLElement>(`[data-voice="${sid}"]`).forEach((el) => { const to = v < 0.05 ? '0' : v.toFixed(1); if (el.style.getPropertyValue('--v') !== to) el.style.setProperty('--v', to) })
+			marks.get(sid)?.forEach((el) => { const to = v < 0.05 ? '0' : v.toFixed(1); if (el.style.getPropertyValue('--v') !== to) el.style.setProperty('--v', to) })
 			if (v > max) { max = v; top = sid }
 		}
 		this.scribe?.tick(this.hold ? null : this.mic, this.levels.get(this.conn.sid) ?? 0)

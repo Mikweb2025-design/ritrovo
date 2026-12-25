@@ -30,7 +30,7 @@ class Notifier {
 			$n->setApp(Application::APP_ID)->setUser($uid)->setDateTime(new \DateTime())
 				->setObject($object, $objectId !== '' ? $objectId : $room['token'])
 				->setSubject($subject, ['token' => $room['token'], 'room' => $room['name']] + $params);
-			if (method_exists($n, 'setPriorityNotification') && in_array($subject, ['call', 'topic', 'horn'], true)) {
+			if (method_exists($n, 'setPriorityNotification') && in_array($subject, ['call', 'topic', 'horn', 'raven'], true)) {
 				try {
 					$n->setPriorityNotification(true);
 				} catch (\Throwable) {
@@ -52,7 +52,7 @@ class Notifier {
 		}
 		try {
 			$p = $this->manager->prepare($n, $this->l10n->getUserLanguage($this->users->get($uid)));
-			$call = in_array($subject, ['call', 'horn', 'topic'], true);
+			$call = in_array($subject, ['call', 'horn', 'topic', 'raven'], true);
 			$this->pusher->later($uid, ['title' => $p->getParsedSubject(), 'body' => $p->getParsedMessage(), 'url' => $p->getLink(), 'tag' => ($call ? 'call-' : 'chat-') . $room['token'], 'call' => $call]);
 		} catch (\Throwable) {
 			// the notification itself is there

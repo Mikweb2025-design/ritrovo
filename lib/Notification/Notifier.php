@@ -47,6 +47,12 @@ class Notifier implements INotifier {
 		[$subject, $message, $label, $target] = match ($n->getSubject()) {
 			'call' => [$l->t('%1$s is calling in %2$s', [$who, $room]), '', $l->t('Join'), $call],
 			'horn' => [$l->t('%1$s needs you in %2$s', [$who, $room]), (string)($p['why'] ?? ''), $l->t('Join now'), $call],
+			'raven' => [match ($p['kind'] ?? '') {
+				'name' => $l->t('Your raven calls: %1$s speaks of you in %2$s', [$who, $room]),
+				'word' => $l->t('Your raven calls: they speak of “%1$s” in %2$s', [$p['hit'] ?? '', $room]),
+				'topic' => $l->t('Your raven calls: your topic begins in %s', [$room]),
+				default => $l->t('Your raven calls: a decision in %s', [$room]),
+			}, (string)($p['text'] ?? ''), $l->t('Join now'), $call],
 			'topic' => [$l->t('Your topic is up: %s', [$p['title'] ?? '']), $l->t('You asked to be called in %s.', [$room]), $l->t('Join now'), $call],
 			'topic_soon' => [$min > 0 ? $l->n('Your topic starts in about %n minute', 'Your topic starts in about %n minutes', $min) : $l->t('Your topic is next'),
 				(string)($p['title'] ?? '') . ' · ' . $room, $l->t('Open'), $link],
