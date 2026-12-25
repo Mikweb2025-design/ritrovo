@@ -36,13 +36,14 @@ function Front({ m, conn, none }: { m: Message, conn: RoomConn, none: () => void
 	useEffect(() => {
 		if (src) return
 		let on = true
-		const self = () => { if (!on) return; readable(m) && (m.meta?.size ?? 0) < 4e6 ? setOwn(true) : none() }
+		// A server that has never drawn this file can take long; a small one is quicker drawn here.
+		const light = readable(m) && (m.meta?.size ?? 0) < 4e6, self = () => { if (!on) return; light ? setOwn(true) : none() }
 		const o = new IntersectionObserver((e) => {
 			if (!e.some((x) => x.isIntersecting)) return
 			o.disconnect()
 			if (!drawn(k)) return self()
 			// The tiny pictures some files carry inside are no use here.
-			inLine(() => box.current, () => conn.fetch(`/files/${m.id}/preview`, AbortSignal.timeout(15000)).then((r) => r.blob()), 'papers').then(async (b) => { const i = await createImageBitmap(b), w = i.width; i.close(); if (w < 300) throw new Error('small'); const u = conn.local.get(m.id) ?? URL.createObjectURL(b); conn.local.set(m.id, u); if (on) setSrc(u) }).catch(self)
+			inLine(() => box.current, () => conn.fetch(`/files/${m.id}/preview`, AbortSignal.timeout(light ? 3000 : 15000)).then((r) => r.blob()), 'papers').then(async (b) => { const i = await createImageBitmap(b), w = i.width; i.close(); if (w < 300) throw new Error('small'); const u = conn.local.get(m.id) ?? URL.createObjectURL(b); conn.local.set(m.id, u); if (on) setSrc(u) }).catch(self)
 		}, { root: box.current?.closest('.log, .scroll') ?? null, rootMargin: '500px' })
 		o.observe(box.current!)
 		return () => { on = false; o.disconnect() }

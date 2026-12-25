@@ -1,4 +1,4 @@
-import{a as ue,s as j,y as at,c as Ze,ac as nt,l as _e,t as C,b as $,I as Be,$ as ot,M as it,j as st,n as rt,q as Ge}from"./app-VXAIzyYj.mjs";import{b as lt}from"./voice-CkGN7RCC.mjs";import{f as ct}from"./roomview-ZTtrW61V.mjs";import"./look-C7sVjwI3.mjs";import"./gl-0TQzkBH9.mjs";const xe=["#d8c39a","#2b2230","#a8322a","#c98a2b","#2f5b6e","#5c7a45","#7a4a78","#e6b84a","#7c5533","#e9d2ae","#8fa9a6","#c56b45","#8c1622"],N=640,B=860,ft=`#version 300 es
+import{a as ue,s as j,y as at,c as Ze,ac as nt,l as _e,t as C,b as $,I as Be,$ as ot,M as it,j as st,n as rt,q as Ge}from"./app-DOp_lu1z.mjs";import{b as lt}from"./voice-DdyIt29N.mjs";import{f as ct}from"./roomview-CfQZnuIt.mjs";import"./look-BvhwVZ3v.mjs";import"./gl-0TQzkBH9.mjs";const xe=["#d8c39a","#2b2230","#a8322a","#c98a2b","#2f5b6e","#5c7a45","#7a4a78","#e6b84a","#7c5533","#e9d2ae","#8fa9a6","#c56b45","#8c1622"],N=640,B=860,ft=`#version 300 es
 precision highp float;
 uniform vec2 res, strip; uniform float time, cam, front, zoom, glow; uniform vec3 inks[13]; uniform sampler2D img; out vec4 o;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

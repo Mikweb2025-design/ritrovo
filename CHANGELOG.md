@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1 – 2026-12-25
+
+- Faster: when the server takes long to draw the first page of a document, the browser draws it after three seconds instead of fifteen
+
 ## 0.25.0 – 2026-12-25
 
 - New in the chat: **documents show what is in them.** PDF, Word, Excel, PowerPoint, OpenDocument, CSV, Markdown and plain text appear with their first page instead of a bare name

@@ -1,4 +1,4 @@
-import{s as E,a as y,b as t,I as P,t as a,f as N,B as L,y as S,n as z,E as G,$ as R,c as M}from"./app-VXAIzyYj.mjs";import{c as U}from"./incall-ChXyVSVk.mjs";import{s as O,a as H}from"./gl-0TQzkBH9.mjs";import{u as F}from"./keys-MGil-8Tu.mjs";import"./roomview-ZTtrW61V.mjs";import"./look-C7sVjwI3.mjs";import"./voice-CkGN7RCC.mjs";import"./rites-DfsVmoYg.mjs";const A=10,V=`#version 300 es
+import{s as E,a as y,b as t,I as P,t as a,f as N,B as L,y as S,n as z,E as G,$ as R,c as M}from"./app-DOp_lu1z.mjs";import{c as U}from"./incall-Ai8PljAz.mjs";import{s as O,a as H}from"./gl-0TQzkBH9.mjs";import{u as F}from"./keys-BK3h3EUJ.mjs";import"./roomview-CfQZnuIt.mjs";import"./look-BvhwVZ3v.mjs";import"./voice-DdyIt29N.mjs";import"./rites-CkXKRvu0.mjs";const A=10,V=`#version 300 es
 precision highp float;
 uniform vec3 res; uniform float time, n, apart, mist, gold, flash; uniform float lit[${A}]; uniform sampler2D faces;
 out vec4 o;
