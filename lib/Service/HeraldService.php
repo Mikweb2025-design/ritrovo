@@ -164,10 +164,15 @@ class HeraldService {
 			throw new Refused('empty', 400);
 		}
 		$ids = [];
+		$under = 0;
 		foreach ($to as $who) {
 			$row = ['room_id' => $room['id'], 'call_id' => $call['id'], 'who' => $who];
-			$this->db->insertNew('rtv_scrolls', $row + ['created_at' => time(), 'code' => $this->random->generate(32, ISecureRandom::CHAR_ALPHANUMERIC), 'by_uid' => (string)$by->uid, 'given' => '{}']);
+			$new = $this->db->insertNew('rtv_scrolls', $row + ['created_at' => time(), 'code' => $this->random->generate(32, ISecureRandom::CHAR_ALPHANUMERIC), 'by_uid' => (string)$by->uid, 'given' => '{}']);
 			$s = $this->db->one('rtv_scrolls', $row);
+			if (!$new && ($s['post'] ?? '') === 'wait' && $s['done_at'] === 0) {
+				$under++; // somebody else has just sent it on its way
+				continue;
+			}
 			if ($s !== null && ($s['done_at'] === 0 || self::more($s, array_filter($tasks, fn ($m) => $m['assignee'] === $who), $call))) {
 				$this->db->update('rtv_scrolls', ['done_at' => 0, 'by_uid' => (string)$by->uid, 'post' => 'wait'], ['id' => $s['id']]);
 				$ids[] = $s['id'];
@@ -182,7 +187,7 @@ class HeraldService {
 			$bad += (int)!$this->deliver($id);
 		}
 		$this->db->bump($room['id']);
-		return ['sent' => count($ids) - $bad, 'unsent' => $bad];
+		return ['sent' => count($ids) + $under - $bad, 'unsent' => $bad];
 	}
 
 	public function deliver(int $id): bool {

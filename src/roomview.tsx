@@ -147,13 +147,25 @@ export function Transcript({ conn, s, live }: { conn: RoomConn, s: State, live?:
 	const now = live ? live.captions.filter((c) => !x.lines.some((l) => l.id === c.id) && conn.now() - c.at < 12) : []
 	const reading = useReading([...x.lines.slice(-60), ...now.map((c) => ({ ...c, key: c.sid + c.n }))] as Readable[], read, asker(conn, s.speech), s.speech.ai)
 	const shown = (l: Line) => reading({ ...l, key: 'l' + l.id })
-	useLayoutEffect(() => { if (live && box.current) box.current.scrollTop = box.current.scrollHeight }, [x.lines.length, now.map((c) => c.body).join()])
+	// During a call it follows the talk, unless somebody went up to read, is searching or puts a line right.
+	const pane = useRef<HTMLElement | null>(null), stick = useRef(true)
+	useLayoutEffect(() => {
+		if (!live) return
+		let p = box.current?.parentElement ?? null
+		while (p && !/auto|scroll/.test(getComputedStyle(p).overflowY)) p = p.parentElement
+		if (!p) return
+		pane.current = p
+		const l = p, f = () => { stick.current = l.scrollHeight - l.scrollTop - l.clientHeight < 90 }
+		l.addEventListener('scroll', f, { passive: true }); return () => l.removeEventListener('scroll', f)
+	}, [!live])
+	const last = x.lines[x.lines.length - 1]
+	useLayoutEffect(() => { if (pane.current && stick.current && !q && !fix) pane.current.scrollTop = pane.current.scrollHeight }, [last?.id, last?.body, x.lines.length, now.map((c) => c.body).join()])
 	return <div class="rtv-said">
 		{conn.member && x.ai && <Ask conn={conn} />}
 		<Reads s={s} read={read} set={setRead} speak={!!live} />
 		{x.lines.length > 5 && <input type="search" value={q} placeholder={t('Search in what was said')} aria-label={t('Search in what was said')} onInput={(e) => setQ(e.currentTarget.value)} />}
 		{x.lines.length === 0 && now.length === 0 && <p class="none">{x.waiting ? t('Being written down …') : t('Nothing was said yet.')}</p>}
-		<ol ref={box}>{lines.map((l, i) => { const same = lines[i - 1]?.actor === l.actor && l.at - lines[i - 1].at < 60; return <li key={l.id} class={same ? 'same' : ''}>{!same && <><Avatar id={l.actor} name={l.name} size={28} /><header><b>{l.name}</b><time>{time(l.at)}</time></header></>}{fix === l.id ? <form onSubmit={(e) => { e.preventDefault(); attempt(() => conn.act('PUT', `/lines/${l.id}`, { body: text })); setFix(0) }}><input ref={focus} value={text} aria-label={t('What was really said')} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFix(0) }} /><button class="rtv-ib" aria-label={t('Save')}><Icon name="check" /></button></form>
+		<ol ref={box}>{lines.map((l, i) => { const same = lines[i - 1]?.actor === l.actor && l.at - lines[i - 1].at < 60; return <li key={l.id} class={same ? 'same' : ''}>{!same && <><Avatar id={l.actor} name={l.name} size={28} /><header><b>{l.name}</b><time>{time(l.at)}</time></header></>}{fix === l.id ? <form onSubmit={(e) => { e.preventDefault(); void attempt(async () => { await conn.act('PUT', `/lines/${l.id}`, { body: text }); setFix(0) }) }}><input ref={focus} value={text} aria-label={t('What was really said')} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFix(0) }} /><button class="rtv-ib" aria-label={t('Save')}><Icon name="check" /></button></form>
 			: <p dir="auto">{shown(l) || l.body}{shown(l) && <small>{l.body}</small>}{(l.actor === s.me.id || conn.moderator) && <button class="fix" aria-label={t('Put it right')} title={t('Put it right')} onClick={() => { setFix(l.id); setText(l.body) }}><Icon name="edit" /></button>}</p>}</li> })}
 			{!q && now.map((c) => { const p = conn.sessions.find((y) => y.sid === c.sid); return <li key={c.sid + c.n} class="now"><Avatar id={p?.actor ?? ''} name={p?.name ?? ''} size={28} /><header><b>{p?.name}</b></header><p dir="auto">{reading({ ...c, key: c.sid + c.n }) || c.body}{!c.end && ' …'}</p></li> })}</ol>
 		{x.waiting > 0 && x.lines.length > 0 && <p class="none">{t('Being written down …')}</p>}

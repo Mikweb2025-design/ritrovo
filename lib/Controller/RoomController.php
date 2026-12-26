@@ -130,7 +130,7 @@ class RoomController extends Base {
 					throw new Refused('bad_password');
 				}
 			}
-			$name = $user !== null ? $user->getDisplayName() : RoomService::clean($name, 60);
+			$name = $user !== null ? mb_substr($user->getDisplayName(), 0, 120) : RoomService::clean($name, 60);
 			if ($name === '') {
 				throw new Refused('name_missing', 400);
 			}
@@ -290,6 +290,7 @@ class RoomController extends Base {
 			'realm' => ['can' => $this->realm->able(), 'places' => RealmService::places($heard)],
 			'messages' => $this->rooms->messages($room, 120),
 			'lastId' => $last['id'] ?? 0,
+			'changed' => $me->isMember() ? $this->db->one('rtv_messages', ['room_id' => $room['id']], 'changed_ms', true)['changed_ms'] ?? 0 : 0,
 		];
 		if (($out['cast']['seat'] ?? false) && $out['call'] !== null) {
 			$out['call'] = ['grail' => null, 'seal' => null, 'horns' => [], 'ravens' => [], 'joust' => null, 'knight' => null, 'mirror' => null, 'quests' => null] + $out['call']; // for those at the table
@@ -452,6 +453,7 @@ class RoomController extends Base {
 				throw new Refused('not_yours');
 			}
 			$this->db->update('rtv_messages', ['body' => $body, 'edited_at' => time()], ['id' => $id]);
+			$this->db->touch($id);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -467,6 +469,7 @@ class RoomController extends Base {
 			}
 			$this->db->update('rtv_messages', ['body' => '', 'meta' => '', 'deleted' => 1, 'wants' => 0], ['id' => $id]);
 			$this->db->update('rtv_messages', ['pinned' => 0], ['id' => $id]);
+			$this->db->touch($m['thread_id'] ?: $id);
 			$this->db->delete('rtv_reacts', ['message_id' => $id]);
 			$this->db->delete('rtv_coins', ['message_id' => $id]);
 			$this->db->delete('rtv_stars', ['message_id' => $id]);
@@ -490,6 +493,7 @@ class RoomController extends Base {
 			if ($this->db->delete('rtv_reacts', $w) === 0) {
 				$this->db->insertNew('rtv_reacts', $w + ['room_id' => $room['id']]);
 			}
+			$this->db->touch($id);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -544,6 +548,7 @@ class RoomController extends Base {
 				if ($this->db->update('rtv_messages', ['meta' => json_encode($meta, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)], ['id' => $id, 'deleted' => 0]) === 0) {
 					throw new Refused('not_found', 404);
 				}
+				$this->db->touch($id);
 				$this->db->bump($room['id']);
 			}
 			return ['words' => $meta['words']];
@@ -557,8 +562,8 @@ class RoomController extends Base {
 
 	/** @return array{0:array,1:\OCP\Files\File} */
 	private function sharedFile(string $token, int $id): array {
-		[$room] = $this->access->enter($token);
-		$m = $this->access->owned('rtv_messages', $id, $room);
+		[$room, $me] = $this->access->enter($token);
+		$m = $this->access->reads($room, $me, $this->access->owned('rtv_messages', $id, $room));
 		$meta = json_decode($m['meta'], true) ?: [];
 		if ($m['kind'] !== 'file' || $m['deleted'] || empty($meta['fileId'])) {
 			throw new Refused('not_found', 404);
@@ -629,6 +634,14 @@ class RoomController extends Base {
 			}
 			if ($set) {
 				$this->db->update('rtv_rooms', $set, ['id' => $room['id']]);
+				if (($set['guests'] ?? 1) === 0 && $room['guests'] === 1) {
+					// The door is shut: whoever came in through it goes, also from the call.
+					$in = $this->rooms->memberIds($room);
+					$out = array_column(array_filter($this->db->all('rtv_sessions', ['room_id' => $room['id']]), fn ($s) => !in_array($s['actor'], $in, true)), 'id');
+					if ($out) {
+						$this->meetings->expel($room, ['id' => $out]);
+					}
+				}
 				$this->db->bump($room['id']);
 			}
 		});
@@ -687,6 +700,7 @@ class RoomController extends Base {
 				$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
 			}
 			if ($new) {
+				$this->rooms->parted($room['id'], [], $new);
 				$this->rooms->system($room, $me, 'added', ['names' => array_map(fn ($u) => $this->rooms->name($u), array_slice($new, 0, 20)), 'count' => count($new)]);
 				$this->notifier->send($new, 'added', $room, ['by' => $me->uid], 'invite');
 				$this->rooms->invite($room, (string)$me->uid, $new, []);

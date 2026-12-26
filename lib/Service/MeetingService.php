@@ -121,14 +121,22 @@ class MeetingService {
 			foreach ($all ? array_unique(array_column($in, 'grp')) : [] as $g) {
 				$this->media->parted($this->media->place($room['token'], $g));
 			}
+			$by = [];
 			foreach ($all ? [] : $in as $s) {
-				$this->media->parted($this->media->place($room['token'], $s['grp']), $s['sid']);
+				$by[$s['grp']][] = $s['sid'];
+			}
+			foreach ($by as $g => $sids) { // one letter for each table, however many leave it
+				$this->media->parted($this->media->place($room['token'], $g), ...$sids);
 			}
 		} catch (\Exception $e) { // it does not answer, then it would not answer for the next one either
 			$this->logger->warning('Round Table: the media server did not let somebody go', ['app' => 'roundtable', 'exception' => $e]);
 		}
 		foreach ($in as $s) {
-			$all ? $this->freeStatus($s['actor']) : $this->leftCall($room, $s['actor']);
+			$this->freeStatus($s['actor']);
+		}
+		if ($in && !$all) {
+			$this->endIfEmpty($room);
+			$this->db->bump($room['id']);
 		}
 	}
 
@@ -302,15 +310,20 @@ class MeetingService {
 		$empty = $end === $room['starts_at'];
 		if ($empty) {
 			$end = $room['starts_at'] + Shrink::MIN_MINUTES * 60;
-			$this->notifier->send([$room['owner']], 'dissolved', $room, [], 'invite');
 		}
 		$end = min($end, $room['planned_end']);
 		if ($end === $room['ends_at']) {
+			if ($empty && !$this->notifier->told($room['owner'], 'dissolved', $room, 'invite')) { // it was as short as it can be already
+				$this->notifier->send([$room['owner']], 'dissolved', $room, [], 'invite');
+			}
 			return;
 		}
 		$saved = intdiv($room['planned_end'] - $end, 60);
 		if ($this->db->update('rtv_rooms', ['ends_at' => $end, 'saved_min' => $saved], ['id' => $room['id'], 'ends_at' => $room['ends_at']]) !== 1) {
 			return; // somebody else is just doing it
+		}
+		if ($empty) {
+			$this->notifier->send([$room['owner']], 'dissolved', $room, [], 'invite');
 		}
 		$ok = $this->calendar->change($room, $end);
 		$this->rooms->system($room, $actor, 'reshaped', ['minutes' => intdiv($end - $room['starts_at'], 60), 'before' => intdiv($room['ends_at'] - $room['starts_at'], 60), 'calendar' => $ok]);
@@ -318,7 +331,9 @@ class MeetingService {
 
 	public function cancel(array $room, Actor $actor): void {
 		$planned = intdiv($room['planned_end'] - $room['starts_at'], 60);
-		$this->db->update('rtv_rooms', ['state' => 'cancelled', 'saved_min' => max(0, $planned)], ['id' => $room['id']]);
+		if ($this->db->update('rtv_rooms', ['state' => 'cancelled', 'saved_min' => max(0, $planned)], ['id' => $room['id'], 'state' => 'open']) !== 1) {
+			return; // it is off already, and everybody knows
+		}
 		$this->calendar->change($room, null, true);
 		$this->rooms->system($room, $actor, 'cancelled', ['minutes' => $planned]);
 		$this->notifier->withdraw($room, 'invite');

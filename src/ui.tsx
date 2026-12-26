@@ -149,12 +149,16 @@ export const stale = () => t('This part could not be loaded. Reload the page, Ro
 /** Says so when an invitation did not leave; the people list has the links to send by hand. */
 export const unsent = (many = 0) => { if (many) toast(n('%n mail could not be sent. Copy the link under “People” and send it yourself.', '%n mails could not be sent. Copy the links under “People” and send them yourself.', many)) }
 
+let lying = 0
+/** Something lies on top that Escape puts away first. */
+export const covered = () => lying > 0
+
 /** Escape puts away what lies on top of the call, unless a window or a field that is being filled in is meant. */
 export function useEscape(on: boolean, f: () => void) {
 	const now = useRef(f); now.current = f
 	useEffect(() => {
 		if (!on) return
 		const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && !(e.target as HTMLInputElement).value) { e.preventDefault(); now.current() } }
-		document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k)
+		document.addEventListener('keydown', k); lying++; return () => { lying--; document.removeEventListener('keydown', k) }
 	}, [on])
 }

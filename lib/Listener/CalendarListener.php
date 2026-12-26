@@ -129,13 +129,18 @@ class CalendarListener implements IEventListener {
 		}
 		$this->outside->replies($room, $e->select('ATTENDEE'));
 		$known = $this->rooms->memberIds($room);
-		$new = [];
+		$gone = $this->rooms->parted($room['id'], []);
+		$new = $listed = [];
 		foreach ($e->select('ATTENDEE') as $a) {
 			foreach ($this->users->getByEmail(preg_replace('/^mailto:/i', '', (string)$a) ?? '') as $u) {
-				if (!in_array($u->getUID(), $known, true) && !in_array($u->getUID(), $new, true)) {
+				$listed[] = $u->getUID();
+				if (!in_array($u->getUID(), $gone, true) && !in_array($u->getUID(), $known, true) && !in_array($u->getUID(), $new, true)) {
 					$new[] = $u->getUID();
 				}
 			}
+		}
+		if ($off = array_diff($gone, $listed)) {
+			$this->rooms->parted($room['id'], [], $off); // off the list there as well: whoever is invited anew from now on is meant
 		}
 		foreach ($new as $uid) {
 			$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);

@@ -40,10 +40,13 @@ export const renew = () => (asking ??= (async () => {
 	return true
 })().catch(() => false).finally(() => { asking = null }))
 
-export function boot(): { token: string, uid: string | null, name: string, herald?: boolean, chat?: boolean, max?: number, chats?: { chats: import('./types').Talk[], unread: number, asks?: number } | null, state?: import('./types').State, home?: { from: number, data: import('./types').Home } } {
+type Boot = { token: string, uid: string | null, name: string, herald?: boolean, chat?: boolean, max?: number, chats?: { chats: import('./types').Talk[], unread: number, asks?: number } | null, state?: import('./types').State, home?: { from: number, data: import('./types').Home } }
+/** What came with the page. Every address asks for it, so it is read only once. */
+let booted: Boot | null = null
+export function boot(): Boot {
 	const el = document.getElementById('initial-state-roundtable-boot') as HTMLInputElement | null
 	try {
-		return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(el!.value), (c) => c.charCodeAt(0))))
+		return booted ??= JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(el!.value), (c) => c.charCodeAt(0))))
 	} catch {
 		return { token: '', uid: null, name: '' }
 	}

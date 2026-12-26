@@ -153,6 +153,7 @@ class MeetingController extends Base {
 	public function round(string $token, string $question = '', bool $sky = false): JSONResponse {
 		return $this->answer(function () use ($token, $question, $sky): void {
 			[$room, $me] = $this->access->member($token);
+			$this->meetings->steers($room, $me);
 			$question = RoomService::clean($question, 250);
 			if ($question === '' || $this->db->count('rtv_rounds', ['room_id' => $room['id'], 'state' => 'open']) > 0) {
 				throw new Refused('round_running', 409);
@@ -161,7 +162,11 @@ class MeetingController extends Base {
 			if ($sky && ($call === null || (string)($call['grps'] ?? '') !== '')) {
 				throw new Refused('not_now', 409); // lanterns need everybody at one table
 			}
-			$this->db->insert('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0, 'question' => $question, 'sky' => (int)$sky, 'state' => 'open', 'actor' => $me->id, 'created_at' => time()]);
+			$id = $this->db->insert('rtv_rounds', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0, 'question' => $question, 'sky' => (int)$sky, 'state' => 'open', 'actor' => $me->id, 'created_at' => time()]);
+			if (($this->db->one('rtv_rounds', ['room_id' => $room['id'], 'state' => 'open'])['id'] ?? $id) < $id) { // two at the same moment: the first one counts
+				$this->db->delete('rtv_rounds', ['id' => $id]);
+				throw new Refused('round_running', 409);
+			}
 			$this->db->bump($room['id']);
 		});
 	}

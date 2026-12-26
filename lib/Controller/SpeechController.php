@@ -94,6 +94,7 @@ class SpeechController extends Base {
 				&& (!$this->cast->live($room) || $line['call_id'] !== ($this->meetings->call($room)['id'] ?? 0) || $line['at'] < $room['cast_on'])) {
 				throw new Refused('not_found', 404); // an audience reads what is said to it, nothing else
 			}
+			$this->access->hears($room, $me, $line['call_id']);
 			return ['body' => $this->speech->translate($line, $me, $to, $room['owner'])];
 		});
 	}
@@ -160,9 +161,11 @@ class SpeechController extends Base {
 	}
 
 	#[PublicPage]
+	#[AnonRateLimit(limit: 60, period: 60)]
 	public function replay(string $token, int $id): JSONResponse {
 		return $this->answer(function () use ($token, $id): array {
-			[$room] = $this->access->enter($token);
+			[$room, $me] = $this->access->enter($token);
+			$this->access->hears($room, $me, $id);
 			return $this->speech->replay($room, $id);
 		});
 	}

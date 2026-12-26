@@ -30,6 +30,7 @@ export class Sfu implements Transport {
 	private asked = new Map<string, number>()
 	private timer = 0
 	private fails = 0
+	private dark = 0 // the same for the shared screen alone: it must not take the voice with it
 	/** Something really went through. */
 	proven = false
 	private sharing = new Set<string>()
@@ -46,12 +47,12 @@ export class Sfu implements Transport {
 			this.ws.onmessage = (e) => {
 				const m = JSON.parse(e.data)
 				if (m.type === 'error' && this.joined) return // one request refused, nudge() asks again
-				if (m.type === 'error' || m.type === 'bye') { clearTimeout(giveUp); fail(new Error(m.error?.code ?? 'bye')); return }
+				if (m.type === 'error' || m.type === 'bye') { clearTimeout(giveUp); fail(new Error(m.error?.code ?? 'bye')); if (!this.joined) this.close(); return }
 				if (m.type === 'hello') { this.own = m.hello.sessionid; this.tx({ type: 'room', room: { roomid: this.info.room, sessionid: this.sid } }) }
 				if (m.type === 'room' && !this.joined) { 
 					this.joined = true
 					// Sending is only allowed to those the server counts as in the call, so first enter, then publish.
-					this.entered().then(() => { clearTimeout(giveUp); this.inside = true; if (!this.silent) this.publish('video'); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.nudge() }, (e) => { clearTimeout(giveUp); fail(e); this.close() })
+					this.entered().then(() => { clearTimeout(giveUp); if (this.closed) return; this.inside = true; if (!this.silent) this.publish('video'); this.timer = window.setInterval(() => this.nudge(), 2500); ok(); this.nudge() }, (e) => { clearTimeout(giveUp); fail(e); this.close() })
 				}
 				if (m.type === 'event') this.event(m.event)
 				if (m.type === 'message') this.message(m.message.sender.sessionid, m.message.data)
@@ -88,11 +89,17 @@ export class Sfu implements Transport {
 		} else pc.addTransceiver(this.tracks.screen!, { direction: 'sendonly' })
 		pc.onicecandidate = (e) => { if (e.candidate) this.to(this.own, { type: 'candidate', roomType: lane, payload: { candidate: e.candidate.toJSON() }, to: this.own }) }
 		pc.onconnectionstatechange = () => {
-			if (pc.connectionState === 'connected') { this.fails = 0; this.proven = true; pc.getSenders().forEach((s, i) => { if (lane === 'screen' || !i) tune(s, lane === 'screen' ? 'screen' : 'audio', 1) }); if (lane === 'video') this.fan(true); this.send({ k: 'pub', lane }) }
+			if (pc.connectionState === 'connected') { if (lane === 'screen') this.dark = 0; else this.fails = 0; this.proven = true; pc.getSenders().forEach((s, i) => { if (lane === 'screen' || !i) tune(s, lane === 'screen' ? 'screen' : 'audio', 1) }); if (lane === 'video') this.fan(true); this.send({ k: 'pub', lane }) }
 			// Another network: the socket may look alive for minutes and is not.
-			if (pc.connectionState === 'failed' && !this.closed && this.pubs.get(lane) === pub && ++this.fails > FAILS) { this.onLost(); return }
-			if (pc.connectionState === 'failed' && !this.closed && this.pubs.get(lane) === pub) window.setTimeout(() => { if (!this.closed && this.pubs.get(lane) === pub) this.publish(lane) }, 1000)
+			if (pc.connectionState === 'failed') down()
 		}
+		const down = () => {
+			if (this.closed || this.pubs.get(lane) !== pub) return
+			if (lane === 'screen') { if (++this.dark > FAILS) { pc.close(); this.pubs.delete('screen'); this.dark = 0; return } } else if (++this.fails > FAILS) { this.onLost(); return }
+			window.setTimeout(() => { if (!this.closed && this.pubs.get(lane) === pub) void this.publish(lane) }, 1000)
+		}
+		// An offer nobody answers never fails by itself, and nobody would hear or see this person.
+		window.setTimeout(() => { if (pc.signalingState === 'have-local-offer') down() }, 12000)
 		await pc.setLocalDescription(await pc.createOffer())
 		this.to(this.own, { type: 'offer', roomType: lane, payload: { type: 'offer', sdp: pc.localDescription!.sdp }, to: this.own })
 	}
@@ -207,6 +214,9 @@ export class Sfu implements Transport {
 		pc.onconnectionstatechange = () => {
 			if (lane === 'video' && pc.connectionState === 'connected') this.pick(sub)
 			if (lane === 'video') { r.ready = pc.connectionState === 'connected'; r.failed = pc.connectionState === 'failed' }
+			// An audience sends nothing that could fail: what it receives tells whether the way is still open.
+			if (this.silent && pc.connectionState === 'connected') { this.fails = 0; this.proven = true }
+			if (this.silent && pc.connectionState === 'failed' && !this.closed && this.subs.get(lane + sid) === sub && ++this.fails > FAILS) { this.onLost(); return }
 			if (pc.connectionState === 'failed') this.ask(sid, lane, true)
 			this.onChange()
 		}

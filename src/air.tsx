@@ -205,7 +205,7 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 			gl.uniform1f(u('phase'), m.phase); gl.uniform1f(u('late'), m.late); gl.uniform1f(u('ring'), m.ring)
 			const b = get.current.table?.()?.getBoundingClientRect()
 			gl.uniform4f(u('table'), b ? b.left - o.left + b.width / 2 : 0, b ? b.top - o.top + b.height / 2 : 0, b ? b.width / 2 : 0, b ? b.height / 2 : 0)
-		}, { scale: () => ({ dusk: table || lamps ? 0.6 : 0.5, aurora: 0.5, sea: 0.55, cosmos: 0.45, rain: 0.7 })[get.current.world], fps: () => (performance.now() - talk < 1500 || get.current.world === 'rain' ? 30 : 15) }) // while nobody speaks, the walls move slowly anyway
+		}, { lost: () => setOk(false), scale: () => ({ dusk: table || lamps ? 0.6 : 0.5, aurora: 0.5, sea: 0.55, cosmos: 0.45, rain: 0.7 })[get.current.world], fps: () => (performance.now() - talk < 1500 || get.current.world === 'rain' ? 30 : 15) }) // while nobody speaks, the walls move slowly anyway
 		setOk(!!s)
 		return () => s?.stop()
 	}, [])

@@ -59,6 +59,13 @@ class Notifier {
 		}
 	}
 
+	/** Whether this still stands among somebody's notifications. */
+	public function told(string $uid, string $subject, array $room, string $object): bool {
+		$n = $this->manager->createNotification();
+		$n->setApp(Application::APP_ID)->setUser($uid)->setObject($object, $room['token'])->setSubject($subject);
+		return $this->manager->getCount($n) > 0;
+	}
+
 	public function withdraw(array $room, string $object = 'room', string $objectId = '', ?string $uid = null): void {
 		$n = $this->manager->createNotification();
 		$n->setApp(Application::APP_ID)->setObject($object, $objectId !== '' ? $objectId : $room['token']);

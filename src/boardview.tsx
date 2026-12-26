@@ -6,7 +6,7 @@ import { store, type Call } from './media/call'
 import { t } from './nc'
 import type { RoomConn } from './room'
 import type { Session } from './types'
-import { Avatar, Icon, attempt, toast } from './ui'
+import { Avatar, Icon, attempt, covered, toast } from './ui'
 
 /* ---------- drawing ---------- */
 
@@ -247,7 +247,7 @@ export function Board({ x, conn, all }: { x: ReturnType<typeof useBoard>, conn: 
 	keys.current = (e) => {
 		const el = e.target as HTMLElement
 		if (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable || document.querySelector('dialog[open]')) return
-		if (e.key === 'Escape') { e.preventDefault(); if (sure) setSure(false); else x.hide() } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!ink.mine) ink.undo() }
+		if (e.key === 'Escape') { if (covered()) return; e.preventDefault(); if (sure) setSure(false); else x.hide() } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!ink.mine) ink.undo() }
 	}
 	useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); document.addEventListener('keydown', f); return () => document.removeEventListener('keydown', f) }, [])
 

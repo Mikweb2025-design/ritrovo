@@ -98,10 +98,10 @@ class MediaService {
 		$this->tell($place, ['type' => 'incall', 'incall' => ['incall' => 7, 'changed' => $one, 'users' => $one]]);
 	}
 
-	/** Takes the pictures and voices of the others away again, from one person or, without a name, from all. */
-	public function parted(string $place, string $sid = ''): void {
-		$one = [['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 0, 'lastPing' => time()]];
-		$this->tell($place, ['type' => 'incall', 'incall' => $sid === '' ? ['incall' => 0, 'all' => true] : ['incall' => 0, 'changed' => $one, 'users' => []]]);
+	/** Takes the pictures and voices of the others away again, from these people or, without a name, from all. */
+	public function parted(string $place, string ...$sids): void {
+		$them = array_map(fn ($sid) => ['sessionId' => $sid, 'nextcloudSessionId' => $sid, 'inCall' => 0, 'lastPing' => time()], array_values($sids));
+		$this->tell($place, ['type' => 'incall', 'incall' => $them === [] ? ['incall' => 0, 'all' => true] : ['incall' => 0, 'changed' => $them, 'users' => []]]);
 	}
 
 	private function tell(string $place, array $what): void {

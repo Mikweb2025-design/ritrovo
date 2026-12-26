@@ -52,18 +52,18 @@ function Rooms({ rooms, active, open, plan, close }: { rooms: HomeRoom[], active
 }
 
 function Gate({ token, onIn }: { token: string, onIn: (name: string, pw: string, invite: string) => Promise<unknown> }) {
-	const [info, setInfo] = useState<any>(null), [err, setErr] = useState('')
+	const [info, setInfo] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), once = useRef(false)
 	const [name, setName] = useState(() => { try { return localStorage.getItem('roundtable.name') ?? '' } catch { return '' } }), [pw, setPw] = useState('')
 	const code = location.hash.match(/^#i=(\w{32})$/)?.[1] ?? '' // the link from an invitation opens the door for this person
 	useEffect(() => { api('POST', `/r/${token}/info`, { invite: code }).then((i) => { if (i.known) setName((x: string) => x || i.known); setInfo(i) }).catch((e) => setErr(explain(e))) }, [])
 	if (!info) return <div class="rtv-gate">{err ? <p>{err}</p> : <div class="rtv-wait" />}</div>
-	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); setErr(''); try { localStorage.setItem('roundtable.name', name) } catch { /* private window */ } try { await onIn(name, pw, code) } catch (x) { setErr(explain(x)) } }}>
+	return <div class={`rtv-gate h${info.hue}`}><form onSubmit={async (e) => { e.preventDefault(); if (once.current) return; once.current = true; setBusy(true); setErr(''); try { localStorage.setItem('roundtable.name', name) } catch { /* private window */ } try { await onIn(name, pw, code) } catch (x) { setErr(explain(x)) } once.current = false; setBusy(false) }}>
 		{info.cast && <span class={'rtv-onair' + (info.live ? ' on' : '')}><i /><b>{info.live ? t('LIVE') : t('Livestream')}</b></span>}<h1>{info.name}</h1><p>{t('{name} invites you.', { name: info.owner })}{info.startsAt > 0 && ' ' + when(info.startsAt)}{info.live && !info.cast && ' ' + t('The call is running.')}</p>
 		{!start.uid && <label class="f"><span>{t('Your name')}</span><input ref={focus} required maxLength={60} value={name} autocomplete="name" onInput={(e) => setName(e.currentTarget.value)} /></label>}
 		{info.password && <label class="f"><span>{t('Password')}</span><input type="password" required value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>}
 		{info.taped > 0 && <p class="warn" role="note"><span><b>{info.taped === 1 ? t('Every meeting in this room is recorded.') : t('This meeting is being recorded right now.')}</b> {t('Whoever takes part can be seen and heard in it. Afterwards the film is in the chat of this room.')}</span></p>}
 		{err && <p class="warn" role="alert">{err}</p>}
-		<button class="rtv-btn go xl">{info.lobby ? t('Knock') : info.cast ? t('Take a seat') : t('Come in')}</button></form></div>
+		<button class="rtv-btn go xl" disabled={busy}>{info.lobby ? t('Knock') : info.cast ? t('Take a seat') : t('Come in')}</button></form></div>
 }
 
 /** The conversations and how many of them wait to be read. */
@@ -104,7 +104,7 @@ function App() {
 	useLayoutEffect(() => {
 		setFail(''); setGate(false); setPre(false)
 		if (!token) { setConn(null); return }
-		if (callRef.current.conn?.token === token) { setConn(callRef.current.conn); setMini(false); return }
+		if (callRef.current.conn?.token === token) { const c = callRef.current.conn; setConn(c); setMini(false); return () => { if (callRef.current.conn !== c) c.close() } }
 		const c = new RoomConn(token)
 		const un = c.subscribe(() => draw((x) => x + 1))
 		setConn(c)
@@ -116,7 +116,7 @@ function App() {
 	}, [token])
 
 	useEffect(() => {
-		const pop = () => { const p = place(); setToken(p.token); setChat(p.chat && !!start.uid) }
+		const pop = () => { const p = place(); if (callRef.current.conn && callRef.current.conn.token !== p.token) setMini(true); setToken(p.token); setChat(p.chat && !!start.uid) }
 		addEventListener('popstate', pop)
 		const h = location.hash.match(/^#with=(.+)$/)
 		if (h) api<Person[]>('GET', '/people?q=' + h[1]).then((l) => setPlan({ people: l.filter((p) => p.id === decodeURIComponent(h[1])) })).catch(() => setPlan({}))

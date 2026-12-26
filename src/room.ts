@@ -18,6 +18,9 @@ export async function call<T = any>(method: string, path: string, body?: unknown
 	return data
 }
 
+/** For what must not hang for ever: after a change of network an answer may never come, and nothing else would be asked meanwhile. */
+const within = (ms: number) => { const c = new AbortController(); setTimeout(() => c.abort(new ApiError('offline', 0)), ms); return c.signal }
+
 /** Like `call`, for something heavy: says how far it is, and can be stopped. */
 function carry<T>(path: string, body: FormData, headers: Record<string, string>, far: (part: number) => void, stop: AbortSignal): Promise<T> {
 	return new Promise((ok, no) => {
@@ -189,7 +192,7 @@ export class RoomConn {
 	enter(): Promise<boolean> { const p = this.arrive(); this.entered = p.catch(() => {}); return p }
 	private async arrive() {
 		const { parts, blocks } = this
-		const j: any = await call('POST', `/r/${this.token}/join`, { member: true, have: this.have() })
+		const j: any = await call('POST', `/r/${this.token}/join`, { member: true, have: this.have() }, {}, within(30000))
 		if (!j.member) return false
 		if (this.closed) { this.sid = j.sid; this.key = j.key; this.bye(); return true }
 		this.sid = j.sid; this.key = j.key; this.admitted = j.admitted
@@ -203,7 +206,7 @@ export class RoomConn {
 	shut = false
 	async open(name = '', password = '', invite = '') {
 		this.came = { name, invite }
-		const j = await call('POST', `/r/${this.token}/join`, { name, password, invite })
+		const j = await call('POST', `/r/${this.token}/join`, { name, password, invite }, {}, within(30000))
 		this.sid = j.sid; this.key = j.key; this.admitted = j.admitted
 		if (this.admitted) await this.refresh()
 		this.loop()
@@ -228,7 +231,7 @@ export class RoomConn {
 	}
 	async refresh() {
 		const { parts, blocks } = this
-		this.take(this.whole(await this.api<any>('GET', '/state?have=' + this.have()), parts, blocks))
+		this.take(this.whole(await this.api<any>('GET', '/state?have=' + this.have(), undefined, within(30000)), parts, blocks))
 	}
 
 	private take(s: State) {
@@ -244,11 +247,27 @@ export class RoomConn {
 		const newer = had.filter((m) => m.id > Math.max(s.lastId, this.stale ? this.top : 0))
 		if (newer.length) { const ids = new Set(s.messages.map((m) => m.id)); s.messages = [...s.messages, ...newer.filter((m) => !ids.has(m.id))] }
 		if (before.length) this.older = [...this.older.filter((m) => m.id < before[0].id), ...before]
+		if (this.older.some((m) => m.ends && m.ends <= s.now)) this.older = this.older.filter((m) => !m.ends || m.ends > s.now)
+		const since = this.changed; this.changed = Math.max(since, s.changed ?? 0)
+		if (this.older.length && this.changed > since) void this.mend(since)
 		this.state = settle(this.state, s); this.stale = false; this.rev = s.room.rev; this.last = Math.max(this.last, s.lastId)
 		this.arrived(s.messages)
 		this.emit()
 		// The call is over: whoever is still here has its minutes written. The server lets only one of them do it.
 		if (s.speech.due && this.member && this.minuted !== s.speech.callId) { this.minuted = s.speech.callId; this.api('POST', `/calls/${s.speech.callId}/summary`, { auto: true }).then(() => this.refresh()).catch(() => {}) }
+	}
+
+	/** When a message was last changed, as far as this window knows. */
+	private changed = 0
+	/** What stands further up does not come with the state: what was changed or deleted there is fetched by itself. */
+	private mend(since: number) { return this.mending = this.mending.then(() => this.mendNow(since)) }
+	/** One after the other: an older answer that took longer must not bring back what is gone. */
+	private mending: Promise<void> = Promise.resolve()
+	private async mendNow(since: number) {
+		try {
+			const { messages } = await this.api<{ messages: Message[] }>('GET', `/messages?changed=${Math.max(1, since - 2000)}`, undefined, within(30000)), by = new Map(messages.map((m) => [m.id, m]))
+			if (this.older.some((m) => by.has(m.id))) { this.older = this.older.map((m) => by.get(m.id) ?? m); this.emit() }
+		} catch { this.changed = Math.min(this.changed, since) } // the next answer brings it up again
 	}
 
 	/** Puts messages in their place, once each. */
@@ -390,10 +409,11 @@ export class RoomConn {
 		if (around && this.older.some((m) => m.id === around)) return true
 		const first = this.older[0] ?? this.state?.messages.find((m) => !m.thread)
 		if (!first) return false
-		const { messages } = await this.api<{ messages: Message[] }>('GET', `/messages?before=${first.id}${around ? '&around=' + around : ''}`)
+		const as = this.changed, { messages } = await this.api<{ messages: Message[] }>('GET', `/messages?before=${first.id}${around ? '&around=' + around : ''}`)
 		const known = new Set(this.older.map((m) => m.id))
 		this.older = [...messages.filter((m) => !known.has(m.id)), ...this.older]
 		this.emit()
+		if (this.changed > as) void this.mend(as) // changed while these were on their way
 		return messages.length > 0
 	}
 
@@ -483,7 +503,7 @@ export class RoomConn {
 			}
 			if (key !== this.error) { this.error = key; this.emit() }
 			// Deleted, taken out, or signed out: asking on and on changes nothing.
-			if ((key === 'not_found' && this.member) || key === 'signed_out') { this.over = true; keep(this.token, null); this.busy = false; this.emit(); return }
+			if (key === 'not_found' || key === 'signed_out') { this.over = true; keep(this.token, null); this.busy = false; this.emit(); return }
 		}
 		this.busy = false
 		if (this.closed) return

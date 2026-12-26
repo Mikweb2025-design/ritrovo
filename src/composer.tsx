@@ -38,6 +38,8 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const [slots, setSlots] = useState<{ start: number }[] | null>(null)
 	const [guests, setGuests] = useState(false)
 	const [lobby, setLobby] = useState(true)
+	/** Who was only looking at the livestream gets the door back as it was: nobody comes in unasked. */
+	const door = useRef<[boolean, boolean]>([false, true]), plain = () => { if (cast) { setGuests(door.current[0]); setLobby(door.current[1]) } setCast(false) }
 	const [password, setPassword] = useState('')
 	const [mail, setMail] = useState(true)
 	const [shrink, setShrink] = useState(true)
@@ -69,9 +71,9 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 		<form class="rtv-compose" onSubmit={save}>
 			<div class="fields">
 				<div class="rtv-seg" role="radiogroup" aria-label={t('Kind')}>
-					<button type="button" role="radio" aria-checked={mode === 'meeting' && !cast} onClick={() => { setMode('meeting'); setCast(false) }}>{t('Meeting with a time')}</button>
-					<button type="button" role="radio" aria-checked={mode === 'space'} onClick={() => { setMode('space'); setCast(false) }}>{t('Permanent room')}</button>
-					<button type="button" role="radio" aria-checked={cast} onClick={() => { setMode('meeting'); setCast(true); setGuests(true); setLobby(false) }}><Icon name="cast" />{t('Livestream')}</button>
+					<button type="button" role="radio" aria-checked={mode === 'meeting' && !cast} onClick={() => { setMode('meeting'); plain() }}>{t('Meeting with a time')}</button>
+					<button type="button" role="radio" aria-checked={mode === 'space'} onClick={() => { setMode('space'); plain() }}>{t('Permanent room')}</button>
+					<button type="button" role="radio" aria-checked={cast} onClick={() => { setMode('meeting'); if (cast) return; door.current = [guests, lobby]; setCast(true); setGuests(true); setLobby(false) }}><Icon name="cast" />{t('Livestream')}</button>
 				</div>
 				{cast && <p class="castnote"><Icon name="cast" /><span><b>{t('A few speak, everybody else watches')}</b>{t('The audience can clap, vote and send in questions. You read them first and decide which ones everybody sees.')}</span></p>}
 				{mode === 'meeting' && !cast && <div class="f"><span id="rtv-pt">{t('Start from a template')}</span><div class="pats" role="group" aria-labelledby="rtv-pt">

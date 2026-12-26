@@ -311,14 +311,16 @@ const segmenter = () => seg ??= (async () => {
 	return x
 })().catch((e) => { seg = null; if (!failed || performance.now() - failed > 15000) failed = performance.now(); throw e })
 
-let queue: Promise<unknown> = Promise.resolve()
+let queue: Promise<unknown> = Promise.resolve(), slow = 0
+/** Its own drawing surface may have gone together with ours, and it would not say so: the next picture gets a new one. */
+const renewSeg = () => { const was = seg; seg = null; slow = 0; if (was) queue = queue.then(() => was).then((x) => x?.close?.()).catch(() => {}) }
 /** One picture after the other: there is one segmenter for the page, and an outline must never reach somebody else's picture. */
 export const outline = (image: HTMLCanvasElement, use: (mask: CanvasImageSource) => void) => {
 	const p = queue.then(async () => {
 		const s = await segmenter()
 		let late = false
 		s.onResults((r: any) => { if (!late) use(r.segmentationMask) })
-		await Promise.race([s.send({ image }), new Promise((_, no) => setTimeout(() => no(new Error('outline takes too long')), 4000))]).finally(() => { late = true })
+		await Promise.race([s.send({ image }), new Promise((_, no) => setTimeout(() => no(new Error('outline takes too long')), 4000))]).then(() => { slow = 0 }, (e) => { if (++slow > 2) renewSeg(); throw e }).finally(() => { late = true })
 	})
 	queue = p.catch(() => {})
 	return p
@@ -394,7 +396,7 @@ export class Dresser {
 		for (const n of ['cam', 'mask', 'own', 'fix', 'cut']) this.texture(n, 1, 1)
 		for (const [n, w, h] of [['scene', 640, 360], ['b1', 320, 180], ['b2', 320, 180], ['trial', 160, 90], ['tiny', TW, TH]] as [string, number, number][]) this.target(n, w, h)
 		// A phone takes the graphics away from a page in the background. Without this the others would see one picture for ever.
-		this.canvas.addEventListener('webglcontextlost', () => { if (!this.over) { this.lost = true; this.onLost() } })
+		this.canvas.addEventListener('webglcontextlost', () => { if (!this.over) { this.lost = true; renewSeg(); this.onLost() } })
 		this.video.muted = true; this.video.playsInline = true; this.video.srcObject = new MediaStream([raw]); this.video.play().catch(() => {})
 		const G = (window as any).MediaStreamTrackGenerator
 		if (quiet) this.out = raw; else if (G) { const g = new G({ kind: 'video' }); this.writer = g.writable.getWriter(); this.out = g } else this.out = (this.canvas as any).captureStream(30).getVideoTracks()[0]

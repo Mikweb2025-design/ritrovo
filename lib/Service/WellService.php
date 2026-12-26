@@ -65,6 +65,7 @@ class WellService {
 			}
 			$this->db->update('rtv_coins', $coin, ['id' => $old['id']]);
 		});
+		$this->db->touch($m['id']);
 		$this->stir($room);
 	}
 
@@ -87,6 +88,7 @@ class WellService {
 		});
 		$this->db->delete('rtv_later', ['message_id' => $m['id'], 'body' => 'rise']);
 		$this->notifier->withdraw($room, 'well', (string)$m['id']);
+		$this->db->touch($m['id']);
 		$this->stir($room);
 	}
 
@@ -106,6 +108,7 @@ class WellService {
 			$this->rise($room, $m['id'], $due); // in here, or two who say so at once leave two bells
 		});
 		$this->notifier->withdraw($room, 'well', (string)$m['id']);
+		$this->db->touch($m['id']);
 		$this->stir($room);
 	}
 

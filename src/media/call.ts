@@ -100,7 +100,7 @@ export class Call {
 		this.seat = this.conn.seat
 		this.mic = tracks.mic; this.cam = tracks.cam; this.dressed(); this.conn.entering = true
 		this.joinedAt = this.conn.now()
-		audio().resume().catch(() => {}); ears(); this.mind('mic'); this.mind('cam')
+		void this.awake(); document.addEventListener('visibilitychange', this.awake); audio().resume().catch(() => {}); ears(); this.mind('mic'); this.mind('cam')
 		await this.link()
 		if (this.ending) return
 		this.conn.onSignal = (f, d) => { if (d?.w) this.whispered(f, d); else if (this.transport) this.transport.signal(f, d); else this.early.push([f, d]) }
@@ -128,7 +128,7 @@ export class Call {
 				this.use(sfu)
 			} catch (e) {
 				if (turn !== this.turn) return
-				if (this.seat) { window.setTimeout(() => { if (turn === this.turn && !this.ending) this.link().catch(() => this.lost()) }, 3000); return } // an audience must not pull the stage off the server
+				if (this.seat) { window.setTimeout(() => { if (turn === this.turn && !this.ending) this.link().catch(() => { this.lost(); this.again(4000) }) }, 3000); return } // an audience must not pull the stage off the server
 				if (patient) throw e
 				console.warn('roundtable: media server not usable, connecting directly', e)
 				this.conn.live.direct = true
@@ -247,7 +247,9 @@ export class Call {
 	private mind(kind: 'mic' | 'cam') {
 		const x = this[kind], raw = kind === 'cam' ? dresser(x)?.raw ?? x : x
 		raw?.addEventListener('ended', () => {
-			if (this[kind] !== x || this.ending || this.seat || document.hidden) return // in the background the way back is `wake`
+			if (this[kind] !== x || this.ending || this.seat) return
+			// In the background the way back is `wakeCam`. Only at a desk another microphone takes over at once: somebody may go on talking.
+			if (document.hidden && (kind === 'cam' || matchMedia('(pointer: coarse)').matches)) return
 			void this.renew(kind)
 		})
 	}
@@ -289,9 +291,23 @@ export class Call {
 		this.push(); this.prefs.cam = on; savePrefs(this.prefs); this.flags()
 	}
 
+	/** A phone that locks itself in the middle of a call would end it. */
+	private lamp: { release(): Promise<void>, released: boolean } | null = null
+	private awake = async () => {
+		if (this.ending || document.hidden || (this.lamp && !this.lamp.released)) return
+		try {
+			const l = await (navigator as any).wakeLock?.request('screen')
+			if (!l) return
+			if (this.ending || (this.lamp && !this.lamp.released)) void l.release().catch(() => {}); else this.lamp = l
+		} catch { /* the battery is low, or the browser does not know it */ }
+	}
+
 	/** A phone takes the camera away while another app is in front, and does not always give it back. */
 	async wakeCam() {
-		if (this.mic?.readyState === 'ended' && !this.ending) void this.renew('mic')
+		const m = this.mic
+		if (m?.readyState === 'ended' && !this.ending) void this.renew('mic')
+		// After a phone call the microphone may be there and give nothing: then a new one is needed.
+		else if (m?.enabled && m.muted) setTimeout(() => { if (this.mic === m && m.enabled && m.muted && !this.ending && !document.hidden) { m.stop(); void this.renew('mic') } }, 1500)
 		const x = this.cam, raw = x && (dresser(x)?.raw ?? x)
 		if (!x?.enabled || !raw || this.ending) return
 		if (raw.readyState === 'live' && raw.muted) await new Promise((r) => setTimeout(r, 1500))
@@ -305,7 +321,7 @@ export class Call {
 		const was = this.cam
 		this.problem = ''
 		try { this.cam = dress(was, l) } catch (e) { console.error('roundtable: look', e); this.problem = 'look'; if (l.back !== 'none') { this.setCam(false); this.problem = 'look' } this.conn.emit(); return } // rather no picture than the real room
-		if (this.cam !== was) { this.dressed(); this.push() }
+		if (this.cam !== was) { this.dressed(); this.mind('cam'); this.push() }
 		this.conn.emit()
 	}
 
@@ -373,7 +389,7 @@ export class Call {
 			w.waking = false
 			if (this.whisper !== w || this.ending) { raw?.stop(); return }
 			this.turns.mic++
-			if (raw) { raw.enabled = false; this.mic?.stop(); this.mic = raw }
+			if (raw) { raw.enabled = false; this.mic?.stop(); this.mic = raw; this.mind('mic') }
 		}
 		if (!this.mic || this.mic.readyState === 'ended') { this.hangWhisper(); this.problem = 'mic'; this.conn.emit(); return }
 		w.was = this.mic.enabled && !this.pushTalk
@@ -490,7 +506,7 @@ export class Call {
 		if (!write && this.scribe) { this.scribe.stop(); this.scribe = null }
 		let top = '', max = 0.09
 		const marks = new Map<string, HTMLElement[]>()
-		document.querySelectorAll<HTMLElement>('[data-voice]').forEach((el) => { const l = marks.get(el.dataset.voice!); if (l) l.push(el); else marks.set(el.dataset.voice!, [el]) })
+		if (!document.hidden) document.querySelector('.rtv-stage')?.querySelectorAll<HTMLElement>('[data-voice]').forEach((el) => { const l = marks.get(el.dataset.voice!); if (l) l.push(el); else marks.set(el.dataset.voice!, [el]) })
 		for (const [sid, m] of this.meters) {
 			const muted = sid === this.conn.sid ? !this.mic?.enabled : this.conn.sessions.find((s) => s.sid === sid)?.mic === false
 			const v = muted ? 0 : m.level()
@@ -555,7 +571,7 @@ export class Call {
 	 */
 	stop(): Promise<void> {
 		if (this.ending) return this.ending
-		this.hangWhisper(); this.rewind.stop()
+		this.hangWhisper(); this.rewind.stop(); document.removeEventListener('visibilitychange', this.awake); void this.lamp?.release().catch(() => {}); this.lamp = null
 		clearInterval(this.tick); this.turns.mic++; this.turns.cam++
 		const rec = this.recorder?.stop().catch((e) => console.error('roundtable: recording', e)), last = this.scribe?.stop()
 		this.scribe = null

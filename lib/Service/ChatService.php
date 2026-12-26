@@ -335,6 +335,7 @@ class ChatService {
 			if ($on) {
 				$this->db->insertNew('rtv_reacts', $who + ['emoji' => 'ask:' . $n, 'room_id' => $room['id']]);
 			}
+			$this->db->touch($m['id']);
 		});
 		$this->notifier->withdraw($room, 'nudge', (string)$m['id'], $me->uid);
 		$this->db->bump($room['id']);
@@ -354,6 +355,7 @@ class ChatService {
 
 	public function closeAsk(array $room, array $m): void {
 		$this->db->update('rtv_messages', ['wants' => 0], ['id' => $m['id'], 'wants' => 1]);
+		$this->db->touch($m['id']);
 		$this->db->delete('rtv_later', ['message_id' => $m['id'], 'body' => 'nudge']);
 		$this->notifier->withdraw($room, 'nudge', (string)$m['id']);
 		$this->db->bump($room['id']);

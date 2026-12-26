@@ -236,6 +236,9 @@ class RoomService {
 	public function post(array $room, Actor $by, string $kind, string $body, array $meta = [], int $replyTo = 0, int $thread = 0): int {
 		$id = $this->db->insert('rtv_messages', ['room_id' => $room['id'], 'actor' => $by->id, 'actor_name' => $by->name, 'kind' => $kind,
 			'body' => $body, 'meta' => $meta ? json_encode($meta, JSON_THROW_ON_ERROR) : '', 'reply_to' => $replyTo, 'thread_id' => $thread, 'expires_at' => $kind !== 'system' && ($room['expire'] ?? 0) > 0 ? time() + $room['expire'] : 0, 'created_at' => time()]);
+		if ($thread > 0) {
+			$this->db->touch($thread);
+		}
 		$this->db->update('rtv_rooms', ['active_at' => time()], ['id' => $room['id']]);
 		return $id;
 	}
@@ -338,8 +341,22 @@ class RoomService {
 		return $by;
 	}
 
+	/**
+	 * Who has left or was taken out may still stand in the calendar event. The calendar must not bring them back.
+	 * @param string[] $gone @param string[] $back
+	 */
+	public function parted(int $roomId, array $gone, array $back = []): array {
+		$was = json_decode((string)($this->db->one('rtv_rooms', ['id' => $roomId])['parted'] ?? ''), true) ?: [];
+		$now = array_slice(array_values(array_unique(array_diff([...$was, ...$gone], $back))), -500);
+		if ($now !== $was) {
+			$this->db->update('rtv_rooms', ['parted' => json_encode($now, JSON_THROW_ON_ERROR)], ['id' => $roomId]);
+		}
+		return $now;
+	}
+
 	/** What a room keeps for somebody who is no longer in it. */
 	public function forget(array $room, string $uid): void {
+		$this->parted($room['id'], [$uid]);
 		foreach (['rtv_ravens', 'rtv_later', 'rtv_stars', 'rtv_stances'] as $t) {
 			$this->db->delete($t, ['room_id' => $room['id'], 'uid' => $uid]);
 		}

@@ -13,6 +13,9 @@ use OCP\IUserSession;
 
 /** The only place that decides who may see or change a room. */
 class Access {
+	/** So many messages come with the state of a room. */
+	private const PAST = 120;
+
 	public function __construct(
 		private Db $db,
 		private IUserSession $userSession,
@@ -89,6 +92,43 @@ class Access {
 			throw new Refused('moderators_only');
 		}
 		return [$room, $actor];
+	}
+
+	/** The last messages, as many as every visitor is shown. @return list<array> newest first */
+	private function latest(array $room): array {
+		return $this->db->all('rtv_messages', ['room_id' => $room['id'], 'thread_id' => 0], 'id', true, self::PAST);
+	}
+
+	/** Visitors see the latest, what is pinned and what is still open, not the whole past. */
+	public function reads(array $room, Actor $me, array $m): array {
+		if ($me->isMember()) {
+			return $m;
+		}
+		$root = $m['thread_id'] > 0 ? $this->owned('rtv_messages', $m['thread_id'], $room) : $m;
+		if ($root['pinned'] === 0 && $root['wants'] === 0 && $m['pinned'] === 0
+			&& $root['created_at'] < ($me->session['joined_at'] ?? PHP_INT_MAX) // what was written since they came in they have seen
+			&& $this->db->count('rtv_messages', ['room_id' => $room['id'], 'thread_id' => 0, 'id' => ['>', $root['id']]]) >= self::PAST) {
+			throw new Refused('not_found', 404);
+		}
+		return $m;
+	}
+
+	/** What was said in earlier calls is for members. Visitors have the call that runs, the last one, and those whose recording they are shown. */
+	public function hears(array $room, Actor $me, int $callId): void {
+		if ($me->isMember()) {
+			return;
+		}
+		$now = $this->db->one('rtv_calls', ['room_id' => $room['id'], 'ended_at' => 0]);
+		$last = $this->db->one('rtv_calls', ['room_id' => $room['id'], 'transcript' => [1, 2]], 'id', true);
+		if ($callId === ($now['id'] ?? 0) || $callId === ($last['id'] ?? 0)) {
+			return;
+		}
+		foreach ([...$this->latest($room), ...$this->db->all('rtv_messages', ['room_id' => $room['id'], 'pinned' => 1], 'id', true, 30)] as $m) {
+			if ($m['kind'] === 'file' && !$m['deleted'] && (int)((json_decode($m['meta'], true) ?: [])['call'] ?? 0) === $callId) {
+				return;
+			}
+		}
+		throw new Refused('not_found', 404);
 	}
 
 	/** A row that must belong to the room, whatever id the client sent. */

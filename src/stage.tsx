@@ -329,11 +329,13 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	/** One button for the side: it opens where somebody waits, otherwise where it was left. */
 	const side = () => { if (SIDE.includes(panel)) { lastSide.current = panel; setPanel('') } else setPanel(waiting.length ? 'people' : cast && pending ? 'qs' : unread ? 'chat' : lastSide.current) }
 	const lastSide = useRef<typeof panel>('chat')
+	const hushed = useRef(() => {}); hushed.current = () => { if (call.pushTalk) { call.pushTalk = false; call.setMic(false) } }
 	const keys = useRef<(e: KeyboardEvent) => void>(() => {})
 	keys.current = (e) => {
 		const el = e.target as HTMLElement
+		// Letting go counts wherever the focus is by now: nobody may be heard who believes to be silent.
+		if (e.type === 'keyup') { if (e.code === 'Space') hushed.current(); return }
 		if (mini || /INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return
-		if (e.type === 'keyup') { if (e.code === 'Space' && call.pushTalk) { call.pushTalk = false; call.setMic(false) } return }
 		if (document.querySelector('dialog[open]')) return // whoever reads or writes in a window means that window
 		if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return }
 		const k = e.key.toLowerCase()
@@ -341,7 +343,7 @@ export function Stage({ call, conn, s, mini, expand, leave }: { call: Call, conn
 		const act: Record<string, () => void> = { m: () => call.setMic(!mic), v: () => call.setCam(!cam), h: () => call.hand(!conn.live.hand), d: () => setKind('decision'), t: () => setKind('task'), q: () => setKind('question'), n: () => setKind('note'), c: side, b: () => setPanel(panel === 'look' ? '' : 'look'), r: () => setAgain(!again), ...(conn.member ? { o: () => merlin.open() } : {}) }
 		if (act[k]) { e.preventDefault(); act[k]() }
 	}
-	useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); document.addEventListener('keydown', f); document.addEventListener('keyup', f); return () => { document.removeEventListener('keydown', f); document.removeEventListener('keyup', f) } }, [])
+	useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); const gone = () => hushed.current(), hid = () => { if (document.hidden) gone() }; document.addEventListener('keydown', f); document.addEventListener('keyup', f); addEventListener('blur', gone); document.addEventListener('visibilitychange', hid); return () => { gone(); document.removeEventListener('keydown', f); document.removeEventListener('keyup', f); removeEventListener('blur', gone); document.removeEventListener('visibilitychange', hid) } }, [])
 
 	useEffect(() => { const f = () => { if (!document.hidden) call.wakeCam() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [call])
 	const talked = useRef({ at: 0, sids: '', v: [] as number[] })

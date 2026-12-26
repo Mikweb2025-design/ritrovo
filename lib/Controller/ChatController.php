@@ -81,15 +81,18 @@ class ChatController extends Base {
 	#[PublicPage]
 	#[AnonRateLimit(limit: 120, period: 60)]
 	#[UserRateLimit(limit: 240, period: 60)]
-	public function older(string $token, int $before = 0, int $thread = 0, int $around = 0): JSONResponse {
-		return $this->answer(function () use ($token, $before, $thread, $around): array {
+	public function older(string $token, int $before = 0, int $thread = 0, int $around = 0, int $changed = 0): JSONResponse {
+		return $this->answer(function () use ($token, $before, $thread, $around, $changed): array {
 			[$room, $me] = $this->access->enter($token);
 			if ($thread > 0) {
-				$root = $this->access->owned('rtv_messages', $thread, $room);
+				$root = $this->access->reads($room, $me, $this->access->owned('rtv_messages', $thread, $room));
 				return ['root' => $this->rooms->views([$root])[0] ?? throw new Refused('not_found', 404), 'messages' => $this->rooms->messages($room, 300, 0, $before, $thread)];
 			}
 			if (!$me->isMember()) {
 				return ['messages' => []]; // visitors see the latest, not the whole past
+			}
+			if ($changed > 0) { // what somebody has already scrolled back to and is different now
+				return ['messages' => $this->rooms->views($this->db->all('rtv_messages', ['room_id' => $room['id'], 'thread_id' => 0, 'changed_ms' => ['>', $changed]], 'changed_ms', true, 300))];
 			}
 			if ($around > 0) { // from an old message up to what is already on the screen
 				return ['messages' => array_values(array_filter($this->rooms->messages($room, 1000, 0, $before), fn ($m) => $m['id'] >= $around - 40))];
@@ -171,6 +174,7 @@ class ChatController extends Base {
 				throw new Refused('not_found', 404);
 			}
 			$this->db->update('rtv_messages', ['pinned' => $on ? 1 : 0], ['id' => $id]);
+			$this->db->touch($id);
 			$this->db->bump($room['id']);
 		});
 	}

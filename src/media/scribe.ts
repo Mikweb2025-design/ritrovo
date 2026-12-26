@@ -71,13 +71,16 @@ export class Scribe {
 		if (!r) return
 		const speech = this.voiced > 2, at = this.first, seconds = Math.ceil(this.last - this.first), chunks = this.chunks, n = this.n, lang = this.lang
 		this.rec = null; this.track = null
-		r.onstop = () => {
-			if (!speech || !chunks.length) return
+		let done = false
+		const end = () => {
+			if (done || !speech || !chunks.length) return
+			done = true
 			const p = this.send({ sound: new Blob(chunks, { type: this.type }), at: Math.floor(at), seconds, draft: false, lang })
 				.then((h) => this.show(n, h, true)).catch(() => this.show(n, { body: '', lang: '' }, true)) // a lost piece must not disturb the call
 			this.sending.add(p); p.finally(() => this.sending.delete(p))
 		}
-		if (r.state !== 'inactive') r.stop()
+		r.onstop = end
+		if (r.state !== 'inactive') r.stop(); else end() // the microphone was pulled out: it has stopped by itself, and what was said still counts
 	}
 
 	/** The last words still go out before the window leaves the call. */

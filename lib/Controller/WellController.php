@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\RoundTable\Controller;
 
+use OCA\RoundTable\Exception\Refused;
 use OCA\RoundTable\AppInfo\Application;
 use OCA\RoundTable\Service\Access;
 use OCA\RoundTable\Service\RoomService;
@@ -54,7 +55,10 @@ class WellController extends Base {
 	public function mine(string $token, int $id): JSONResponse {
 		return $this->answer(function () use ($token, $id): array {
 			[$room, $me] = $this->access->enter($token);
-			$m = $this->access->owned('rtv_messages', $id, $room);
+			$m = $this->access->reads($room, $me, $this->access->owned('rtv_messages', $id, $room));
+			if (!isset((json_decode($m['meta'], true) ?: [])['well'])) {
+				throw new Refused('not_found', 404);
+			}
 			return ['m' => $this->rooms->views([$m])[0] ?? null, 'coin' => $this->wells->mine($me, $m), 'record' => $this->wells->all($room, $me)];
 		});
 	}

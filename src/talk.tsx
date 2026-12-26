@@ -413,7 +413,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 		if (!el) return toast(t('This message is not here any more.'))
 		el.scrollIntoView({ block: 'center' }); el.classList.remove('lit'); void el.offsetWidth; el.classList.add('lit')
 	}
-	useEffect(() => { if (conn.stale) return; const h = () => { const s = conn.state!; const m = location.hash.match(/^#m(\d+)$/); if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [conn.stale])
+	useEffect(() => { if (conn.stale) return; const h = () => { const s = conn.state!; const m = location.hash.match(/^#m(\d+)$/); if (m) history.replaceState(history.state, '', location.pathname + location.search); if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [conn.stale])
 	const take = useRef<(f: Iterable<File> | null | undefined) => void>(() => {})
 	/** Where each of the others has got to. */
 	const seen = useMemo(() => {
@@ -456,7 +456,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 			return <Fragment key={key}>{head}<Row album={album} today={today} m={m} first={first} conn={conn} s={s} names={names} quote={m.replyTo ? byId.get(m.replyTo) : null} jump={(id) => run.current.jump(id)} answer={setReply} open={setThread} edit={setEdit} picked={picked ? picked.includes(m.id) : undefined} pick={conn.member ? choose.current : undefined} seen={album ? album.flatMap((x) => seen[x.id] ?? []) : seen[m.id]} changed={() => { if (conn.older.some((x) => x.id === m.id)) { const from = conn.older[0].id; conn.older = []; conn.back(from + 40).catch(() => {}) } }} /></Fragment>
 		})
 	}, [all, from, picked, names, fresh, count, missed, seen, s.members, s.me.stars, JSON.stringify(s.me.recalls), s.speech.ai, today])
-	return <div class={'rtv-chat' + (drag ? ' drag' : '') + (thread ? ' two' : '') + (back ? ' wall' : '') + (picked ? ' picking' : '')} onDragOver={(e) => { if (conn.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); take.current(e.dataTransfer?.files) }}>
+	return <div class={'rtv-chat' + (drag ? ' drag' : '') + (thread ? ' two' : '') + (back ? ' wall' : '') + (picked ? ' picking' : '')} onDragOver={(e) => { if (conn.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { setDrag(false); if (!e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); take.current(e.dataTransfer.files) }}>
 		<section class="main" style={back ? { '--wall': `url("${picture(back)}")` } as any : undefined}>
 			{top}
 			{find && <Later get={() => extra().then((x) => x.Find)} conn={conn} go={seek} close={() => setFind(false)} />}

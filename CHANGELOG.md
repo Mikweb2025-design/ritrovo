@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.29.2
+- Fixed: closing a room to visitors now also takes them out of the running call; before, they could stay in it without being seen
+- Fixed: whoever had left a room or was taken out could come back through the calendar event
+- Fixed: visitors could open old messages, files and transcripts by their number; they get the latest, as intended
+- Fixed: letting go of the space bar in another window or field left the microphone open
+- Fixed: after a change of network others could stop hearing somebody without anybody noticing; the audience of a livestream finds back by itself
+- Fixed: a headset pulled out while another tab was in front, or after changing the background, went unnoticed; the last words before it are no longer lost
+- Fixed: old messages that were deleted or changed stayed as they were for everybody who had scrolled up
+- Fixed: looking at “Livestream” in the planner and going back left the meeting open for everybody with the link
+- Fixed: the browser’s back button seemed dead during a call; now the call becomes small
+- Fixed: a room could stay connected in the background after a call; several clicks at the door made several visitors
+- Fixed: the transcript follows the talk during a call, and a correction is not lost when saving fails
+- Fixed: cancelling twice, or changing an agenda with nothing left to discuss, told everybody several times
+- Fixed: the round table and the backgrounds come back when a phone has thrown away their pictures
+- The screen stays on during a call
+- Less work: what came with the page is read once instead of for every request, and three shorter ways in the database
+
 ## 0.29.1
 - Fixed: a call that was made small showed a picture that did not fit and buttons at the edge
 - Fixed: during a call, closed questions lay on top of the other messages in the chat

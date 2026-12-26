@@ -154,11 +154,11 @@ export function RoundTable({ points, members, height, onPick, picked, stage }: T
 			drawn = now; const { gl, u } = b, i = passes.current++, was = b.w + 'x' + b.h + '@' + b.scale; if (was !== size.current) { size.current = was; passes.current = 1 }
 			const j = passes.current - 1; load(gl, u); furnish(b, set.current!); gl.uniform2f(u('jit'), j ? ((j * 0.7549) % 1) - 0.5 : 0, j ? ((j * 0.5698) % 1) - 0.5 : 0)
 			gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / (j + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); if (i !== j) wake()
-		}, { fps: 30, scale: () => Math.min(1.5, devicePixelRatio || 1), keep: true, rest: () => passes.current >= smooth })
+		}, { fps: 30, scale: () => Math.min(1.5, devicePixelRatio || 1), keep: true, rest: () => passes.current >= smooth, lost: () => { setFlat(true); stage!.flat() } })
 		else skin.current = surface(canvas.current!, OAK, ({ gl, u }) => {
 			const { R, cx, cy } = lit.current; load(gl, u); gl.uniform3f(u('disc'), cx + PAD, cy + PAD, R)
 			gl.uniform2f(u('eye'), (mouse.current?.x ?? cx - R * 0.6) + PAD, (mouse.current?.y ?? cy - R * 0.9) + PAD)
-		}, { fps: () => (mouse.current ? 30 : 12), scale: () => Math.min(lit.current.R > 260 ? 1.5 : 2, devicePixelRatio || 1) }) // the candle light wanders slowly; only a hand over it asks for more
+		}, { fps: () => (mouse.current ? 30 : 12), scale: () => Math.min(lit.current.R > 260 ? 1.5 : 2, devicePixelRatio || 1), lost: () => setFlat(true) }) // the candle light wanders slowly; only a hand over it asks for more
 		setFlat(!skin.current); if (back && !skin.current) stage!.flat(); return () => skin.current?.stop()
 	}, [])
 	const hallKey = stage ? JSON.stringify(stage.hall) : ''

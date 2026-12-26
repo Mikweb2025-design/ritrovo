@@ -1,0 +1,27 @@
+<?php require '/var/www/html/lib/base.php'; \OC_App::loadApps();
+// Closed doors: visitors and the past, the calendar and those who left, things that must happen once. docker exec -u www-data nc-roundtable php /tmp/shut.php
+use OCA\RoundTable\Exception\Refused; use OCA\RoundTable\Service\Actor;
+$g = fn ($c) => \OCP\Server::get('OCA\\RoundTable\\' . $c); $db = $g('Service\Db'); $say = fn ($n, $x, $m = '') => print(($x ? 'ok    ' : 'FAIL  ') . $n . ($x ? '' : ' ' . json_encode($m)) . "\n");
+$no = function (callable $f) { try { $f(); return false; } catch (Refused) { return true; } };
+$t = time(); $rooms = $g('Service\RoomService'); $access = $g('Service\Access'); $meet = $g('Service\MeetingService');
+$id = $db->insert('rtv_rooms', ['token' => 'shutphp' . random_int(1000, 9999), 'name' => 'Shut php', 'kind' => 'meeting', 'owner' => 'anna', 'state' => 'open', 'guests' => 1, 'created_at' => $t, 'active_at' => $t, 'starts_at' => $t + 9000, 'ends_at' => $t + 10800, 'planned_end' => $t + 10800, 'auto_shrink' => 1]); $room = fn () => $db->one('rtv_rooms', ['id' => $id]);
+foreach (['anna' => 'owner', 'marco' => 'member'] as $u => $r) $db->insert('rtv_members', ['room_id' => $id, 'uid' => $u, 'role' => $r, 'added_at' => $t]);
+$anna = new Actor('anna', 'Anna', 'anna', 'owner'); $guest = new Actor('guest:x', 'Gast', null, 'guest');
+$ms = []; for ($i = 0; $i < 130; $i++) $ms[] = $rooms->post($room(), $anna, 'text', "m$i"); $one = fn ($i) => $db->one('rtv_messages', ['id' => $i]);
+$say('a visitor reads what is new', $access->reads($room(), $guest, $one($ms[129]))['id'] === $ms[129] && $access->reads($room(), $guest, $one($ms[10]))['id'] === $ms[10]);
+$say('but not the past', $no(fn () => $access->reads($room(), $guest, $one($ms[9])))); $say('a member does', $access->reads($room(), $anna, $one($ms[0]))['id'] === $ms[0]);
+$db->update('rtv_messages', ['pinned' => 1], ['id' => $ms[3]]); $say('what is pinned is for everybody', !$no(fn () => $access->reads($room(), $guest, $one($ms[3]))));
+$deep = $rooms->post($room(), $anna, 'text', 'deep', [], 0, $ms[2]); $say('an answer in an old thread is the past as well', $no(fn () => $access->reads($room(), $guest, $one($deep)))); $say('and marks its beginning as changed', $one($ms[2])['changed_ms'] > ($t - 5) * 1000 && $one($ms[1])['changed_ms'] === 0);
+$call = fn ($more) => $db->insert('rtv_calls', $more + ['room_id' => $id, 'started_at' => $t - 9000, 'ended_at' => $t - 8000, 'starter' => 'anna', 'starter_name' => 'Anna', 'people' => '[]', 'transcript' => 2, 'transcript_file' => 1]); $c1 = $call([]); $c2 = $call([]); $c3 = $call([]);
+$say('a visitor hears the last call', !$no(fn () => $access->hears($room(), $guest, $c3))); $say('not the ones before', $no(fn () => $access->hears($room(), $guest, $c1)) && $no(fn () => $access->hears($room(), $guest, $c2))); $say('a member hears all', !$no(fn () => $access->hears($room(), $anna, $c1)));
+$say('who was there when it was written may still read it', !$no(fn () => $access->reads($room(), new Actor('guest:x', 'Gast', null, 'guest', ['joined_at' => $t - 60]), $one($ms[1]))));
+$rooms->post($room(), $anna, 'file', 'film.webm', ['fileId' => 1, 'uid' => 'anna', 'call' => $c2]); $say('a recording that is shown may be read along', !$no(fn () => $access->hears($room(), $guest, $c2)) && $no(fn () => $access->hears($room(), $guest, $c1)));
+$rooms->forget($room(), 'marco'); $say('who has left is remembered', $rooms->parted($id, []) === ['marco'], $rooms->parted($id, [])); $rooms->parted($id, [], ['marco']); $say('until somebody brings them back', $rooms->parted($id, []) === []);
+$p = $db->insert('rtv_points', ['room_id' => $id, 'title' => 'x', 'minutes' => 5, 'state' => 'open', 'ord' => 1, 'owner' => '']); foreach (['anna', 'marco'] as $u) $db->insert('rtv_stances', ['point_id' => $p, 'room_id' => $id, 'uid' => $u, 'stance' => 'ok', 'remark' => '']);
+$db->update('rtv_points', ['state' => 'settled'], ['id' => $p]);
+$told = fn () => (int)\OCP\Server::get(\OCP\IDBConnection::class)->executeQuery("select count(*) from oc_notifications where app='roundtable' and subject='dissolved' and object_id like ?", ['%' . $room()['token'] . '%'])->fetchOne();
+$meet->reshape($room(), $anna); $a = $told(); $meet->reshape($room(), $anna); $meet->reshape($room(), $anna); $say('that nothing is left to discuss is said once', $a === 1 && $told() === 1, [$a, $told(), $room()['ends_at'] - $room()['starts_at']]);
+\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("delete from oc_notifications where app='roundtable'"); $db->update('rtv_rooms', ['ends_at' => $room()['starts_at'] + 300], ['id' => $id]); $meet->reshape($room(), $anna); $meet->reshape($room(), $anna); $say('also when the meeting was that short already', $told() === 1, $told());
+$r = $room(); $meet->cancel($r, $anna); $meet->cancel($r, $anna); $say('a meeting is cancelled once', $db->count('rtv_messages', ['room_id' => $id, 'kind' => 'system', 'body' => 'cancelled']) === 1);
+$say('a very long name fits', mb_strlen((new Actor('x', str_repeat('ü', 300), null, 'guest'))->name) === 120);
+$rooms->delete($room());

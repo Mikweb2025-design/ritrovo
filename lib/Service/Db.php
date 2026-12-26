@@ -17,7 +17,7 @@ class Db {
 	private const INTS = ['id', 'pct', 'hue', 'grp', 'guests', 'lobby', 'starts_at', 'ends_at', 'planned_end', 'auto_shrink', 'saved_min', 'rev', 'created_at',
 		'active_at', 'room_id', 'last_read', 'added_at', 'reply_to', 'edited_at', 'deleted', 'message_id', 'invite_id', 'in_call', 'admitted', 'joined_at',
 		'seen_at', 'started_at', 'ended_at', 'minutes_file', 'ord', 'minutes', 'spent', 'rung', 'point_id', 'call_me', 'updated_at', 'call_id', 'round_id',
-		'transcript', 'transcript_file', 'summary_state', 'summary_at', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'joust_id', 'jousting', 'knight', 'mirror', 'mirror_id', 'wants', 'quests', 'fate_at', 'before_side', 'after_side', 'crowd', 'short_at', 'turn', 'away', 'realm_line', 'realm_at', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at', 'expire', 'fav', 'hidden', 'thread_id', 'pinned', 'expires_at', 'tape', 'tape_off', 'auto', 'parts', 'bytes', 'tries', 'flags', 'sent_at', 'rang_at', 'home_at', 'done_at'];
+		'transcript', 'transcript_file', 'summary_state', 'summary_at', 'at', 'seconds', 'file_id', 'cast_on', 'speaks', 'anon', 'ask_id', 'answer_to', 'played_at', 'replaced_by', 'joust_id', 'jousting', 'knight', 'mirror', 'mirror_id', 'wants', 'quests', 'fate_at', 'before_side', 'after_side', 'crowd', 'short_at', 'turn', 'away', 'realm_line', 'realm_at', 'grail_fill', 'grail_line', 'grail_at', 'grail_won', 'sealing', 'sealed', 'moment_id', 'yes', 'sky', 'reply', 'reply_at', 'expire', 'fav', 'hidden', 'thread_id', 'pinned', 'expires_at', 'tape', 'tape_off', 'auto', 'parts', 'bytes', 'tries', 'flags', 'sent_at', 'rang_at', 'home_at', 'done_at', 'changed_ms'];
 
 	public function __construct(
 		private IDBConnection $db,
@@ -120,6 +120,11 @@ class Db {
 
 	public function one(string $table, array $where, string $order = 'id', bool $desc = false): ?array {
 		return $this->all($table, $where, $order, $desc, 1)[0] ?? null;
+	}
+
+	/** A message is not what it was any more. Whoever has scrolled back to it learns that from the newest of these times. */
+	public function touch(int $message): void {
+		$this->update('rtv_messages', ['changed_ms' => (int)(microtime(true) * 1000)], ['id' => $message]);
 	}
 
 	public function count(string $table, array $where): int {

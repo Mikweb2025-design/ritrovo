@@ -1,0 +1,37 @@
+// Letting go of the space bar elsewhere, rooms that stay behind, old messages that change, the door of a livestream, closing a room to visitors. node tests/e2e/shut.mjs <dir>
+import { api, person, problems, URL_ } from './lib.mjs'
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), dir = process.argv[2]
+let bad = 0; const ok = (n, x, more = '') => { console.log(x ? 'ok   ' : 'FAIL ', n, x ? '' : more); if (!x) bad++ }
+const until = async (f, ms = 9000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(150)) if (await f().catch(() => false)) return true; return false }
+const [A, M, G] = await Promise.all([person('anna'), person('marco'), person('sofia', { guest: true })]), P = A.page; await A.app(); await M.app()
+const { token: tk } = await api(A, 'POST', '/rooms', { name: 'Shut', kind: 'space', members: ['marco'], guests: true }), R = '/r/' + tk, enter = async (p) => { await p.page.locator('.rtv-room .acts .go, .rtv-room .acts .live').first().click(); await p.page.locator('.rtv-pre .xl').click(); await p.page.waitForSelector('.rtv-stage') }
+// Old messages.
+const ids = await A.page.evaluate(async (t) => { const out = []; for (let i = 0; i < 150; i++) { const r = await fetch(OC.generateUrl(`/apps/roundtable/api/r/${t}/messages`), { method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: JSON.stringify({ body: 'word ' + i }) }); if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 2000)); i--; continue } out.push((await r.json()).id) } return out }, tk)
+await M.app('/chat/' + tk); await M.page.locator('.rtv-chat article').first().waitFor(); await M.page.evaluate((id) => window.__rtvConn.back(id), ids[5]); await until(() => M.page.evaluate((id) => window.__rtvConn.older.some((m) => m.id === id), ids[5]))
+const old = (i) => M.page.evaluate((id) => { const m = window.__rtvConn.older.find((x) => x.id === id); return m && [m.body, m.deleted, m.reacts.length].join() }, ids[i])
+ok('the past is there', await old(5) === 'word 5,false,0', await old(5)); await api(A, 'DELETE', `${R}/messages/${ids[5]}`); ok('an old message that is deleted goes everywhere', await until(async () => (await old(5))?.includes('true')), await old(5))
+await api(A, 'PUT', `${R}/messages/${ids[6]}`, { body: 'other word' }); ok('one that is changed as well', await until(async () => (await old(6))?.startsWith('other word')), await old(6)); await api(A, 'POST', `${R}/messages/${ids[7]}/react`, { emoji: '👍' }); ok('and a reaction', await until(async () => (await old(7))?.endsWith(',1')), await old(7))
+// A visitor, knocking twice in a hurry.
+await G.page.goto(`${URL_}/index.php/apps/roundtable${R}`); await G.page.getByLabel('Your name').fill('Gast'); await G.page.locator('.rtv-gate .xl').evaluate((b) => { b.click(); b.click(); b.click() }); await wait(1500); await M.app(R); await until(() => M.page.evaluate(() => !!window.__rtvConn?.sessions.length))
+await wait(2500); const n = await M.page.evaluate(() => window.__rtvConn.sessions.filter((s) => s.name === 'Gast').length); ok('three clicks at the door are one visitor', n === 1, n)
+if (await M.page.evaluate(() => window.__rtvConn.sessions.some((s) => s.name === 'Gast' && !s.admitted))) await api(A, 'PUT', `${R}/admit`, {}).catch(() => {})
+const ask = (u) => G.page.evaluate(async ([t, u]) => { const c = window.__rtvConn, r = await fetch(OC.generateUrl(`/apps/roundtable/api/r/${t}${u}`), { headers: { requesttoken: OC.requestToken, ...c.headers } }); return r.status }, [tk, u])
+ok('a visitor does not get the past by its number', await ask('/messages?thread=' + ids[10]) === 404 && await ask('/messages?thread=' + ids[149]) === 200, [await ask('/messages?thread=' + ids[10]), await ask('/messages?thread=' + ids[149])].join())
+// The call.
+await A.app(R); await enter(A); await enter(M); await enter(G); ok('three at the table', await until(async () => await P.locator('.rtv-tile').count() >= 3, 15000))
+const heard = () => P.evaluate(() => !!window.__rtvCall.mic?.enabled); if (await heard()) { await P.keyboard.press('m'); await until(async () => !await heard()) }
+await P.locator('body').click({ position: { x: 700, y: 5 } }).catch(() => {}); await P.keyboard.down('Space'); ok('holding the space bar opens the microphone', await until(heard, 4000)); await P.evaluate(() => dispatchEvent(new Event('blur'))); ok('going to another window closes it', await until(async () => !await heard(), 3000)); await P.keyboard.up('Space')
+ok('the screen stays awake', await P.evaluate(() => { const l = window.__rtvCall.lamp; return !navigator.wakeLock || !!l && !l.released }))
+// Back in the browser makes the call small.
+await P.evaluate(() => { history.pushState(null, '', location.pathname.replace(/\/r\/\w+$/, '/')); dispatchEvent(new PopStateEvent('popstate')) }); ok('back leads to the page, and the call becomes small', await until(async () => await P.locator('.rtv-stage.mini').count() === 1)); await P.screenshot({ path: dir + '/sh1.png' })
+// Back in the room of the call, hanging up, going away: the room is let go.
+const first = await P.evaluateHandle(() => window.__rtvCall.conn); await P.evaluate((t) => dispatchEvent(new CustomEvent('rtv-open', { detail: { token: t } })), tk); await until(async () => await P.locator('.rtv-stage.mini').count() === 0); await wait(400)
+await P.locator('.rtv-stage > footer .hang, .rtv-stage > footer .end, .rtv-stage > footer .red').first().click(); await wait(300); const leave = P.locator('.rtv-pop button, .rtv-menu button').filter({ hasText: /Leave|Hang up/ }); if (await leave.count()) await leave.first().click()
+ok('hung up', await until(async () => await P.locator('.rtv-stage').count() === 0)); await P.evaluate(() => { history.pushState(null, '', location.pathname.replace(/\/r\/\w+$/, '/')); dispatchEvent(new PopStateEvent('popstate')) }); ok('the room behind is let go', await until(() => first.evaluate((c) => c.closed), 4000))
+// Closed to visitors.
+const in2 = await until(async () => await G.page.locator('.rtv-tile').count() >= 2); await api(A, 'PUT', R, { guests: false }); ok('who came in by the link is out of the call when the room closes', in2 && await until(async () => await G.page.locator('.rtv-stage').count() === 0, 12000), String(in2)); ok('nobody sees them any more', await until(() => M.page.evaluate(() => !window.__rtvConn.sessions.some((s) => s.name === 'Gast')))); ok('members stay', await M.page.locator('.rtv-stage').count() === 1); await G.page.screenshot({ path: dir + '/sh2.png' })
+// The planner.
+await A.app('/#new'); const F = P.locator('.rtv-compose'); await F.waitFor(); await F.getByRole('radio', { name: 'Livestream' }).click(); await F.getByRole('radio', { name: 'Livestream' }).click(); await F.getByRole('radio', { name: 'Permanent room' }).click(); await F.locator('input').first().fill('Door')
+const [rq] = await Promise.all([P.waitForRequest((r) => r.url().endsWith('/api/rooms') && r.method() === 'POST'), F.locator('button[type=submit], .go').last().click()]), body = rq.postDataJSON(); ok('looking at the livestream leaves no open door', body.guests === false && body.lobby === true && !body.cast, JSON.stringify([body.guests, body.lobby, body.cast])); const made = await (await rq.response()).json(); await api(A, 'DELETE', '/r/' + made.token)
+await api(A, 'DELETE', R)
+const p = [...new Set(problems)].filter((x) => !/status of 40[49]/.test(x)); ok('no errors in the browser', p.length === 0, JSON.stringify(p)); console.log('FAILED', bad); await Promise.all([A, M, G].map((x) => x.close()))

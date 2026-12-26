@@ -14,7 +14,7 @@ export const isPic = (m: Message) => m.kind === 'file' && !m.deleted && (/^image
 export function albums(all: Message[]) {
 	const by = new Map<string, Message[]>(), lead = new Map<number, Message[]>(), rest = new Set<number>()
 	for (const m of all) if (isPic(m) && m.meta?.album) { const k = m.actor + m.meta.album + m.thread; by.has(k) ? by.get(k)!.push(m) : by.set(k, [m]) }
-	for (const l of by.values()) { l.sort((a, b) => a.meta.n - b.meta.n); const first = all.find((m) => l.includes(m))!; lead.set(first.id, l); for (const m of l) if (m !== first) rest.add(m.id) }
+	for (const l of by.values()) { const first = l[0]; l.sort((a, b) => a.meta.n - b.meta.n); lead.set(first.id, l); for (const m of l) if (m !== first) rest.add(m.id) }
 	return { lead, rest }
 }
 

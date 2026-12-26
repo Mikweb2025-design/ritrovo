@@ -9,13 +9,16 @@ namespace OCA\RoundTable\Service;
 
 /** Who is acting inside a room: a member, a signed-in visitor or a guest. */
 final class Actor {
+	public readonly string $name;
+
 	public function __construct(
 		public readonly string $id,
-		public readonly string $name,
+		string $name,
 		public readonly ?string $uid,
 		public readonly string $role,
 		public readonly ?array $session = null,
 	) {
+		$this->name = mb_substr($name, 0, 120); // a directory may know longer names than the tables do
 	}
 
 	public function isMember(): bool {

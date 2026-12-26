@@ -186,7 +186,7 @@ class RiteService {
 		$yes = fn (int $id): array => array_filter($this->hands($call['id'], $id), fn ($h) => $h['yes'] === 1);
 		if ((string)$call['grail'] !== '' && $call['grail_won'] === 0) {
 			$there = count(array_intersect_key(array_column($yes(0), 'id', 'actor'), $table));
-			if ($there > 0 && $there * 2 > count($table) && $this->db->update('rtv_calls', ['grail_won' => time()], ['id' => $call['id'], 'grail_won' => 0]) === 1) {
+			if ($there > 0 && $there * 2 > count($table) && $this->db->update('rtv_calls', ['grail_won' => time()], ['id' => $call['id'], 'grail' => $call['grail'], 'grail_won' => 0]) === 1) {
 				$this->db->bump($room['id']);
 			}
 		}
@@ -236,7 +236,7 @@ class RiteService {
 	public static function seals(Db $db, array $moments): array {
 		$ids = array_column(array_filter($moments, fn ($m) => $m['sealed'] > 0), 'id');
 		$out = [];
-		foreach ($ids ? $db->all('rtv_hands', ['moment_id' => $ids, 'yes' => 1], 'at') : [] as $h) {
+		foreach ($ids ? $db->all('rtv_hands', ['room_id' => array_values(array_unique(array_column($moments, 'room_id'))), 'moment_id' => $ids, 'yes' => 1], 'at') : [] as $h) {
 			$out[$h['moment_id']][] = (string)$h['actor_name'];
 		}
 		return $out;
