@@ -23,6 +23,7 @@ class MeetingService {
 		private RoomService $rooms,
 		private CalendarService $calendar,
 		private Notifier $notifier,
+		private InviteService $invites,
 		private MinutesService $minutes,
 		private GroupService $groups,
 		private CastService $cast,
@@ -234,6 +235,7 @@ class MeetingService {
 		$this->rooms->system($room, $by, 'call_ended', ['seconds' => $now - $call['started_at'], 'people' => count(json_decode($call['people'], true) ?: [])]);
 		$this->notifier->withdraw($room);
 		$this->notifier->withdraw($room, 'horn');
+		$this->rooms->hush($room, null, false);
 		$this->ravens->over($room);
 		$this->saveNotes($room, $call);
 		$this->db->bump($room['id']);
@@ -290,9 +292,13 @@ class MeetingService {
 				$end = $room['starts_at'] + $new * 60;
 				$this->db->update('rtv_rooms', ['planned_end' => $end], ['id' => $room['id']]);
 				if ($room['auto_shrink'] !== 1) {
-					$this->db->update('rtv_rooms', ['ends_at' => $end], ['id' => $room['id']]);
-					$ok = $this->calendar->change($room, $end);
-					$this->rooms->system($room, $actor, 'reshaped', ['minutes' => $new, 'before' => intdiv($room['ends_at'] - $room['starts_at'], 60), 'calendar' => $ok]);
+					// Time that was given back before stays given back.
+					$end = $new > $planned ? $room['ends_at'] + ($new - $planned) * 60 : min($room['ends_at'], $end);
+					$this->db->update('rtv_rooms', ['ends_at' => $end, 'saved_min' => intdiv($room['starts_at'] + $new * 60 - $end, 60)], ['id' => $room['id']]);
+					if ($end !== $room['ends_at']) {
+						$ok = $this->calendar->change($room, $end);
+						$this->rooms->system($room, $actor, 'reshaped', ['minutes' => intdiv($end - $room['starts_at'], 60), 'before' => intdiv($room['ends_at'] - $room['starts_at'], 60), 'calendar' => $ok]);
+					}
 				}
 			}
 		}
@@ -329,15 +335,22 @@ class MeetingService {
 		$this->rooms->system($room, $actor, 'reshaped', ['minutes' => intdiv($end - $room['starts_at'], 60), 'before' => intdiv($room['ends_at'] - $room['starts_at'], 60), 'calendar' => $ok]);
 	}
 
-	public function cancel(array $room, Actor $actor): void {
+	/** @param string[]|null $told the addresses the calendar tells by itself, when it was called off there */
+	public function cancel(array $room, Actor $actor, ?array $told = null): void {
 		$planned = intdiv($room['planned_end'] - $room['starts_at'], 60);
 		if ($this->db->update('rtv_rooms', ['state' => 'cancelled', 'saved_min' => max(0, $planned)], ['id' => $room['id'], 'state' => 'open']) !== 1) {
 			return; // it is off already, and everybody knows
 		}
-		$this->calendar->change($room, null, true);
+		if ($told === null) {
+			$told = $this->calendar->attendees($room);
+			$told = $this->calendar->change($room, null, true) ? $told : [];
+		}
+		if ($room['guests'] === 1) { // whoever the calendar does not know was invited by us and hears it from us
+			$this->invites->off($room, array_filter($this->db->all('rtv_guests', ['room_id' => $room['id']]), fn ($g) => $g['rsvp'] !== 'no' && !in_array(strtolower($g['email']), $told, true)));
+		}
 		$this->rooms->system($room, $actor, 'cancelled', ['minutes' => $planned]);
 		$this->notifier->withdraw($room, 'invite');
-		$this->notifier->send(array_diff($this->rooms->memberIds($room), [$actor->id]), 'cancelled', $room, ['by' => $actor->id, 'minutes' => $planned], 'invite');
+		$this->notifier->send(array_diff($this->rooms->memberIds($room), [$actor->id]), 'cancelled', $room, ['by' => $actor->id, 'minutes' => $planned], 'off');
 		$this->db->bump($room['id']);
 	}
 

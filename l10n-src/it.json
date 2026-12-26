@@ -1922,5 +1922,17 @@
   "%n minuto di oggi è di nuovo vostro.",
   "%n minuti di oggi sono di nuovo vostri."
  ],
- "Try again": "Riprova"
+ "Try again": "Riprova",
+ "This is not possible right now. Something may have changed in the meantime.": "In questo momento non è possibile. Forse nel frattempo è cambiato qualcosa.",
+ "This belongs to somebody else.": "Questo appartiene a un’altra persona.",
+ "The round is already over.": "Il giro è già finito.",
+ "A topic needs a title, and a meeting holds at most 60 topics.": "Un argomento ha bisogno di un titolo, e una riunione ne contiene al massimo 60.",
+ "This meeting is over or was called off already.": "Questa riunione è finita o è già stata annullata.",
+ "Somebody has to let you in first.": "Prima qualcuno deve farti entrare.",
+ "Several people are changing this right now. Try again in a moment.": "Più persone lo stanno modificando adesso. Riprova tra un momento.",
+ "Nobody is in a call here right now.": "Qui in questo momento nessuno è in chiamata.",
+ "That was a lot at once. Wait a minute and try again.": "Era molto in una volta. Aspetta un minuto e riprova.",
+ "Called off: %s": "Annullata: %s",
+ "%s has called this meeting off. You do not need to come.": "%s ha annullato questa riunione. Non serve che tu venga.",
+ "Write a STUN or TURN server like this: turn.example.org:3478": "Scrivi un server STUN o TURN così: turn.example.org:3478"
 }

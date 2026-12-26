@@ -95,12 +95,12 @@ class CalendarListener implements IEventListener {
 		$gone = $event instanceof CalendarObjectDeletedEvent || $event instanceof CalendarObjectMovedToTrashEvent;
 		if ($gone || $e === null || strtoupper((string)$e->STATUS) === 'CANCELLED') {
 			if (!$fresh && $room['state'] === 'open' && $room['starts_at'] > time()) {
-				$this->meetings->cancel(['cal_object' => ''] + $room, $me);
+				$this->meetings->cancel(['cal_object' => ''] + $room, $me, array_map(fn ($a) => (string)preg_replace('/^mailto:/', '', strtolower((string)$a)), $e?->select('ATTENDEE') ?? []));
 			}
 			return;
 		}
-		// An event for the whole day has no zone of its own: midnight is meant where the owner is.
-		$zone = $e->DTSTART->hasTime() ? null : $this->minutes->zone($room['owner']);
+		// An event for the whole day, or one without a zone of its own, is meant where the owner is.
+		$zone = $this->minutes->zone($room['owner']);
 		$start = $e->DTSTART->getDateTime($zone)->getTimestamp();
 		$end = isset($e->DTEND) ? $e->DTEND->getDateTime($zone)->getTimestamp()
 			: (isset($e->DURATION) ? $e->DTSTART->getDateTime($zone)->add($e->DURATION->getDateInterval())->getTimestamp() : $start + 1800);
@@ -116,6 +116,7 @@ class CalendarListener implements IEventListener {
 			$end = max($end, $start + 300);
 			$set += ['kind' => 'meeting', 'starts_at' => $start, 'ends_at' => $end, 'planned_end' => $end + 60 * ($room['state'] === 'cancelled' ? 0 : $room['saved_min'])];
 			if ($room['state'] === 'cancelled') {
+				$this->notifier->withdraw($room, 'off');
 				$set['saved_min'] = 0; // brought back from the bin: it has its full length again
 			}
 		}
@@ -143,7 +144,7 @@ class CalendarListener implements IEventListener {
 			$this->rooms->parted($room['id'], [], $off); // off the list there as well: whoever is invited anew from now on is meant
 		}
 		foreach ($new as $uid) {
-			$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
+			$this->rooms->join($room, $uid);
 		}
 		if ($new) {
 			$this->notifier->send($new, 'invited', $room, ['by' => $room['owner'], 'points' => 0], 'invite');

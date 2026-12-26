@@ -17,10 +17,11 @@ function PdfPage({ pdf, i, wide, size, go }: { pdf: PDFDocumentProxy, i: number,
 	useEffect(() => { const o = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root: box.current!.closest('.desk'), rootMargin: '1400px 0px' }); o.observe(box.current!); return () => o.disconnect() }, [])
 	useEffect(() => { if (!near || page) return; let on = true; void pdf.getPage(i).then((p) => { if (on) setPage(p) }).catch(() => {}); return () => { on = false } }, [near])
 	const own = page?.getViewport({ scale: 1 }), h = Math.round(wide * (own ? own.height / own.width : size.h / size.w))
+	const by = useRef(near); by.current = near
 	useEffect(() => {
 		const c = cv.current
 		if (!page || !c) return
-		if (!near) { c.width = 0; tl.current!.replaceChildren(); return }
+		if (!near) { page.cleanup(); c.width = 0; tl.current!.replaceChildren(); return }
 		let off = false; const v = page.getViewport({ scale: wide / page.getViewport({ scale: 1 }).width }), dense = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(1.6e7 / (v.width * v.height))), tmp = document.createElement('canvas'); tmp.width = Math.round(v.width * dense); tmp.height = Math.round(v.height * dense)
 		const job = page.render({ canvas: tmp, viewport: v, transform: dense === 1 ? undefined : [dense, 0, 0, dense, 0, 0] } as any)
 		job.promise.then(async () => {
@@ -32,7 +33,7 @@ function PdfPage({ pdf, i, wide, size, go }: { pdf: PDFDocumentProxy, i: number,
 			for (const a of await page.getAnnotations()) if (a.subtype === 'Link' && a.rect) { const [x1, y1] = v.convertToViewportPoint(a.rect[0], a.rect[1]), [x2, y2] = v.convertToViewportPoint(a.rect[2], a.rect[3]), r = { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }, to = web(a.url); if (to) found.push({ ...r, to }); else if (a.dest) { try { const d = typeof a.dest === 'string' ? await pdf.getDestination(a.dest) : a.dest; if (d?.[0]) found.push({ ...r, page: await pdf.getPageIndex(d[0]) + 1 }) } catch { /* it leads nowhere */ } } }
 			if (!off) setLinks(found)
 		}).catch(() => {})
-		return () => { off = true; job.cancel() }
+		return () => { off = true; job.cancel(); job.promise.catch(() => {}).then(() => { if (!by.current) page.cleanup() }) } // the pictures of a scanned book are large
 	}, [page, near, wide])
 	return <div class="pg pdf" ref={box} data-page={i} style={{ width: wide, height: h }}><canvas ref={cv} role="img" aria-label={t('Page {n}', { n: i })} /><div class="textLayer" ref={tl} />{near && links.map((l, k) => { const at = { left: l.x, top: l.y, width: l.w, height: l.h }; return l.to ? <a key={k} href={l.to} target="_blank" rel="noopener noreferrer" aria-label={l.to} style={at} /> : <button key={k} aria-label={t('Page {n}', { n: l.page! })} style={at} onClick={() => go(l.page!)} /> })}</div>
 }

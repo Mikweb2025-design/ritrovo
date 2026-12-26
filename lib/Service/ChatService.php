@@ -127,7 +127,7 @@ class ChatService {
 
 	/** What somebody wants to hear about: everything, only what is meant for them, or nothing. */
 	public function level(array $room, array $member): string {
-		return in_array($member['notify'], ['all', 'mention', 'none'], true) ? $member['notify'] : ($room['kind'] === 'direct' ? 'all' : 'mention');
+		return in_array($member['notify'], ['all', 'mention', 'none'], true) ? $member['notify'] : ($room['kind'] === 'direct' || ($room['hear'] ?? '') === 'all' ? 'all' : 'mention');
 	}
 
 	/** Another picture that was sent together with this one, or, with its number, the very same. */
@@ -395,7 +395,12 @@ class ChatService {
 			$this->db->bump($id);
 			$room = $this->db->one('rtv_rooms', ['id' => $id]);
 			if ($room !== null) {
-				$this->notifier->withdraw($room, 'chat');
+				// Whoever still has something to read keeps the note about it; one about a message that is gone vanishes by itself.
+				foreach (array_column($this->db->all('rtv_members', ['room_id' => $id]), 'uid') as $uid) {
+					if (!$this->db->unread((string)$uid, [$id])) {
+						$this->notifier->withdraw($room, 'chat', '', (string)$uid);
+					}
+				}
 			}
 		}
 	}

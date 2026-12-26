@@ -395,7 +395,7 @@ class RoomController extends Base {
 			$called = count($every) <= 100 && (count($readers) < 61 || $this->db->count('rtv_members', ['room_id' => $room['id']]) <= 200);
 			return ['now' => time(), 'admitted' => true, 'rev' => $fresh['rev'], 'called' => $called, 'tape' => $this->tapes->view($room, $me, $this->meetings->call($room)),
 				// Who has read how far. Among many people nobody needs to know.
-				'reads' => (object)(count($readers) > 60 ? [] : array_column($readers, 'last_read', 'uid')), 'cast' => $this->cast->view($room, $me, $every, $this->cast->on($room) ? $this->meetings->call($room) : null),
+				'reads' => (object)(count($readers) > 60 ? [] : array_column(array_filter($readers, fn ($m) => $m['last_read'] > $m['from_id']), 'last_read', 'uid')), 'cast' => $this->cast->view($room, $me, $every, $this->cast->on($room) ? $this->meetings->call($room) : null),
 				'messages' => $after >= 0 && !($seat && !$me->isMember()) ? $this->rooms->messages($room, 100, $after) : [],
 				'signals' => array_map(fn ($g) => ['from' => $g['from_sid'], 'data' => json_decode($g['payload'], true)], $signals),
 				'sessions' => array_map(function ($x) use ($place, $me): array {
@@ -609,7 +609,7 @@ class RoomController extends Base {
 	#[NoAdminRequired]
 	public function update(string $token): JSONResponse {
 		return $this->answer(function () use ($token): void {
-			[$room] = $this->access->moderator($token);
+			[$room, $me] = $this->access->moderator($token);
 			$in = $this->request->getParams();
 			$set = [];
 			if (isset($in['expire']) && in_array((int)$in['expire'], [0, 86400, 604800, 2592000], true)) {
@@ -642,6 +642,12 @@ class RoomController extends Base {
 						$this->meetings->expel($room, ['id' => $out]);
 					}
 				}
+				if (($set['name'] ?? $room['name']) !== $room['name'] && $room['state'] === 'open') {
+					$this->calendar->rename($room, $set['name']); // or the calendar brings the old name back
+				}
+				if (($set['auto_shrink'] ?? 0) === 1 && $room['auto_shrink'] !== 1) {
+					$this->meetings->reshape($room, $me); // topics may be settled already
+				}
 				$this->db->bump($room['id']);
 			}
 		});
@@ -668,7 +674,7 @@ class RoomController extends Base {
 			}
 			$handed = $leave && $me->role === 'owner' && $this->rooms->handOver($room, (string)$me->uid, $to);
 			if ($me->role === 'owner' && !$handed) {
-				if ($room['cal_object'] !== '' && $room['starts_at'] > time() && $room['state'] === 'open') {
+				if ($room['cal_uri'] !== CalendarService::PENDING && $room['starts_at'] > time() && $room['state'] === 'open') {
 					$this->meetings->cancel($room, $me);
 				}
 				$this->meetings->expel($room, []);
@@ -697,12 +703,12 @@ class RoomController extends Base {
 			$this->outside->fits($mails, $room['id']);
 			$new = array_values(array_diff($this->rooms->expand($members, $me->uid), $this->rooms->memberIds($room)));
 			foreach ($new as $uid) {
-				$this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => 0, 'added_at' => time()]);
+				$this->rooms->join($room, $uid);
 			}
 			if ($new) {
 				$this->rooms->parted($room['id'], [], $new);
 				$this->rooms->system($room, $me, 'added', ['names' => array_map(fn ($u) => $this->rooms->name($u), array_slice($new, 0, 20)), 'count' => count($new)]);
-				$this->notifier->send($new, 'added', $room, ['by' => $me->uid], 'invite');
+				$this->notifier->send($new, 'added', $room, ['by' => $me->uid, 'chat' => ($room['hear'] ?? '') === 'all'], 'invite');
 				$this->rooms->invite($room, (string)$me->uid, $new, []);
 				$this->db->bump($room['id']);
 			}

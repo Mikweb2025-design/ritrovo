@@ -124,14 +124,14 @@ function App() {
 		return () => removeEventListener('popstate', pop)
 	}, [])
 
-	const open = (tk: string, join = false, inChat = false, id = 0) => { wantCall.current = join; if (tk !== token || inChat !== chat || id) { history.pushState(null, '', url(inChat ? (tk ? `/chat/${tk}` : '/chat') : tk ? `/r/${tk}` : '/') + (id ? '#m' + id : '')); setChat(inChat); setToken(tk); if (id && tk === token) dispatchEvent(new Event('hashchange')); if (join && tk === token) setPre(true) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
+	const open = (tk: string, join = false, inChat = false, id = '') => { wantCall.current = join; if (tk !== token || inChat !== chat || id) { history.pushState(null, '', url(inChat ? (tk ? `/chat/${tk}` : '/chat') : tk ? `/r/${tk}` : '/') + (id ? '#m' + id : '')); setChat(inChat); setToken(tk); if (id && tk === token) dispatchEvent(new Event('hashchange')); if (join && tk === token) setPre(true) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
 	const openNow = useRef(open); openNow.current = open
 	const [guide, setGuide] = useState<string | null>(null)
 	useEffect(() => { const h = (e: any) => setGuide(e.detail ?? ''); addEventListener('rtv-guide', h); return () => removeEventListener('rtv-guide', h) }, [])
 	useEffect(() => {
 		if (!start.uid) return
 		const go = (e: any) => openNow.current(e.detail.token, e.detail.call, e.detail.chat), plan = (e: any) => { setMeetFor(e.detail); setPlan({ people: shown.current?.state?.members.filter((m) => m.id !== start.uid).map((m) => ({ id: m.id, name: m.name })) }) }
-		const link = (e: any) => { const u = new URL(e.detail, location.href), m = u.pathname.match(/\/apps\/roundtable\/(r|chat)\/(\w+)/); if (m) openNow.current(m[2], u.hash === '#call', m[1] === 'chat', +(u.hash.match(/^#m(\d+)$/)?.[1] ?? 0)) }
+		const link = (e: any) => { const u = new URL(e.detail, location.href), m = u.pathname.match(/\/apps\/roundtable\/(r|chat)\/(\w+)/); if (m) openNow.current(m[2], u.hash === '#call', m[1] === 'chat', u.hash.match(/^#m(\d+(?:\.\d+)?)$/)?.[1] ?? '') }
 		addEventListener('rtv-open', go); addEventListener('rtv-plan', plan); addEventListener('rtv-goto', link)
 		listen((room, inside, from) => { if (!inside) dispatchEvent(new Event('rtv-chats')); for (const c of new Set([shown.current, callRef.current.conn])) if (c?.token === room) inside ? c.nudge(from) : c.soon() })
 		return () => { removeEventListener('rtv-open', go); removeEventListener('rtv-plan', plan); removeEventListener('rtv-goto', link) }
@@ -178,7 +178,7 @@ function App() {
 
 	const { Foyer, Invited, Watch, Prejoin, Stage } = kit ?? {} as Kit, wait = <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>
 	return <div class={'rtv' + (start.uid ? '' : ' guest') + (token ? ' in-room' : '') + (chat ? ' in-chat' : '') + (call && !mini && callConn?.state ? ' under' : '')}>
-		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <ChatView key="chat" chats={chats} asks={asks} token={token} conn={right} s={right?.state ?? null} fail={fail || (right?.over && right.error === 'not_found' ? t('This room does not exist or is closed to you.') : '')} open={(tk: string, id?: number) => open(tk, false, true, id)} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
+		{chat && !(gate && !conn?.sid) && !(conn && !conn.admitted) ? <ChatView key="chat" chats={chats} asks={asks} token={token} conn={right} s={right?.state ?? null} fail={fail || (right?.over && right.error === 'not_found' ? t('This room does not exist or is closed to you.') : '')} open={(tk: string, id?: string | number) => open(tk, false, true, id ? String(id) : '')} tables={() => open('')} join={() => setPre(true)} inCall={!!call && callConn === conn} reload={chatsSoon} />
 		: !token ? <Part key="home" of="HomeView" home={home} open={open} plan={() => setPlan({})} reload={load} chat={() => open('', false, true)} unread={waiting} />
 			: fail || (right?.over && right.error === 'not_found') ? <main class="rtv-gate"><p>{fail || t('This room does not exist or is closed to you.')}</p>{start.uid && <button class="rtv-btn" onClick={() => open('')}>{t('Back to today')}</button>}</main>
 				: conn?.shut ? <main class="rtv-gate"><h2>{t('You are no longer in this room.')}</h2><button class="rtv-btn go" onClick={() => location.reload()}>{t('Come in again')}</button></main>

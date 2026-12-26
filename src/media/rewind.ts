@@ -1,5 +1,5 @@
 import type { Session } from '../types'
-import { ears } from './call'
+import { ears, tap } from './devices'
 
 const KEEP = 30, RATE = 100
 export interface Shot { at: number, sid: string, name: string, pic: HTMLCanvasElement }
@@ -28,7 +28,7 @@ export class Rewind {
 	private ring = new Float32Array(0)
 	private pos = 0
 	private full = 0
-	private srcs = new Map<string, { t: MediaStreamTrack, n: MediaStreamAudioSourceNode }>()
+	private srcs = new Map<string, { t: MediaStreamTrack, n: ReturnType<typeof tap> }>()
 	private shots: Shot[] = []
 	private who: { at: number, sid: string }[] = []
 	private spare: HTMLCanvasElement[] = []
@@ -37,8 +37,8 @@ export class Rewind {
 	tick(tracks: Map<string, MediaStreamTrack>, speaking: string, people: Session[], n: number) {
 		const a = ears()
 		if (a !== this.ctx) { this.unplug(); this.plug(a) }
-		for (const [sid, s] of this.srcs) if (tracks.get(sid) !== s.t) { s.n.disconnect(); this.srcs.delete(sid) }
-		for (const [sid, t] of tracks) if (!this.srcs.has(sid)) { const s = a.createMediaStreamSource(new MediaStream([t])); s.connect(this.node!); this.srcs.set(sid, { t, n: s }) }
+		for (const [sid, s] of this.srcs) if (tracks.get(sid) !== s.t) { s.n.free(this.node!); this.srcs.delete(sid) }
+		for (const [sid, t] of tracks) if (!this.srcs.has(sid)) { const n = tap(t); n.node.connect(this.node!); this.srcs.set(sid, { t, n }) }
 		const at = performance.now() / 1000
 		if (speaking !== this.who[this.who.length - 1]?.sid) this.who.push({ at, sid: speaking })
 		while (this.who.length > 1 && this.who[1].at < at - KEEP) this.who.shift()
@@ -77,7 +77,7 @@ export class Rewind {
 		return { ...spoken(wave.map((w) => w.v), seconds), url: URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })), seconds, wave, shots: this.shots.filter((s) => s.at >= start).map((s) => { const pic = document.createElement('canvas'); pic.width = 256; pic.height = 144; pic.getContext('2d')!.drawImage(s.pic, 0, 0); return { ...s, at: s.at - start, pic } }) }
 	}
 
-	private unplug() { this.srcs.forEach((s) => s.n.disconnect()); this.srcs.clear(); if (this.node) { this.node.onaudioprocess = null; this.node.disconnect() } this.node = this.ctx = null }
+	private unplug() { this.srcs.forEach((s) => s.n.free(this.node!)); this.srcs.clear(); if (this.node) { this.node.onaudioprocess = null; this.node.disconnect() } this.node = this.ctx = null }
 	/** Forgets everything, at the end of a call and when changing to another group. */
 	stop() { this.unplug(); this.ring = new Float32Array(0); this.pos = this.full = 0; this.shots = []; this.who = []; this.spare = [] }
 }

@@ -301,7 +301,7 @@ const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, o
 		conn.touch(m.id, turn(want))
 		attempt(async () => { try { await conn.act('POST', `/messages/${m.id}/react`, { emoji }) } catch (e) { conn.touch(m.id, turn(!want)); throw e } changed() })
 	}
-	const link = `${location.origin}${url(`/chat/${conn.token}`)}#m${m.id}`
+	const link = `${location.origin}${url(`/chat/${conn.token}`)}#m${m.thread ? m.thread + '.' : ''}${m.id}`
 	const copy = (x: string, say: string) => navigator.clipboard.writeText(x).then(() => toast(say)).catch(() => toast(x))
 	const room = s.room.kind !== 'direct'
 	const live = !m.deleted && !sending, choosing = picked !== undefined
@@ -331,12 +331,12 @@ const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, o
 			<Shown m={m} conn={conn} names={names} other={other} album={album} changed={changed} />
 			{(m.pinned || star || bell > 0 || m.ends > 0) && !m.deleted && <span class="signs">{m.pinned && <span title={t('Pinned')}><Icon name="pin" /></span>}{star && <span title={t('Starred')}><Icon name="star" /></span>}{bell > 0 && <span title={t('Comes back {when}', { when: when(bell) })}><Icon name="bell" /></span>}{m.ends > 0 && <span title={t('Disappears {when}', { when: when(m.ends) })}><Icon name="clock" /></span>}</span>}
 		</div>
-			{m.reacts.length > 0 && <div class="reacts">{m.reacts.map((r) => <button key={r.e} class={r.by.includes(s.me.id) ? 'on' : ''} title={r.by.map((id) => s.members.find((x) => x.id === id)?.name ?? t('Guest')).join(', ')} onClick={() => react(r.e)}>{r.e} {r.by.length}</button>)}</div>}
+			{m.reacts.length > 0 && <div class="reacts">{m.reacts.map((r) => <button key={r.e} class={r.by.includes(s.me.id) ? 'on' : ''} aria-pressed={r.by.includes(s.me.id)} title={r.by.map((id) => s.members.find((x) => x.id === id)?.name ?? t('Guest')).join(', ')} onClick={() => react(r.e)}>{r.e} {r.by.length}</button>)}</div>}
 			{m.replies && open && <button class="thr" onClick={() => open(m)}>{m.replies.who.slice(0, 3).map((id) => <Avatar key={id} id={id} name={s.members.find((x) => x.id === id)?.name ?? '?'} size={20} />)}<b>{n('%n answer', '%n answers', m.replies.n)}</b><small>{time(m.replies.at)}</small></button>}
 			{seen && seen.length > 0 && <span class="seen" title={t('Read by {names}', { names: seen.map((x) => x.name).join(', ') })}>{seen.slice(0, 6).map((x) => <Avatar key={x.id} id={x.id} name={x.name} size={16} />)}</span>}
 		</div>
 		{live && !choosing && <div class="tools">
-			{REACTS.map((e) => <button key={e} onClick={() => react(e)}>{e}</button>)}
+			{REACTS.map((e) => <button key={e} aria-label={t('React with {emoji}', { emoji: e })} onClick={() => react(e)}>{e}</button>)}
 			<button aria-label={t('More emoji')} title={t('More emoji')} onClick={() => setPop('emoji')}><Icon name="smile" /></button>
 			{open && <button aria-label={t('Answer in a thread')} title={t('Answer in a thread')} onClick={() => open(m)}><Icon name="chat" /></button>}
 			{answer && <button aria-label={t('Reply')} title={t('Reply')} onClick={() => answer(m)}><Icon name="reply" /></button>}
@@ -413,7 +413,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 		if (!el) return toast(t('This message is not here any more.'))
 		el.scrollIntoView({ block: 'center' }); el.classList.remove('lit'); void el.offsetWidth; el.classList.add('lit')
 	}
-	useEffect(() => { if (conn.stale) return; const h = () => { const s = conn.state!; const m = location.hash.match(/^#m(\d+)$/); if (m) history.replaceState(history.state, '', location.pathname + location.search); if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [conn.stale])
+	useEffect(() => { if (conn.stale) return; const h = () => { const s = conn.state!; const m = location.hash.match(/^#m(\d+)(?:\.(\d+))?$/); if (m) history.replaceState(history.state, '', location.pathname + location.search); if (m?.[2]) seek({ id: +m[2], thread: +m[1] } as Message); else if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [conn.stale])
 	const take = useRef<(f: Iterable<File> | null | undefined) => void>(() => {})
 	/** Where each of the others has got to. */
 	const seen = useMemo(() => {

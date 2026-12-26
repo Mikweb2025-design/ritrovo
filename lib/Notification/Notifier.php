@@ -40,7 +40,7 @@ class Notifier implements INotifier {
 		}
 		$l = $this->l10n->get(Application::APP_ID, $languageCode);
 		$p = $n->getSubjectParameters();
-		if (in_array($n->getSubject(), ['asks', 'nudge', 'recall', 'well'], true) && !$this->stands($n, $p)) {
+		if (in_array($n->getSubject(), ['asks', 'nudge', 'recall', 'well', 'message', 'mention'], true) && !empty($p['message']) && !$this->stands($n, $p)) {
 			throw new AlreadyProcessedException();
 		}
 		$room = (string)($p['room'] ?? '');
@@ -48,8 +48,11 @@ class Notifier implements INotifier {
 		$by = (string)($p['by'] ?? '');
 		$who = $by !== '' ? ($this->users->getDisplayName($by) ?? $by) : (string)($p['byName'] ?? '');
 		$min = (int)($p['minutes'] ?? 0);
-		$chat = $this->urls->linkToRouteAbsolute('roundtable.page.chatRoom', ['token' => $p['token'] ?? '']) . (empty($p['message']) ? '' : '#m' . (int)$p['message']);
+		$chat = $this->urls->linkToRouteAbsolute('roundtable.page.chatRoom', ['token' => $p['token'] ?? '']) . (empty($p['message']) ? '' : '#m' . (empty($p['thread']) ? '' : (int)$p['thread'] . '.') . (int)$p['message']);
 		$call = $link . '#call';
+		if ($n->getSubject() === 'cancelled' && $this->db->one('rtv_rooms', ['token' => (string)($p['token'] ?? '')]) === null) {
+			$link = $this->urls->linkToRouteAbsolute('roundtable.page.index'); // it went together with its room
+		}
 		[$subject, $message, $label, $target] = match ($n->getSubject()) {
 			'call' => [$l->t('%1$s is calling in %2$s', [$who, $room]), '', $l->t('Join'), $call],
 			'horn' => [$l->t('%1$s needs you in %2$s', [$who, $room]), (string)($p['why'] ?? ''), $l->t('Join now'), $call],
@@ -107,7 +110,7 @@ class Notifier implements INotifier {
 		if ($n->getSubject() === 'well') {
 			return $m['wants'] === \OCA\RoundTable\Service\WellService::OPEN;
 		}
-		if ($n->getSubject() === 'recall') {
+		if (in_array($n->getSubject(), ['recall', 'message', 'mention'], true)) {
 			return true;
 		}
 		foreach ($m['wants'] === 1 ? $this->db->all('rtv_reacts', ['message_id' => $m['id'], 'actor' => $n->getUser()]) : [] as $r) {

@@ -33,3 +33,13 @@ describe('hostile and unusual files', () => {
 		expect(count(0, 'lowerRoman')).toBe('0')
 	})
 })
+describe('everyday tables', () => {
+	it('shows postcodes, millions and lone years', () => {
+		const de = (v: number, f: string) => shown(v, f, 'de-DE')
+		expect(de(1067, '00000')).toBe('01067'); expect(de(1234567, '0.0,,"M"')).toBe('1,2M'); expect(de(1234567, '#,##0,')).toBe('1.235'); expect(de(0.5, '# ?/?')).toBe('0,5'); expect(de(5, '0\\ \\d')).toBe('5 d'); expect(de(45000, 'yyyy')).toBe('2023')
+		expect(de(46016.5, 'dd\\.mm\\.yyyy h:mm')).toContain('25.12.2025'); expect(de(1234.5, '#,##0.00\\ "€"')).toBe('1.234,50 €'); expect(de(5, '"Nr. 10 "0')).toBe('Nr. 10 5'); expect(de(-3, '0;-0')).toBe('-3')
+	})
+	it('divides where every line divides', () => {
+		expect(split('Name;Betrag\nMüller, Hans;1,50\nBauer, Eva, Dr.;2,75')).toEqual([['Name', 'Betrag'], ['Müller, Hans', '1,50'], ['Bauer, Eva, Dr.', '2,75']]); expect(split('1,5;2,5')).toEqual([['1,5', '2,5']]); expect(split('a,b,c\n1,2,3')).toEqual([['a', 'b', 'c'], ['1', '2', '3']]); expect(split('a\tb\n1,5\t2')).toEqual([['a', 'b'], ['1,5', '2']])
+	})
+})

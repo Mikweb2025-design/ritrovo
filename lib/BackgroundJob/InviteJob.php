@@ -19,6 +19,12 @@ class InviteJob extends QueuedJob {
 	}
 
 	protected function run($argument): void {
+		if (isset($argument['off'])) { // the room may be gone by now
+			foreach ($argument['to'] as $one) {
+				$this->invites->callOff($argument['off'], $one);
+			}
+			return;
+		}
 		$room = $this->db->one('rtv_rooms', ['id' => (int)$argument['room']]);
 		if ($room === null || $room['state'] === 'cancelled') {
 			return;

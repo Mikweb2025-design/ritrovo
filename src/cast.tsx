@@ -108,10 +108,10 @@ export function Curtain({ call, conn, cast }: { call: Call, conn: RoomConn, cast
 
 /** Somebody from the audience is asked up. Nothing is switched on before they say yes. */
 export function Invited({ call, conn, go }: { call?: Call, conn: RoomConn, go?: () => void }) {
-	const [cam, setCam] = useState(true), [busy, setBusy] = useState(false)
-	return <section class="rtv-invited" role="dialog" aria-label={t('You are invited on stage')}><span class="lamp" /><h2>{t('You are invited on stage')}</h2><p>{t('Everybody will hear you, and see you if you like. You can go back at any time.')}</p>
+	const [cam, setCam] = useState(true), [busy, setBusy] = useState(false), no = () => { attempt(() => conn.act('POST', '/cast/stage', { sid: conn.sid, on: false })) }
+	return <section class="rtv-invited" role="dialog" aria-label={t('You are invited on stage')} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); no() } }}><span class="lamp" /><h2>{t('You are invited on stage')}</h2><p>{t('Everybody will hear you, and see you if you like. You can go back at any time.')}</p>
 		{call && <Switch on={cam} set={setCam} label={t('With my camera')} />}
-		<div><button class="rtv-btn" onClick={() => attempt(() => conn.act('POST', '/cast/stage', { sid: conn.sid, on: false }))}>{t('No, thank you')}</button><button class="rtv-btn go" ref={focus} aria-busy={busy} disabled={busy} onClick={async () => { setBusy(true); await attempt(async () => { if (call) await call.stepUp(cam); else { await conn.act('POST', '/cast/stage', { sid: conn.sid, on: true }); go?.() } }); setBusy(false) }}>{t('Go on stage')}</button></div></section>
+		<div><button class="rtv-btn" onClick={no}>{t('No, thank you')}</button><button class="rtv-btn go" ref={focus} aria-busy={busy} disabled={busy} onClick={async () => { setBusy(true); await attempt(async () => { if (call) await call.stepUp(cam); else { await conn.act('POST', '/cast/stage', { sid: conn.sid, on: true }); go?.() } }); setBusy(false) }}>{t('Go on stage')}</button></div></section>
 }
 
 /** The seat in the audience: the stage as large as possible, and only what a viewer can do. */

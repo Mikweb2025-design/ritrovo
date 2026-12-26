@@ -106,6 +106,7 @@ class RoomService {
 			'cast_on' => empty($in['cast']) ? 0 : 1, 'pass_hash' => $guests && (string)($in['password'] ?? '') !== '' ? $this->hasher->hash((string)$in['password']) : '',
 			'starts_at' => $start, 'ends_at' => $start ? $start + $minutes * 60 : 0, 'planned_end' => $start ? $start + $minutes * 60 : 0,
 			'cal_uri' => $draft ? CalendarService::PENDING : '', 'cal_object' => '', 'auto_shrink' => !empty($in['autoShrink']) ? 1 : 0, 'state' => 'open', 'saved_min' => 0, 'tape' => !empty($in['tape']) ? 1 : 0,
+			'hear' => empty($in['chat']) ? '' : 'all', // a group made for talking: everybody hears everything until they say otherwise
 			'rev' => 1, 'created_at' => $now, 'active_at' => $now,
 		];
 		$speakers = !empty($in['cast']) ? $this->expand((array)($in['speakers'] ?? []), $uid) : [];
@@ -123,9 +124,6 @@ class RoomService {
 			}
 			return $id;
 		});
-		if (!empty($in['chat'])) { // a group made for talking: everybody hears everything until they say otherwise
-			$this->db->update('rtv_members', ['notify' => 'all'], ['room_id' => $room['id']]);
-		}
 		$guests = $this->outside->add($room, $uid, $mails, empty($in['cast']) ? [] : array_map('strval', array_keys($more)));
 		$to = $this->addresses($room, $uid, $members, $guests);
 		$told = false;
@@ -237,6 +235,11 @@ class RoomService {
 		$id = $this->db->insert('rtv_messages', ['room_id' => $room['id'], 'actor' => $by->id, 'actor_name' => $by->name, 'kind' => $kind,
 			'body' => $body, 'meta' => $meta ? json_encode($meta, JSON_THROW_ON_ERROR) : '', 'reply_to' => $replyTo, 'thread_id' => $thread, 'expires_at' => $kind !== 'system' && ($room['expire'] ?? 0) > 0 ? time() + $room['expire'] : 0, 'created_at' => time()]);
 		if ($thread > 0) {
+			$root = $this->db->one('rtv_messages', ['id' => $thread]);
+			$ends = $kind !== 'system' && ($room['expire'] ?? 0) > 0 ? time() + $room['expire'] : 0;
+			if (($root['expires_at'] ?? 0) > 0 && ($ends === 0 || $ends > $root['expires_at'])) {
+				$this->db->update('rtv_messages', ['expires_at' => $ends], ['id' => $thread]); // what is answered stays as long as its answers
+			}
 			$this->db->touch($thread);
 		}
 		$this->db->update('rtv_rooms', ['active_at' => time()], ['id' => $room['id']]);
@@ -354,9 +357,28 @@ class RoomService {
 		return $now;
 	}
 
+	/** Takes somebody in. What was written before they came is not news to them. */
+	public function join(array $room, string $uid): bool {
+		$last = $this->db->one('rtv_messages', ['room_id' => $room['id']], 'id', true)['id'] ?? 0;
+		return $this->db->insertNew('rtv_members', ['room_id' => $room['id'], 'uid' => $uid, 'role' => 'member', 'last_read' => $last, 'from_id' => $last, 'added_at' => time()]);
+	}
+
+	/** Takes back calls for topics and given tasks that lead nowhere any more, for one person or for all. */
+	public function hush(array $room, ?string $uid = null, bool $tasks = true): void {
+		foreach ($this->db->all('rtv_points', ['room_id' => $room['id'], 'rung' => ['>', 0]]) as $p) {
+			$this->notifier->withdraw($room, 'point', (string)$p['id'], $uid);
+		}
+		foreach ($tasks ? $this->db->all('rtv_moments', ['room_id' => $room['id'], 'kind' => 'task', 'task_uri' => '', 'fate' => ''], 'id', true, 300) : [] as $m) {
+			if ($m['assignee'] !== '' && ($uid === null || $m['assignee'] === $uid)) {
+				$this->notifier->withdraw($room, 'task', (string)$m['id'], $m['assignee']);
+			}
+		}
+	}
+
 	/** What a room keeps for somebody who is no longer in it. */
 	public function forget(array $room, string $uid): void {
 		$this->parted($room['id'], [$uid]);
+		$this->hush($room, $uid);
 		foreach (['rtv_ravens', 'rtv_later', 'rtv_stars', 'rtv_stances'] as $t) {
 			$this->db->delete($t, ['room_id' => $room['id'], 'uid' => $uid]);
 		}
@@ -366,7 +388,7 @@ class RoomService {
 		$this->db->delete('rtv_chairs', ['answer_to' => $chairs]);
 		$this->db->delete('rtv_chairs', ['id' => $chairs]);
 		$this->db->delete('rtv_horns', ['room_id' => $room['id'], 'uid' => $uid]);
-		foreach (['room', 'invite', 'chat', 'raven', 'horn'] as $o) {
+		foreach (['room', 'invite', 'chat', 'raven', 'horn', 'off'] as $o) {
 			$this->notifier->withdraw($room, $o, '', $uid);
 		}
 	}
@@ -389,6 +411,7 @@ class RoomService {
 	}
 
 	public function delete(array $room): void {
+		$this->hush($room);
 		$this->notifier->withdraw($room);
 		$this->notifier->withdraw($room, 'invite');
 		$this->notifier->withdraw($room, 'chat');

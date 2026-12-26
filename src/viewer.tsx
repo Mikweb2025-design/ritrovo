@@ -7,18 +7,19 @@ import { Icon, Modal, toast } from './ui'
 import { kindOf } from './kinds'
 
 /** Every request to the server carries the token; without it Nextcloud refuses even a download. */
-export async function load(conn: RoomConn, m: Message): Promise<Blob> {
+export async function load(conn: RoomConn, m: Message, signal?: AbortSignal): Promise<Blob> {
 	const own = conn.freight.get(m.id)?.file
 	if (own) return own // still on its way
-	const r = await conn.fetch(`/files/${m.id}`)
-	return new Blob([await r.arrayBuffer()], { type: m.meta?.mime ?? 'application/octet-stream' })
+	const r = await conn.fetch(`/files/${m.id}`, signal)
+	return new Blob([await r.blob()], // the browser may keep a long film on the disk
+		 { type: m.meta?.mime ?? 'application/octet-stream' })
 }
 export async function save(conn: RoomConn, m: Message) {
 	const a = document.createElement('a')
 	a.href = URL.createObjectURL(await load(conn, m)); a.download = m.body; a.click()
 	setTimeout(() => URL.revokeObjectURL(a.href), 8000)
 }
-export const viewable = (m: Message) => /^(image\/(?!svg)|video\/|audio\/)/.test(String(m.meta?.mime ?? '')) && (m.meta?.size ?? 0) < 400e6
+export const viewable = (m: Message) => /^(image\/(?!svg)|video\/|audio\/)/.test(String(m.meta?.mime ?? '')) && (m.meta?.size ?? 0) < (m.meta?.call ? 3e9 : 400e6)
 
 interface Past { startedAt: number, endedAt: number, lines: Line[], moments: (Pick<Moment, 'id' | 'kind' | 'body' | 'name' | 'at'>)[] }
 
@@ -70,9 +71,9 @@ function Replay({ src, m, conn }: { src: string, m: Message, conn: RoomConn }) {
 export function Viewer({ m, conn, onClose }: { m: Message, conn: RoomConn, onClose: () => void }) {
 	const mime = String(m.meta?.mime ?? ''), [src, setSrc] = useState('')
 	useEffect(() => {
-		let link = '', off = false
-		load(conn, m).then((b) => { link = URL.createObjectURL(b); if (off) URL.revokeObjectURL(link); else setSrc(link) }).catch(() => { if (!off) { toast(t('This file can not be opened any more. It may have been moved or deleted.')); onClose() } })
-		return () => { off = true; if (link) URL.revokeObjectURL(link) }
+		let link = '', off = false; const stop = new AbortController()
+		load(conn, m, stop.signal).then((b) => { link = URL.createObjectURL(b); if (off) URL.revokeObjectURL(link); else setSrc(link) }).catch(() => { if (!off) { toast(t('This file can not be opened any more. It may have been moved or deleted.')); onClose() } })
+		return () => { off = true; stop.abort(); if (link) URL.revokeObjectURL(link) }
 	}, [m.id])
 	return <Modal wide title={m.body} onClose={onClose}>
 		<div class="rtv-view">{!src ? <div class="rtv-wait" /> : mime.startsWith('image/') ? <img src={src} alt={m.body} /> : <Replay src={src} m={m} conn={conn} />}

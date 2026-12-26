@@ -75,12 +75,7 @@ class InviteService {
 		$t->addHeading($room['name']);
 		$t->addBodyText($l->t('%s invites you to a video call.', [$name]));
 		if ($room['starts_at'] > 0) {
-			$zone = $this->config->getUserValue($user?->getUID() ?? $by, 'core', 'timezone', '') ?: $this->config->getSystemValueString('default_timezone', 'UTC');
-			try {
-				$tz = new \DateTimeZone($zone);
-			} catch (\Throwable) {
-				$tz = new \DateTimeZone('UTC');
-			}
+			$tz = $this->zone($user?->getUID() ?? $by);
 			$from = $this->dates->formatDateTime($room['starts_at'], 'full', 'short', $tz, $l);
 			$t->addBodyListItem($from . ' – ' . $this->dates->formatTime($room['ends_at'], 'short', $tz, $l) . ' (' . $tz->getName() . ')', $l->t('When'));
 		}
@@ -106,6 +101,54 @@ class InviteService {
 		} catch (\Throwable $e) {
 			$this->logger->warning('Round Table could not send an invitation', ['app' => 'roundtable', 'exception' => $e]);
 			return false;
+		}
+	}
+
+	private function zone(string $uid): \DateTimeZone {
+		try {
+			return new \DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', '') ?: $this->config->getSystemValueString('default_timezone', 'UTC'));
+		} catch (\Throwable) {
+			return new \DateTimeZone('UTC');
+		}
+	}
+
+	/** Tells those outside that nobody will be there, when no calendar does it. @param array[] $guests */
+	public function off(array $room, #[\SensitiveParameter] array $guests): void {
+		$what = ['name' => $room['name'], 'starts_at' => $room['starts_at'], 'by' => $room['owner']];
+		$to = array_map(fn ($g) => ['email' => $g['email'], 'name' => $g['guest_name'] ?: $g['email']], array_values($guests));
+		foreach (array_slice($to, 0, self::AT_ONCE) as $one) {
+			$this->callOff($what, $one);
+		}
+		foreach (array_chunk(array_slice($to, self::AT_ONCE), 5) as $rest) {
+			$this->jobs->add(InviteJob::class, ['off' => $what, 'to' => $rest]);
+		}
+	}
+
+	/** @param array{name:string,starts_at:int,by:string} $what @param array{email:string,name:string} $to */
+	public function callOff(array $what, #[\SensitiveParameter] array $to): void {
+		if (!$this->mailer->validateMailAddress($to['email'])) {
+			return;
+		}
+		$host = $this->users->get($what['by']);
+		$l = $this->l10n->get('roundtable', $this->l10n->getUserLanguage($host));
+		$name = $host?->getDisplayName() ?? $what['by'];
+		$tz = $this->zone($what['by']);
+		$t = $this->mailer->createEMailTemplate('roundtable.off');
+		$t->setSubject($l->t('Called off: %s', [$what['name']]));
+		$t->addHeader();
+		$t->addHeading($what['name']);
+		$t->addBodyText($l->t('%s has called this meeting off. You do not need to come.', [$name]));
+		$t->addBodyListItem($this->dates->formatDateTime($what['starts_at'], 'full', 'short', $tz, $l) . ' (' . $tz->getName() . ')', $l->t('When'));
+		$t->addFooter('', $l->getLanguageCode());
+		try {
+			$msg = $this->mailer->createMessage();
+			$msg->setTo([$to['email'] => $to['name']]);
+			if ($host?->getEMailAddress()) {
+				$msg->setReplyTo([$host->getEMailAddress() => $name]);
+			}
+			$this->mailer->send($msg->useTemplate($t));
+		} catch (\Throwable $e) {
+			$this->logger->warning('Round Table could not tell somebody that a meeting is off', ['app' => 'roundtable', 'exception' => $e]);
 		}
 	}
 }

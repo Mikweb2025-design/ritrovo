@@ -55,16 +55,23 @@ class MediaService {
 		return $url !== '' && $secret !== '' ? ['url' => rtrim($url, '/'), 'secret' => $secret, 'verify' => $verify] : null;
 	}
 
+	/** The bare "host:port" of a STUN or TURN server, however it was written; empty when it is none. */
+	public static function host(string $s): string {
+		$h = (string)preg_replace(['#^(stuns?|turns?|https?):(//)?#i', '#[/?].*$#'], '', trim($s));
+		return preg_match('/^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9._-]*[a-z0-9])?)(:\d{1,5})?$/i', $h) ? $h : '';
+	}
+
 	/** @return list<array{urls:list<string>,username?:string,credential?:string}> */
 	public function ice(int $now): array {
 		$out = [];
-		$stun = array_values(array_filter(array_map('trim', explode(',', $this->config->getAppValueString('stun'))))) ?: $this->talk('stun_servers', ['stun.nextcloud.com:443']);
+		$stun = array_values(array_filter(array_map(self::host(...), preg_split('/[\s,]+/', $this->config->getAppValueString('stun')) ?: []))) ?: $this->talk('stun_servers', ['stun.nextcloud.com:443']);
 		foreach ($stun as $s) {
 			$out[] = ['urls' => ['stun:' . preg_replace('/^stuns?:/', '', (string)$s)]];
 		}
 		$turn = $this->talk('turn_servers');
-		if ($this->config->getAppValueString('turn_host') !== '') {
-			$turn = [['schemes' => 'turn', 'server' => $this->config->getAppValueString('turn_host'), 'secret' => $this->config->getAppValueString('turn_secret'), 'protocols' => 'udp,tcp']];
+		$own = self::host($this->config->getAppValueString('turn_host'));
+		if ($own !== '') {
+			$turn = [['schemes' => 'turn', 'server' => $own, 'secret' => $this->config->getAppValueString('turn_secret'), 'protocols' => 'udp,tcp']];
 		}
 		foreach ($turn as $t) {
 			if (empty($t['server']) || empty($t['secret'])) {

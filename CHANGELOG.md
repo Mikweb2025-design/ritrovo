@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.29.3
+- Fixed: a damaged or hostile Excel file could freeze the chat of everybody who saw it
+- Fixed: calling off a meeting that is in no calendar told people invited by mail nothing; now they get a mail. Members hear of it even when the room is deleted with it
+- Fixed: a renamed meeting got its old name back from the calendar; the new name now goes to everybody’s calendar
+- Fixed: notifications and links about an answer in a thread said that the message was gone; now they open the thread
+- Fixed: whoever joined a chat group later heard only what concerned them and found the whole past unread
+- Fixed: with disappearing messages, the first message of a thread could vanish before its answers, and a message that ended took the notification of a newer one with it
+- Fixed: “Your topic is up” and tasks stayed in the notifications when they led nowhere any more
+- Fixed: the search for a time when everybody is free gave up after two full days; it looks two weeks ahead, in half the time
+- Fixed: “Shorten the meeting” works at once when switched on late, and time that was given back stays given back when switched off
+- Fixed: recordings of more than half an hour can be watched with their transcript and no longer fill the memory
+- Fixed: a STUN or TURN address written as a web address stopped every call; it is understood now, or refused when saving
+- Fixed: tables show postcodes, millions, years and joined cells as they are; CSV files with commas inside the text keep their columns; numbered lists of LibreOffice go on counting
+- Fixed: drawing on a transparent picture made its ground black; calendar events without a time zone were an hour or two off
+- Fixed: long entries of the chat menu were cut off on phones
+- Clearer words when something can not be done, reactions with names for screen readers, less memory for long PDF files
+
 ## 0.29.2
 - Fixed: closing a room to visitors now also takes them out of the running call; before, they could stay in it without being seen
 - Fixed: whoever had left a room or was taken out could come back through the calendar event

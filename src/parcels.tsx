@@ -82,7 +82,7 @@ function Draw({ item, done, close }: { item: Item, done: (f: File) => void, clos
 	const paint = () => {
 		const c = cv.current, b = img.current
 		if (!c || !b) return
-		const g = c.getContext('2d')!; g.drawImage(b, 0, 0, c.width, c.height); g.lineCap = g.lineJoin = 'round'; g.lineWidth = Math.max(c.width, c.height) / 130
+		const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); g.lineCap = g.lineJoin = 'round'; g.lineWidth = Math.max(c.width, c.height) / 130
 		for (const l of lines.current) {
 			g.strokeStyle = l.ink; g.beginPath(); g.moveTo(...l.p[0])
 			for (let i = 1; i < l.p.length; i++) { const a = l.p[i - 1], e = l.p[i]; g.quadraticCurveTo(a[0], a[1], (a[0] + e[0]) / 2, (a[1] + e[1]) / 2) }

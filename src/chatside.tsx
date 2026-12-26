@@ -38,7 +38,9 @@ export function Group({ close, open, group, first = [] }: { close: () => void, o
 
 export function Details({ conn, s, c, close, left, open }: { open: (t: string) => void, conn: RoomConn, s: State, c?: Talk, close: () => void, left: () => void }) {
 	const [shared, setShared] = useState<{ files: Message[], links: { url: string, name: string, at: number, id: number }[] } | null>(null), [push, setPushed] = useState<PushState>('no'), [sure, setSure] = useState(false), [group, setGroup] = useState(false)
-	useEffect(() => { conn.api('GET', '/shared').then((r) => setShared({ ...r, files: r.files.filter((m: Message) => !m.meta?.voice) })).catch(() => setShared({ files: [], links: [] })) }, [conn.token, s.lastId])
+	// Only what was handed around changes this list, not every word.
+	const handed = s.messages.filter((m) => m.kind === 'file' || m.body.includes('http')).map((m) => m.id + (m.deleted ? 'x' : '')).join()
+	useEffect(() => { let on = true; conn.api('GET', '/shared').then((r) => { if (on) setShared({ ...r, files: r.files.filter((m: Message) => !m.meta?.voice) }) }).catch(() => { if (on) setShared({ files: [], links: [] }) }); return () => { on = false } }, [conn.token, handed])
 	useEffect(() => { pushState().then(setPushed) }, [])
 	const mine = (b: object) => attempt(async () => { await conn.act('PUT', '/mine', b); dispatchEvent(new Event('rtv-chats')) }), two = s.room.kind === 'direct'
 	const [look, setLook] = useState(0), pics = (shared?.files ?? []).filter(isPic), docs = (shared?.files ?? []).filter((m) => !isPic(m))

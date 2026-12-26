@@ -41,12 +41,13 @@ export async function open(z: Zip, pics: Pictures, few = false): Promise<Paper> 
 		}
 	}
 	const para = async (p: Element, li?: string, lvl?: number): Promise<Para> => { const s = st('paragraph', at(p, 'style-name')), o: Para = { k: 'p', runs: [], align: s.align, li, lvl, h: p.localName === 'h' ? Math.min(6, +(at(p, 'outline-level') ?? 1) || 1) : at(p, 'style-name') === 'Title' ? 1 : undefined }; await runs(p, s.run, o.runs); return o }
+	const last = new Map<string, number>() // where each list stopped, for those that go on after a paragraph
 	async function walk(e: Element, put: (b: Block) => void, cut: () => void, lvl = -1, numbered = false) {
 		for (const x of kids(e)) switch (x.localName) {
 			case 'p': case 'h': if (st('paragraph', at(x, 'style-name')).cut) cut(); put(await para(x)); break
 			case 'list': {
-				const name = at(x, 'style-name'), nr = name ? lists.get(name) ?? numbered : numbered; let i = 0
-				for (const it of kids(x, 'list-item')) { let first = true; i++; for (const q of kids(it)) if (q.localName === 'p' || q.localName === 'h') { put(await para(q, first ? (nr ? `${i}.` : '•') : '', lvl + 1)); first = false } else if (q.localName === 'list') { const w = document.implementation.createDocument(null, 'x'); const r = w.importNode(x, false); r.append(w.importNode(q, true)); await walk(r, put, cut, lvl + 1, nr) } }
+				const name = at(x, 'style-name'), nr = name ? lists.get(name) ?? numbered : numbered, key = `${name}|${lvl + 1}`; let i = at(x, 'continue-numbering') === 'true' || at(x, 'continue-list') ? last.get(key) ?? 0 : 0
+				for (const it of kids(x, 'list-item')) { let first = true; i = /^\d{1,6}$/.test(at(it, 'start-value') ?? '') ? +at(it, 'start-value')! : i + 1; last.set(key, i); for (const q of kids(it)) if (q.localName === 'p' || q.localName === 'h') { put(await para(q, first ? (nr ? `${i}.` : '•') : '', lvl + 1)); first = false } else if (q.localName === 'list') { const w = document.implementation.createDocument(null, 'x'); const r = w.importNode(x, false); r.append(w.importNode(q, true)); await walk(r, put, cut, lvl + 1, nr) } }
 				break
 			}
 			case 'table': {
@@ -69,9 +70,9 @@ export async function open(z: Zip, pics: Pictures, few = false): Promise<Paper> 
 				const cells: (Cell | undefined)[] = []; let i = 0
 				for (const c of kids(r)) {
 					const rep = Math.max(1, +(at(c, 'number-columns-repeated') ?? 1) || 1), type = at(c, 'value-type'), s = st('table-cell', at(c, 'style-name')), v = kids(c, 'p').map((p) => p.textContent).join('\n')
-					for (let k = 0; k < rep && i < COLS; k++, i++) if (c.localName === 'covered-table-cell') cells[i] = { v: '', gone: true }; else if (v || s.fill) cells[i] = { v, num: ['float', 'currency', 'percentage', 'date', 'time'].includes(type ?? '') || undefined, b: s.run.b, i: s.run.i, color: s.run.color, fill: s.fill, span: +(at(c, 'number-columns-spanned') ?? 0) || undefined, down: +(at(c, 'number-rows-spanned') ?? 0) || undefined }
+					for (let k = 0; k < rep && i < COLS; k++, i++) if (c.localName === 'covered-table-cell') cells[i] = { v: '', gone: true }; else if (v || s.fill || +(at(c, 'number-columns-spanned') ?? 0) > 1 || +(at(c, 'number-rows-spanned') ?? 0) > 1) cells[i] = { v, num: ['float', 'currency', 'percentage', 'date', 'time'].includes(type ?? '') || undefined, b: s.run.b, i: s.run.i, color: s.run.color, fill: s.fill, span: +(at(c, 'number-columns-spanned') ?? 0) || undefined, down: +(at(c, 'number-rows-spanned') ?? 0) || undefined }
 				}
-				const rep = Math.max(1, +(at(r, 'number-rows-repeated') ?? 1) || 1); if (!cells.some((c) => c?.v)) { empty += rep; n += rep; continue }
+				const rep = Math.max(1, +(at(r, 'number-rows-repeated') ?? 1) || 1); if (!cells.some((c) => c?.v || c?.gone || (c?.down ?? 0) > 1)) { empty += rep; n += rep; continue }
 				for (let k = Math.min(3, empty); k > 0; k--) g.rows.push({ n: n - k + 1, cells: [] }); empty = 0
 				for (let k = 0; k < rep; k++) { if (g.rows.length >= (few ? 16 : ROWS)) { g.more = true; break } g.rows.push({ n: ++n, cells }) } if (g.more) break
 			}

@@ -37,7 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
 			const r = await fetch(OC.generateUrl('/apps/roundtable/api/admin'), {
 				method: 'POST', headers: { 'Content-Type': 'application/json', requesttoken: OC.requestToken }, body: JSON.stringify(body),
 			})
-			$('rtv-saved').textContent = r.ok ? t('roundtable', 'Saved') : t('roundtable', 'Could not be saved')
+			const e = r.ok ? '' : (await r.json().catch(() => ({}))).error
+			$('rtv-saved').textContent = r.ok ? t('roundtable', 'Saved') : e === 'bad_host' ? t('roundtable', 'Write a STUN or TURN server like this: turn.example.org:3478') : t('roundtable', 'Could not be saved')
 		}
 		confirmed(() => save().catch(() => { $('rtv-saved').textContent = t('roundtable', 'Could not be saved') }))
 	})

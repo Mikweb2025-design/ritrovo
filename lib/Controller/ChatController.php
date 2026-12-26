@@ -108,6 +108,8 @@ class ChatController extends Base {
 			$set = [];
 			if (in_array($notify, ['all', 'mention', 'none'], true)) {
 				$set['notify'] = $notify;
+			} elseif ($notify === 'usual') {
+				$set['notify'] = '';
 			}
 			if ($fav !== null) {
 				$set['fav'] = $fav ? 1 : 0;
@@ -256,7 +258,7 @@ class ChatController extends Base {
 				throw new Refused('not_yours');
 			}
 			// Passed on twice, they are two walls and not one.
-			unset($meta['album'], $meta['n'], $meta['ask'], $meta['well']);
+			unset($meta['album'], $meta['n'], $meta['ask'], $meta['well'], $meta['call'], $meta['from']); // the transcript stays in its room
 			if ($m['kind'] === 'file' && preg_match('/^[a-z0-9]{6,20}$/', $album)) {
 				$meta += ['album' => $album, 'n' => max(0, min(200, $n))];
 			}

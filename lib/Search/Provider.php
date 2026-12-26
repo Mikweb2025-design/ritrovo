@@ -57,7 +57,7 @@ class Provider implements IProvider {
 			if (mb_strlen($term) > 2) {
 				foreach ($this->db->searchMessages($user->getUID(), $term, $query->getLimit()) as $m) {
 					$out[] = new SearchResultEntry($icon, mb_substr((string)$m['body'], 0, 120), $m['actor_name'] . ' · ' . $m['room_name'],
-						$this->urls->linkToRouteAbsolute('roundtable.page.chatRoom', ['token' => $m['room_token']]) . '#m' . $m['id'], 'icon-roundtable');
+						$this->urls->linkToRouteAbsolute('roundtable.page.chatRoom', ['token' => $m['room_token']]) . '#m' . ((int)$m['thread_id'] > 0 ? $m['thread_id'] . '.' : '') . $m['id'], 'icon-roundtable');
 				}
 				foreach ($this->db->searchLines($user->getUID(), $term, $query->getLimit()) as $m) {
 					$out[] = new SearchResultEntry($icon, '“' . mb_substr((string)$m['body'], 0, 120) . '”', $this->l->t('Said by %1$s · %2$s', [$m['actor_name'], $m['room_name']]),

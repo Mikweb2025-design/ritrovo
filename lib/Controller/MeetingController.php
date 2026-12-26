@@ -28,6 +28,7 @@ class MeetingController extends Base {
 		private RoomService $rooms,
 		private MeetingService $meetings,
 		private MinutesService $minutes,
+		private \OCA\RoundTable\Service\Notifier $notifier,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -99,6 +100,7 @@ class MeetingController extends Base {
 			$this->db->delete('rtv_stances', ['point_id' => $id]);
 			$this->db->delete('rtv_chairs', ['point_id' => $id]);
 			$this->db->delete('rtv_points', ['id' => $id]);
+			$this->notifier->withdraw($room, 'point', (string)$id);
 			$this->meetings->replan($room, $me, $before);
 			$this->db->bump($room['id']);
 		});
@@ -142,6 +144,7 @@ class MeetingController extends Base {
 				throw new Refused('sealed'); // others have put their hand on it
 			}
 			$this->db->delete('rtv_moments', ['id' => $id]);
+			$m['assignee'] !== '' && $this->notifier->withdraw($room, 'task', (string)$id);
 			$this->db->delete('rtv_hands', ['room_id' => $room['id'], 'moment_id' => $id]);
 			$this->db->update('rtv_calls', ['sealing' => 0], ['room_id' => $room['id'], 'sealing' => $id]);
 			$this->db->update('rtv_moments', ['replaced_by' => 0], ['room_id' => $room['id'], 'replaced_by' => $id]); // the old decision stands again

@@ -124,7 +124,7 @@ const two = (n: number) => String(n).padStart(2, '0')
 /** The formats people meet every day; anything stranger is shown as the plain number. */
 export function shown(v: number, f: string, lang: string): string {
 	f = f.slice(0, 255)
-	const part = f.split(';')[v < 0 && f.includes(';') ? 1 : 0], g = part.replace(/"([^"]*)"/g, '\u0001$1\u0002').replace(/\[\$([^\]-]*)[^\]]*\]/g, '\u0001$1\u0002').replace(/\[[^\]]*\]|\\|_.|\*./g, ''), bare = g.replace(/\u0001[^\u0002]*\u0002/g, '')
+	const part = f.split(';')[v < 0 && f.includes(';') ? 1 : 0], g = part.replace(/"([^"]*)"/g, '\u0001$1\u0002').replace(/\[\$([^\]-]*)[^\]]*\]/g, '\u0001$1\u0002').replace(/\\(.)/g, '\u0001$1\u0002').replace(/\[[^\]]*\]|_.|\*./g, ''), bare = g.replace(/\u0001[^\u0002]*\u0002/g, '')
 	// A length of time, not a time of day: 37 hours stay 37 hours.
 	const long = part.match(/\[(h+|m+|s+)\]/i)?.[1][0].toLowerCase(), brief = !long && /^\s*m+:s+/i.test(bare)
 	if (long || brief) {
@@ -133,15 +133,16 @@ export function shown(v: number, f: string, lang: string): string {
 	}
 	if (/[ymdhs]/i.test(bare) && !/general/i.test(bare)) {
 		const d = new Date(Math.round((v - 25569) * 86400) * 1000), o: Intl.DateTimeFormatOptions = { timeZone: 'UTC' }
-		if (/y|d|mmm/i.test(bare)) Object.assign(o, { ...(/y/i.test(bare) && { year: 'numeric' }), month: /mmm/i.test(bare) ? 'short' : '2-digit', ...(/d/i.test(bare) && { day: '2-digit' }) })
+		if (/y|d|mmm/i.test(bare)) Object.assign(o, { ...(/y/i.test(bare) && { year: 'numeric' }), ...(/m/i.test(bare.replace(/am?\/pm?|h+[^a-z]*m+|m+[^a-z]*s+/gi, '')) && { month: /mmm/i.test(bare) ? 'short' : '2-digit' }), ...(/d/i.test(bare) && { day: '2-digit' }) })
 		if (/h/i.test(bare)) Object.assign(o, { hour: '2-digit', minute: '2-digit', ...(/s/i.test(bare) && { second: '2-digit' }) })
 		return Number.isNaN(+d) ? String(v) : dates(lang, o).format(d)
 	}
-	if (/general/i.test(bare) || !/[0#]/.test(bare)) return numbers(lang, { maximumFractionDigits: 9, useGrouping: false }).format(v)
-	const dec = bare.match(/\.([0#]+)/)?.[1] ?? '', pct = bare.includes('%'), n = numbers(lang, { style: pct ? 'percent' : 'decimal', minimumFractionDigits: Math.min(20, dec.replace(/#/g, '').length), maximumFractionDigits: Math.min(20, dec.length), useGrouping: /[#0],[#0]/.test(bare) }).format(f.includes(';') && v < 0 ? -v : v)
+	if (/general/i.test(bare) || !/[0#]/.test(bare) || /[?\d#]\/[?\d#]/.test(bare)) return numbers(lang, { maximumFractionDigits: 9, useGrouping: false }).format(v)
+	const less = (bare.match(/[0#](,+)[^0#,]*$/)?.[1].length ?? 0) + (bare.match(/[0#](,+)\./)?.[1].length ?? 0); v /= 1000 ** Math.min(9, less) // 0.0,, means millions
+	const dec = bare.match(/\.([0#]+)/)?.[1] ?? '', pct = bare.includes('%'), n = numbers(lang, { style: pct ? 'percent' : 'decimal', minimumIntegerDigits: Math.min(21, Math.max(1, bare.split('.')[0].replace(/[^0]/g, '').length)), minimumFractionDigits: Math.min(20, dec.replace(/#/g, '').length), maximumFractionDigits: Math.min(20, dec.length), useGrouping: /[#0],[#0]/.test(bare) }).format(f.includes(';') && v < 0 ? -v : v)
 	if (pct) return n
-	const first = g.search(/[0#]/), last = Math.max(g.lastIndexOf('0'), g.lastIndexOf('#')), clean = (s: string) => s.replace(/[\u0001\u0002?]/g, '')
-	return clean(g.slice(0, first)) + n + clean(g.slice(last + 1))
+	const mask = g.replace(/\u0001[^\u0002]*\u0002/g, (x) => ' '.repeat(x.length)), first = mask.search(/[0#]/), last = Math.max(mask.lastIndexOf('0'), mask.lastIndexOf('#')), clean = (s: string) => s.replace(/[\u0001\u0002?]/g, '')
+	return clean(g.slice(0, first)) + n + clean(g.slice(last + 1).replace(/^,+/, ''))
 }
 const BUILT: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 14: 'dd/mm/yyyy', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy', 18: 'h:mm', 19: 'h:mm:ss', 20: 'h:mm', 21: 'h:mm:ss', 22: 'dd/mm/yyyy h:mm', 37: '#,##0', 38: '#,##0', 39: '#,##0.00', 40: '#,##0.00', 45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss' }
 export async function excel(z: Zip, lang: string, few = false): Promise<Paper> {
@@ -155,7 +156,7 @@ export async function excel(z: Zip, lang: string, few = false): Promise<Paper> {
 	const old = ['1', 'true'].includes(at(kid(d.documentElement, 'workbookPr'), 'date1904') ?? '') ? 1462 : 0, sheets: Grid[] = [], ROW = few ? 16 : ROWS
 	for (const s of all(d, 'sheet').filter((s) => !/hidden/i.test(at(s, 'state') ?? '')).slice(0, few ? 1 : 40)) {
 		const to = rel.get(at(s, 'id') ?? '')?.to, x = to ? await z.xml(to) : null, g: Grid = { name: at(s, 'name') ?? '', cols: [], rows: [], more: false }; if (!x) continue
-		for (const c of kids(kid(x.documentElement, 'cols'), 'col')) for (let i = num(at(c, 'min')) ?? 1; i <= Math.min(COLS, num(at(c, 'max')) ?? 0); i++) g.cols[i - 1] = yes(at(c, 'hidden')) ? 0 : Math.round((num(at(c, 'width')) ?? 9) * 7 + 5)
+		for (const c of kids(kid(x.documentElement, 'cols'), 'col')) for (let i = Math.max(1, Math.floor(num(at(c, 'min')) ?? 1)); i <= Math.min(COLS, num(at(c, 'max')) ?? 0); i++) g.cols[i - 1] = yes(at(c, 'hidden')) ? 0 : Math.round((num(at(c, 'width')) ?? 9) * 7 + 5)
 		const rows = kids(kid(x.documentElement, 'sheetData'), 'row'); g.more = rows.length > ROW; let r = 0
 		for (const w of rows.slice(0, ROW)) {
 			r = num(at(w, 'r')) ?? r + 1; const cells: (Cell | undefined)[] = []; let i = -1; if (yes(at(w, 'hidden'))) continue

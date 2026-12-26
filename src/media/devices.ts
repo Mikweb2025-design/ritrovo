@@ -65,12 +65,25 @@ export const ears = () => {
 	return inner
 }
 
+const taps = new Map<MediaStreamTrack, { ctx: AudioContext, node: MediaStreamAudioSourceNode, users: number }>()
+/** One way in for each voice, however many listen to it: its loudness and the last half minute read the same one. */
+export function tap(track: MediaStreamTrack): { node: MediaStreamAudioSourceNode, free: (to: AudioNode) => void } {
+	const a = ears(); let x = taps.get(track)
+	if (!x || x.ctx !== a) { x = { ctx: a, node: a.createMediaStreamSource(new MediaStream([track])), users: 0 }; taps.set(track, x) }
+	const mine = x; let done = false; mine.users++
+	return { node: mine.node, free: (to) => {
+		if (done) return
+		done = true; try { mine.node.disconnect(to) } catch { /* that one is gone already */ }
+		if (!--mine.users) { mine.node.disconnect(); if (taps.get(track) === mine) taps.delete(track) }
+	} }
+}
+
 /** Loudness 0..1 of a track, cheap enough to read ten times a second. */
 export function meter(track: MediaStreamTrack): { level: () => number, stop: () => void, dead: () => boolean } {
-	const a = ears(), src = a.createMediaStreamSource(new MediaStream([track])), an = a.createAnalyser()
-	an.fftSize = 512; src.connect(an)
+	const src = tap(track), a = src.node.context as AudioContext, an = a.createAnalyser()
+	an.fftSize = 512; src.node.connect(an)
 	const buf = new Float32Array(an.fftSize)
-	return { level: () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.min(1, Math.sqrt(s / buf.length) * 6) }, stop: () => { src.disconnect() }, dead: () => inner !== a }
+	return { level: () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.min(1, Math.sqrt(s / buf.length) * 6) }, stop: () => { src.free(an) }, dead: () => inner !== a }
 }
 
 /** Puts something made in the browser into the own files and shows it in the room. */

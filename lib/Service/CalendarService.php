@@ -149,6 +149,13 @@ class CalendarService {
 		});
 	}
 
+	/** The meeting has a new name, also for everybody who has it in their calendar. */
+	public function rename(array $room, string $name): bool {
+		return $this->edit($room, function ($e) use ($name): void {
+			$e->SUMMARY = $name;
+		});
+	}
+
 	/**
 	 * Adds people to the event; Nextcloud then mails them the invitation.
 	 * @param list<array{email:string,name:string}> $attendees
@@ -197,7 +204,7 @@ class CalendarService {
 	}
 
 	/** @return string[] */
-	private function attendees(array $room, bool $missed = false): array {
+	public function attendees(array $room, bool $missed = false): array {
 		$out = [];
 		foreach ($this->event($room)?->select('ATTENDEE') ?? [] as $a) {
 			if (!$missed || preg_match('/^[35]/', (string)($a['SCHEDULE-STATUS'] ?? ''))) {
@@ -368,22 +375,28 @@ class CalendarService {
 		$found = [];
 		$checks = 0;
 		$perDay = [];
-		while (count($found) < 3 && $checks < 24) {
+		$own = []; // the own events of each day, read once
+		$until = $t->modify('+14 days');
+		$row = 0; // how often in a row somebody else was busy on this day
+		$began = microtime(true);
+		while (count($found) < 3 && $checks < 80 && $t < $until && microtime(true) - $began < 4) {
 			$end = $t->modify("+$minutes minutes");
 			$h = (int)$t->format('G');
 			$last = $t->setTime(17, 0);
 			if ((int)$t->format('N') > 5 || $h >= 17 || $end > $last) {
 				$t = $t->modify('+1 day')->setTime(9, 0);
+				$row = 0;
 				continue;
 			}
 			if ($h < 9) {
 				$t = $t->setTime(9, 0);
 				continue;
 			}
-			$checks++;
 			$busy = 0;
-			$mine = array_filter($this->agenda($uid, $t->getTimestamp() + 1, $end->getTimestamp() - 1), fn ($e) => !$e['allDay']);
+			$own[$t->format('Ymd')] ??= array_filter($this->agenda($uid, $t->setTime(9, 0)->getTimestamp(), $last->getTimestamp()), fn ($e) => !$e['allDay']);
+			$mine = array_filter($own[$t->format('Ymd')], fn ($e) => $e['end'] > $t->getTimestamp() && $e['start'] < $end->getTimestamp());
 			if (!$mine && $emails) {
+				$checks++; // only asking the others takes long
 				try {
 					foreach ($this->manager->checkAvailability($t, $end, $me, $emails) as $r) {
 						$busy += $r->isAvailable() ? 0 : 1;
@@ -396,10 +409,12 @@ class CalendarService {
 				$day = $t->format('Ymd');
 				$found[] = ['start' => $t->getTimestamp(), 'free' => count($emails) + 1, 'of' => count($emails) + 1];
 				$perDay[$day] = ($perDay[$day] ?? 0) + 1;
+				$row = 0;
 				$t = $perDay[$day] >= 2 ? $t->modify('+1 day')->setTime(9, 0) : $t->modify('+2 hours');
 				continue;
 			}
-			$t = $t->modify('+30 minutes');
+			$row = $busy ? $row + 1 : 0;
+			$t = $t->modify($row > 2 ? '+1 hour' : '+30 minutes'); // whoever is away for days is not asked every half hour
 		}
 		return $found;
 	}

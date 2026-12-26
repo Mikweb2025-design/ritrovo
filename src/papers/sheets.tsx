@@ -34,7 +34,7 @@ export function GridView({ g, few }: { g: Grid, few?: boolean }) {
 	const rows = few ? g.rows.slice(0, 14) : g.rows, wide = Math.min(few ? 8 : 60, Math.max(3, ...rows.map((r) => r.cells.length))), cols = Array.from({ length: wide }, (_, i) => i)
 	return <table class="pg grid" style={{ width: 46 + cols.reduce((s, i) => s + (g.cols[i] ?? 86), 0) }}><colgroup><col style={{ width: 46 }} />{cols.map((i) => <col key={i} style={{ width: g.cols[i] ?? 86 }} />)}</colgroup>
 		<thead><tr><th />{cols.map((i) => <th key={i} scope="col">{letters(i)}</th>)}</tr></thead>
-		<tbody>{rows.map((r) => <tr key={r.n}><th scope="row">{r.n}</th>{cols.map((i) => { const c = r.cells[i]; return c?.gone ? null : <td key={i} dir="auto" colSpan={c?.span} rowSpan={few ? undefined : c?.down} class={c?.num ? 'num' : undefined} style={c && { fontWeight: c.b ? 700 : undefined, fontStyle: c.i ? 'italic' : undefined, color: c.color, background: c.fill, textAlign: SIDE[c.align ?? ''] as any }}>{c?.v}</td> })}</tr>)}</tbody></table>
+		<tbody>{rows.map((r, at) => <tr key={r.n}><th scope="row">{r.n}</th>{cols.map((i) => { const c = r.cells[i]; return c?.gone ? null : <td key={i} dir="auto" colSpan={c?.span} rowSpan={few && c?.down ? Math.min(c.down, rows.length - at) : c?.down} class={c?.num ? 'num' : undefined} style={c && { fontWeight: c.b ? 700 : undefined, fontStyle: c.i ? 'italic' : undefined, color: c.color, background: c.fill, textAlign: SIDE[c.align ?? ''] as any }}>{c?.v}</td> })}</tr>)}</tbody></table>
 }
 export function Sheets({ x }: { x: Extract<Paper, { k: 'grid' }> }) {
 	const [i, set] = useState(0), g = x.sheets[i]

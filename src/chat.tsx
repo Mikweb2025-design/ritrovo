@@ -53,7 +53,7 @@ const List = memo(function List({ chats, asks, active, open, tables }: { asks: n
 		<button class="dots" aria-label={t('More about {name}', { name: title(c) })} aria-expanded={menu === c.token} onClick={() => setMenu(menu === c.token ? '' : c.token)}><Icon name="more" /></button>
 		{menu === c.token && <Menu close={() => setMenu('')} acts={[
 			{ icon: 'star', label: c.fav ? t('No longer a favourite') : t('Favourite'), run: () => change(c, { fav: !c.fav }) },
-			{ icon: c.notify === 'none' ? 'bell' : 'mute', label: c.notify === 'none' ? t('Tell me again') : t('Mute'), run: () => change(c, { notify: c.notify === 'none' ? (c.kind === 'direct' ? 'all' : 'mention') : 'none' }) },
+			{ icon: c.notify === 'none' ? 'bell' : 'mute', label: c.notify === 'none' ? t('Tell me again') : t('Mute'), run: () => change(c, { notify: c.notify === 'none' ? 'usual' : 'none' }) },
 			{ icon: 'clock', label: t('Hide until something new comes'), run: () => change(c, { hidden: true }).then((ok) => { if (ok && c.token === active) open('') }) },
 			c.kind !== 'direct' && c.may && { icon: 'photo', label: c.picture ? t('Change the picture') : t('Add a picture'), run: () => setFace(c.token) },
 			c.kind !== 'direct' && { icon: 'door', label: t('Leave the group'), bad: true, run: () => setLeave(c) }]} />}</li>
@@ -122,6 +122,6 @@ export function ChatView({ chats, asks, token, conn, s, fail, open, tables, join
 						<div class="acts"><button class="rtv-ib seekit" aria-label={t('Search in this conversation')} title={t('Search in this conversation')} onClick={() => dispatchEvent(new Event('rtv-find'))}><Icon name="search" /></button>{!two && <button class="rtv-ib" aria-label={t('To the round table')} title={t('To the round table')} onClick={() => go(token)}><Icon name="table" /></button>}
 							{!inCall && !c?.self && <button class={'rtv-btn go' + (s.call ? ' live' : '')} onClick={join}><Icon name="cam" /><span>{s.call ? t('Join') : t('Call')}</span></button>}
 							<button class="rtv-ib" aria-label={t('Details')} title={t('Details')} aria-expanded={info} onClick={() => setInfo(!info)}><Icon name="info" /></button></div></header>
-						<div class="body"><Chat key={token} conn={conn} s={s} />{info && <Later get={() => side().then((x) => x.Details)} conn={conn} s={s} c={c} close={() => setInfo(false)} left={left} open={(tk: string) => { setInfo(false); open(tk) }} />}</div></>}</main>
+						<div class="body"><Chat key={token} conn={conn} s={s} />{info && <Later key={'i' + token} get={() => side().then((x) => x.Details)} conn={conn} s={s} c={c} close={() => setInfo(false)} left={left} open={(tk: string) => { setInfo(false); open(tk) }} />}</div></>}</main>
 	</div>
 }

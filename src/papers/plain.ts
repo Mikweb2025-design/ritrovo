@@ -3,7 +3,10 @@ import type { Cell, Grid, Paper } from './model'
 
 /** What separates the columns shows in the first lines. */
 export function split(text: string): string[][] {
-	const head = text.slice(0, 5000), sep = [';', '\t', ',', '|'].map((s) => [s, head.split('\n').slice(0, 8).map((l) => l.replace(/"[^"]*"/g, '').split(s).length - 1)] as const).sort((a, b) => Math.min(...b[1].filter(Boolean), 99) * b[1].filter(Boolean).length - Math.min(...a[1].filter(Boolean), 99) * a[1].filter(Boolean).length).find(([, n]) => n.some(Boolean))?.[0] ?? ','
+	const head = text.slice(0, 5000), first = head.split('\n'); if (text.length > 5000 && first.length > 1) first.pop() // that one is cut in the middle
+	const tried = [';', '\t', ',', '|'].map((s) => [s, first.slice(0, 8).filter((l) => l.trim()).map((l) => l.replace(/"[^"]*"/g, '').split(s).length - 1)] as const)
+	// What divides every line into the same number of parts is it: in “Müller, Hans;1,50” the comma is not.
+	const sep = tried.find(([, n]) => n[0] > 0 && n.every((x) => x === n[0]))?.[0] ?? [...tried].sort((a, b) => Math.min(...b[1].filter(Boolean), 99) * b[1].filter(Boolean).length - Math.min(...a[1].filter(Boolean), 99) * a[1].filter(Boolean).length).find(([, n]) => n.some(Boolean))?.[0] ?? ','
 	const out: string[][] = [[]]; let v = '', q = false
 	for (let i = 0; i < text.length && out.length <= ROWS + 1; i++) {
 		const c = text[i]

@@ -115,9 +115,12 @@ const messages: Record<string, () => string> = {
 	knight_what: () => t('Say in one sentence what he shall challenge.'), knight_here: () => t('The black knight is already here.'), ai_failed: () => t('The AI service did not answer. Try again in a moment.'),
 	two_sides: () => t('A joust needs two different proposals.'), joust_running: () => t('A joust is already running.'), joust_alone: () => t('A joust needs at least two people at the table.'), nobody_chose: () => t('Nobody has chosen a side yet.'),
 	too_long: () => t('This is too long to be written down.'),
+	not_now: () => t('This is not possible right now. Something may have changed in the meantime.'), not_yours: () => t('This belongs to somebody else.'), round_closed: () => t('The round is already over.'), bad_point: () => t('A topic needs a title, and a meeting holds at most 60 topics.'),
+	not_planned: () => t('This meeting is over or was called off already.'), lobby: () => t('Somebody has to let you in first.'), busy: () => t('Several people are changing this right now. Try again in a moment.'), media_server: () => t('The media server does not answer.'),
+	no_call: () => t('Nobody is in a call here right now.'), tape_full: () => t('There is not enough space in your files for a recording.'), slowly: () => t('That was a lot at once. Wait a minute and try again.'),
 	no_speech: () => t('This Nextcloud has no speech recognition yet.'), bad_mail: () => t('This is not a mail address.'), many_mails: () => t('These are too many at once: 50 addresses at a time, 200 for a room.'), name_missing: () => t('A name is missing.'),	still_planned: () => t('A meeting of this room is still in your calendar. Call it off first, then you can leave.'), no_picture: () => t('This picture can not be opened. Please take another one.'), too_big: () => t('The file is too big.'), upload_failed: () => t('The upload did not work.'),
 }
-export const explain = (e: unknown) => (messages[(e as any)?.key] ?? (() => t('That did not work. Please try again.')))()
+export const explain = (e: unknown) => (messages[(e as any)?.key] ?? ((e as any)?.status === 429 ? messages.slowly : undefined) ?? (() => t('That did not work. Please try again.')))()
 /** A number that runs to its new value, so a shorter meeting is seen getting shorter. */
 export function Count({ to }: { to: number }) {
 	const [v, set] = useState(to), at = useRef(to)
