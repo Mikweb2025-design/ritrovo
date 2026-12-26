@@ -64,12 +64,21 @@ class GroupService {
 				$g['who'][$who] = $i % $n + 1;
 			}
 		}
-		if ($this->db->update('rtv_calls', ['grps' => json_encode($g, JSON_THROW_ON_ERROR)], ['id' => $call['id'], 'mirror' => 0]) === 0) {
-			throw new Refused('mirror_here', 409);
-		}
-		foreach ($here as $s) {
-			$this->db->update('rtv_sessions', ['grp' => $g['who'][$s['actor']] ?? 0], ['id' => $s['id']]);
-		}
+		$this->db->transaction(function () use ($call, $here, $g): void {
+			// Held first, then looked at again: two who open groups at once would mix two ways of sharing out.
+			$this->db->update('rtv_calls', ['ended_at' => 0], ['id' => $call['id'], 'ended_at' => 0]);
+			$now = $this->db->one('rtv_calls', ['id' => $call['id'], 'ended_at' => 0]) ?? throw new Refused('not_found', 404);
+			if ($now['mirror'] > 0) {
+				throw new Refused('mirror_here', 409);
+			}
+			if ($this->read($now) !== null) {
+				throw new Refused('groups_running', 409);
+			}
+			$this->db->update('rtv_calls', ['grps' => json_encode($g, JSON_THROW_ON_ERROR)], ['id' => $call['id']]);
+			foreach ($here as $s) {
+				$this->db->update('rtv_sessions', ['grp' => $g['who'][$s['actor']] ?? 0], ['id' => $s['id']]);
+			}
+		});
 		$this->rooms->system($room, $actor, 'groups_on', ['n' => $n]);
 		$this->db->bump($room['id']);
 	}
@@ -89,6 +98,10 @@ class GroupService {
 			return $g;
 		});
 		$this->db->update('rtv_sessions', ['grp' => $to], ['room_id' => $room['id'], 'actor' => $s['actor']]);
+		// The groups were closed in this very moment: nobody stays behind in one that is gone.
+		if ($this->read($this->db->one('rtv_calls', ['id' => $call['id']])) === null) {
+			$this->db->update('rtv_sessions', ['grp' => 0], ['room_id' => $room['id']]);
+		}
 		$this->db->bump($room['id']);
 	}
 

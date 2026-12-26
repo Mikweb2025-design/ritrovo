@@ -453,7 +453,6 @@
  "Close for everybody": "Für alle schließen",
  "Click where you stand": "Klick dorthin, wo du stehst",
  "Where do you stand?": "Wo stehst du?",
- "{n} people": "{n} Personen",
  "Into the meeting notes": "Ins Protokoll",
  "Yes": "Ja",
  "Left pole": "Linker Pol",
@@ -626,7 +625,6 @@
  "With a background, some of it also falls behind you.": "Mit einem Hintergrund fällt manches davon auch hinter dir.",
  "Nothing has been said yet.": "Es wurde noch nichts gesagt.",
  "What was that?": "Was war das?",
- "{n} seconds ago": "vor {n} Sekunden",
  "Only in the memory of this window. Nothing is stored.": "Nur im Speicher dieses Fensters. Nichts wird abgelegt.",
  "Five seconds back": "Fünf Sekunden zurück",
  "Back to now": "Zurück ins Jetzt",
@@ -990,7 +988,6 @@
  "For me we are there": "Für mich sind wir so weit",
  "Change the goal": "Ziel ändern",
  "You have reached your goal.": "Ihr habt euer Ziel erreicht.",
- "{n} minutes of today are yours again.": "{n} Minuten von heute gehören wieder euch.",
  "Keep talking": "Weiterreden",
  "The seal was taken off the table.": "Das Siegel wurde vom Tisch genommen.",
  "Seal a decision": "Eine Entscheidung besiegeln",
@@ -1912,5 +1909,18 @@
  "What are you looking for?": "Was suchst du?",
  "Make the picture bigger or smaller": "Bild größer oder kleiner machen",
  "What does all of this do? Open the guide": "Was macht das alles? Anleitung öffnen",
- "Language": "Sprache"
+ "Language": "Sprache",
+ "The joust is still open.": "Der Tjost läuft noch.",
+ "Back to it": "Zurück dorthin",
+ "A decision is still waiting for its seal.": "Ein Beschluss wartet noch auf sein Siegel.",
+ "That could not be loaded.": "Das konnte nicht geladen werden.",
+ "_%n second ago_::_%n seconds ago_": [
+  "vor %n Sekunde",
+  "vor %n Sekunden"
+ ],
+ "_%n minute of today is yours again._::_%n minutes of today are yours again._": [
+  "%n Minute von heute gehört wieder euch.",
+  "%n Minuten von heute gehören wieder euch."
+ ],
+ "Try again": "Noch einmal versuchen"
 }

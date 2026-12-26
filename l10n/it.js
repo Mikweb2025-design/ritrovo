@@ -146,7 +146,6 @@ OC.L10N.register(
     "For me we are there": "Per me ci siamo",
     "Change the goal": "Cambia lo scopo",
     "You have reached your goal.": "Avete raggiunto lo scopo.",
-    "{n} minutes of today are yours again.": "{n} minuti di oggi sono di nuovo vostri.",
     "End for everyone": "Termina per tutti",
     "Keep talking": "Continuate a parlare",
     "The seal was taken off the table.": "Il sigillo è stato tolto dal tavolo.",
@@ -757,7 +756,6 @@ OC.L10N.register(
     "An AI compares the versions. It does not learn who wrote which.": "Un'AI confronta le versioni. Non sa chi ha scritto cosa.",
     "Nobody has said anything in the last 30 seconds. As soon as somebody speaks, you can hear it again here.": "Negli ultimi 30 secondi nessuno ha detto nulla. Appena qualcuno parla, qui puoi riascoltarlo.",
     "What was that?": "Cosa ha detto?",
-    "{n} seconds ago": "{n} secondi fa",
     "Click to jump": "Clicca per spostarti",
     "You hear what was just said once more. Only you, and nothing is stored.": "Riascolti quello che è stato appena detto. Solo tu, e non viene salvato nulla.",
     "Five seconds back": "Cinque secondi indietro",
@@ -809,6 +807,8 @@ OC.L10N.register(
     "No, it did not": "No",
     "It is too early to say": "È ancora presto per dirlo",
     "The day has come. Somebody from the room now says how it went.": "È arrivato il giorno. Ora qualcuno della stanza dice com'è andata.",
+    "That could not be loaded.": "Non è stato possibile caricarlo.",
+    "Try again": "Riprova",
     "How sure are you that it comes true?": "Quanto sei sicuro che si avveri?",
     "Why do you think so? (optional)": "Perché lo pensi? (facoltativo)",
     "Let the coin fall": "Lascia cadere la moneta",
@@ -1129,7 +1129,6 @@ OC.L10N.register(
     "{name} should be here any moment": "{name} dovrebbe arrivare a momenti",
     "{name} can not come now": "{name} non può venire ora",
     "The horn calls {name} …": "Il corno chiama {name} …",
-    "{n} people": "{n} persone",
     "Barometer": "Barometro",
     "Close for everybody": "Chiudi per tutti",
     "Click where you stand": "Clicca dove ti collochi",
@@ -1314,6 +1313,9 @@ OC.L10N.register(
     "Have a look": "Guarda",
     "The black knight is still waiting for answers.": "Il Cavaliere Nero aspetta ancora risposte.",
     "Back to him": "Torna da lui",
+    "The joust is still open.": "La giostra è ancora aperta.",
+    "Back to it": "Torna lì",
+    "A decision is still waiting for its seal.": "Una decisione aspetta ancora il suo sigillo.",
     "The mirror is still up.": "Lo specchio è ancora alzato.",
     "Look into it": "Guarda",
     "Look together": "Guardiamole insieme",
@@ -1659,6 +1661,10 @@ OC.L10N.register(
         "%n mantenuta",
         "%n mantenute"
     ],
+    "_%n minute of today is yours again._::_%n minutes of today are yours again._": [
+        "%n minuto di oggi è di nuovo vostro.",
+        "%n minuti di oggi sono di nuovo vostri."
+    ],
     "_%n answer is still missing._::_%n answers are still missing._": [
         "Manca ancora %n risposta.",
         "Mancano ancora %n risposte."
@@ -1782,6 +1788,10 @@ OC.L10N.register(
     "_Your versions differ in %n point._::_Your versions differ in %n points._": [
         "Le vostre versioni sono diverse in %n punto.",
         "Le vostre versioni sono diverse in %n punti."
+    ],
+    "_%n second ago_::_%n seconds ago_": [
+        "%n secondo fa",
+        "%n secondi fa"
     ],
     "_%n scroll could not be mailed. Copy the link and send it yourself._::_%n scrolls could not be mailed. Copy the links and send them yourself._": [
         "%n pergamena non è partita. Copia il link e mandalo tu.",

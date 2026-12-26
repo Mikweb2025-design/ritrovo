@@ -44,6 +44,16 @@ class ProtocolService {
 		return $call['ended_at'] > time() - self::FRESH && $call['transcript'] > 0 && $call['transcript_file'] !== 0 && $call['summary_state'] === 0 && $this->automatic();
 	}
 
+	/** The last words are still being written down; the minutes come after that. */
+	public function coming(array $call): bool {
+		return $call['ended_at'] > time() - 3900 && $call['transcript'] > 0 && $call['transcript_file'] === 0 && $call['summary_state'] === 0 && $this->automatic();
+	}
+
+	/** A long meeting takes a while. As long as it goes on, nobody shall take it for dead. */
+	private function alive(array $call): void {
+		$this->db->update('rtv_calls', ['summary_at' => time()], ['id' => $call['id'], 'summary_state' => 1]);
+	}
+
 	/** For calls whose people all closed the page. */
 	public function sweep(): void {
 		foreach ($this->db->all('rtv_calls', ['transcript' => [1, 2], 'ended_at' => ['>', time() - self::FRESH]]) as $call) {
@@ -147,6 +157,7 @@ class ProtocolService {
 		if (count($parts) > 1) {
 			$notes = [];
 			foreach (array_slice($parts, 0, 12) as $i => $p) {
+				$this->alive($call);
 				$notes[] = $this->ai->write($ai, 'You take notes for the minutes of a meeting, in ' . $tongue . '. From this part of the transcript write down in full detail and in order: what was discussed, who said what that matters, reasons, numbers, dates, decisions, who promised to do what until when, and questions nobody answered. Keep names. Leave out small talk. ' . self::RULES,
 					$about . "\n\nPart " . ($i + 1) . ' of ' . count($parts) . ":\n" . $p, 240, 3500);
 			}
@@ -159,6 +170,7 @@ class ProtocolService {
 			. 'open: questions that stayed unanswered. next: when the people meet again or what comes next, if it was said. Empty lists are fine. ' . self::RULES;
 		$last = null;
 		for ($try = 0; $try < 2; $try++) {
+			$this->alive($call);
 			$raw = $this->ai->write($ai, $task, $about . "\n\n" . $text, 300, 7000);
 			$x = json_decode(substr($raw, (int)strpos($raw, '{'), max(0, (int)strrpos($raw, '}') - (int)strpos($raw, '{') + 1)), true);
 			if (is_array($x) && ($x = $this->tidy($x))['topics']) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Call } from './media/call'
 import { clock, t } from './nc'
 import { Land, MOST, type Spot } from './realm3d'
@@ -22,13 +22,18 @@ export function chart(s: State): Place[] {
 /** The map of what is being talked about. It grows while people speak; every place leads back to the words it came from. */
 export function Realm({ s, conn, call, close }: { s: State, conn: RoomConn, call?: Call, close: () => void }) {
 	const places = useMemo(() => chart(s), [s.realm.places, s.points, s.moments, s.call?.id, s.speech.callId]), cv = useRef<HTMLCanvasElement>(null), land = useRef<Land | null>(null), tags = useRef(new Map<string, HTMLElement>()), [flat, setFlat] = useState(false), [on, setOn] = useState(''), now = useRef(s), root = useRef<HTMLElement>(null), upTo = useRef(0), next = useRef(0), [busy, setBusy] = useState(false), [looked, setLooked] = useState(false)
+	const sizes = useRef(new Map<string, [number, number]>())
 	now.current = s
+	useLayoutEffect(() => { sizes.current.clear() }, [places, on])
+	useEffect(() => { const f = () => sizes.current.clear(); window.addEventListener('resize', f); void document.fonts?.ready.then(f); return () => window.removeEventListener('resize', f) }, [])
 	const show = (m: Map<string, Spot>) => {
 		// Names never cover each other: the ones in front keep their place, the others move up.
 		const set: [number, number, number, number][] = []
+		// Measured once, all of them before anything moves. In every picture it would lay out the page again and again.
+		if (sizes.current.size < tags.current.size) for (const [id, el] of tags.current) sizes.current.set(id, [el.offsetWidth / 2 + 5, el.offsetHeight + 4])
 		for (const [id, p] of [...m].sort((a, b) => b[1].y - a[1].y)) {
 			const el = tags.current.get(id); if (!el) continue
-			const w = el.offsetWidth / 2 + 5, h = el.offsetHeight + 4; let y = p.y
+			const [w, h] = sizes.current.get(id) ?? [0, 0]; let y = p.y
 			for (let i = 0; i < 8; i++) { const hit = set.find(([x, b, u, v]) => Math.abs(x - p.x) < w + u && y > b - v && y - h < b); if (!hit) break; y = hit[1] - hit[3] - 1 }
 			set.push([p.x, y, w, h]); el.style.transform = `translate(-50%, -100%) translate(${p.x.toFixed(1)}px, ${y.toFixed(1)}px)`; el.style.opacity = String(Math.min(1, p.k * 1.4)); el.style.setProperty('--drop', `${Math.max(0, p.y - y).toFixed(0)}px`)
 		}
@@ -65,7 +70,7 @@ export function Realm({ s, conn, call, close }: { s: State, conn: RoomConn, call
 	const zoom = (k: number) => { const l = land.current; if (l) { l.far = Math.max(.5, Math.min(1.7, l.far * k)); l.idle = false; l.wake() } }
 	const keys = (e: KeyboardEvent) => {
 		const l = land.current
-		if (e.key === 'Escape') { e.stopPropagation(); on ? setOn('') : close(); return }
+		if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); on ? setOn('') : close(); return }
 		if (!l || e.target !== root.current) return
 		const turn: Record<string, () => void> = { ArrowLeft: () => { l.yaw -= .15 }, ArrowRight: () => { l.yaw += .15 }, ArrowUp: () => { l.pitch = Math.min(1.35, l.pitch + .08) }, ArrowDown: () => { l.pitch = Math.max(.22, l.pitch - .08) }, '+': () => zoom(.88), '-': () => zoom(1.14) }
 		if (turn[e.key]) { e.preventDefault(); e.stopPropagation(); l.idle = false; turn[e.key](); l.wake() }

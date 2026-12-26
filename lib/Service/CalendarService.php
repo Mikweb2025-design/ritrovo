@@ -66,7 +66,7 @@ class CalendarService {
 	/** The host's own time zone, described in the event so that every mail program understands it. */
 	private function zone(string $uid, VCalendar $v, int $at): DateTimeZone {
 		try {
-			$zone = new DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', '') ?: date_default_timezone_get());
+			$zone = new DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', '') ?: $this->config->getSystemValueString('default_timezone', 'UTC'));
 		} catch (\Throwable) {
 			$zone = new DateTimeZone('UTC');
 		}

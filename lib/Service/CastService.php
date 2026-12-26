@@ -62,16 +62,15 @@ class CastService {
 		$seat = !$this->onStage($room, $me->id, $me->session);
 		$house = array_values(array_filter($sessions, fn ($s) => ($s['in_call'] === 1 || !$this->live($room)) && $s['admitted'] === 1 && !in_array($s['sid'], $stage, true)));
 		$asks = $this->db->all('rtv_asks', ['room_id' => $room['id'], 'call_id' => $call['id'] ?? 0], 'id', true, 300);
-		$votes = [];
-		foreach ($this->db->all('rtv_votes', ['ask_id' => array_column($asks, 'id')]) as $v) {
-			$votes[$v['ask_id']][$v['actor']] = true;
-		}
 		// Only those who moderate see what still waits or was turned down; everybody sees their own.
 		$asks = array_filter($asks, fn ($a) => $me->isModerator() || $a['actor'] === $me->id || in_array($a['state'], ['open', 'live', 'done'], true));
+		$ids = array_column($asks, 'id');
+		$votes = $this->db->votes($ids);
+		$voted = array_flip(array_column($this->db->all('rtv_votes', ['ask_id' => $ids, 'actor' => $me->id]), 'ask_id'));
 		$view = ['live' => $call !== null && $this->live($room), 'since' => $this->live($room) ? $room['cast_on'] : 0, 'seat' => $seat, 'invited' => $seat && ($me->session['speaks'] ?? 0) === 2, 'watching' => count($house),
 			'asks' => array_values(array_map(fn ($a) => ['id' => $a['id'], 'body' => $a['body'], 'state' => $a['state'], 'at' => $a['created_at'], 'anon' => $a['anon'] === 1,
 				'name' => $a['anon'] === 1 ? '' : $a['actor_name'], 'actor' => $a['anon'] === 1 ? '' : $a['actor'], 'mine' => $a['actor'] === $me->id,
-				'up' => count($votes[$a['id']] ?? []), 'voted' => isset($votes[$a['id']][$me->id])], $asks))];
+				'up' => $votes[$a['id']] ?? 0, 'voted' => isset($voted[$a['id']])], $asks))];
 		if (!$seat) {
 			$view['seats'] = array_map(function ($s): array {
 				$l = json_decode($s['live'], true) ?: [];

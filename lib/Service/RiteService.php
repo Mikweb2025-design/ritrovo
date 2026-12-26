@@ -142,9 +142,18 @@ class RiteService {
 		if ($momentId === 0 || $call['sealing'] !== $momentId) {
 			throw new Refused('not_now', 409);
 		}
-		$this->raise($room, $call, $momentId, $me, $yes, $why);
+		$this->db->transaction(function () use ($room, $call, $momentId, $me, $yes, $why): void {
+			$this->hold($call['id'], $momentId) || throw new Refused('not_now', 409);
+			$this->raise($room, $call, $momentId, $me, $yes, $why);
+		});
 		$this->settle($room, $call);
 		$this->db->bump($room['id']);
+	}
+
+	/** Inside a transaction: whoever changes the hands or counts them waits for the other. */
+	private function hold(int $callId, int $momentId): bool {
+		$this->db->update('rtv_calls', ['sealing' => $momentId], ['id' => $callId, 'sealing' => $momentId, 'ended_at' => 0]);
+		return $this->db->one('rtv_calls', ['id' => $callId, 'sealing' => $momentId, 'ended_at' => 0]) !== null;
 	}
 
 	public function takeOff(array $room, array $call, Actor $me): void {
@@ -188,13 +197,14 @@ class RiteService {
 				$this->lift($room, $call);
 				return;
 			}
-			$hands = $this->hands($call['id'], $id);
-			$given = array_column($yes($id), 'id', 'actor');
-			// Who said no and left has still said no.
-			if ($table && count($given) >= 2 && count($given) === count($hands) && !array_diff_key($table, $given)
-			) {
-				$this->db->transaction(function () use ($room, $call, $id): void {
-					if ($this->db->update('rtv_calls', ['sealing' => 0], ['id' => $call['id'], 'sealing' => $id, 'ended_at' => 0]) === 1) {
+			$all = function () use ($call, $id, $yes, $table): bool {
+				$given = array_column($yes($id), 'id', 'actor');
+				// Who said no and left has still said no.
+				return $table && count($given) >= 2 && count($given) === count($this->hands($call['id'], $id)) && !array_diff_key($table, $given);
+			};
+			if ($all()) {
+				$this->db->transaction(function () use ($room, $call, $id, $all): void {
+					if ($this->hold($call['id'], $id) && $all() && $this->db->update('rtv_calls', ['sealing' => 0], ['id' => $call['id'], 'sealing' => $id, 'ended_at' => 0]) === 1) {
 						$this->db->update('rtv_moments', ['sealed' => time()], ['id' => $id]);
 						$this->db->bump($room['id']);
 					}

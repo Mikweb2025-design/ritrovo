@@ -125,7 +125,7 @@ function Ask({ conn }: { conn: RoomConn }) {
 		await attempt(async () => { setSaid({ q: question, a: (await conn.api('POST', '/ask', { question })).body }); setQ('') })
 		setBusy(false)
 	}
-	return <section class="rtv-ask" aria-busy={busy}>
+	return <section class="rtv-askai" aria-busy={busy}>
 		<form onSubmit={(e) => { e.preventDefault(); go(q) }}><Icon name="spark" /><input type="text" maxLength={500} value={q} placeholder={t('Ask about this meeting')} aria-label={t('Ask about this meeting')} onInput={(e) => setQ(e.currentTarget.value)} /><button class="rtv-btn s go" disabled={busy || !q.trim()}>{t('Ask')}</button></form>
 		<p class="chips">{[t('What did I miss?'), t('What did we decide?'), t('What do I have to do?')].map((x) => <button type="button" key={x} disabled={busy} onClick={() => go(x)}>{x}</button>)}</p>
 		<div role="status">{busy ? <p class="think">{t('Thinking …')}</p> : said && <div class="rtv-card"><small>{said.q}</small><p dir="auto">{said.a}</p><small>{t('Only you see this. A machine wrote it.')}</small></div>}</div>

@@ -348,7 +348,8 @@ class RoomService {
 		$chairs = array_column($this->db->all('rtv_chairs', ['room_id' => $room['id'], 'uid' => $uid, 'played_at' => 0]), 'id');
 		$this->db->delete('rtv_chairs', ['answer_to' => $chairs]);
 		$this->db->delete('rtv_chairs', ['id' => $chairs]);
-		foreach (['room', 'invite', 'chat', 'raven'] as $o) {
+		$this->db->delete('rtv_horns', ['room_id' => $room['id'], 'uid' => $uid]);
+		foreach (['room', 'invite', 'chat', 'raven', 'horn'] as $o) {
 			$this->notifier->withdraw($room, $o, '', $uid);
 		}
 	}
@@ -375,6 +376,7 @@ class RoomService {
 		$this->notifier->withdraw($room, 'invite');
 		$this->notifier->withdraw($room, 'chat');
 		$this->notifier->withdraw($room, 'raven');
+		$this->notifier->withdraw($room, 'horn');
 		$this->db->transaction(function () use ($room): void {
 			foreach (Db::ROOM_TABLES as $t) {
 				$this->db->delete($t, ['room_id' => $room['id']]);

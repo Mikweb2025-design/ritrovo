@@ -3,7 +3,7 @@ import { still, surface } from './gl'
 import { n, t } from './nc'
 import type { RoomConn } from './room'
 import type { Joust, State } from './types'
-import { Icon, attempt, focus } from './ui'
+import { Icon, attempt, focus, useEscape } from './ui'
 
 /* Two shields of enamel and gold, two lances. `ride` brings them together, `hit` is the time since they met, `lose` who breaks (3: both lances, no shield). */
 const FIELD = `#version 300 es
@@ -96,20 +96,21 @@ export function JoustAsk({ conn, close }: { conn: RoomConn, close: () => void })
 }
 
 /** Two proposals ride against each other. Nobody sees a number before the lances meet. */
-export function JoustRite({ s, conn, group }: { s: State, conn: RoomConn, group: number }) {
+export function JoustRite({ s, conn, group, away, setAway }: { s: State, conn: RoomConn, group: number, away: number, setAway: (id: number) => void }) {
 	const j = s.call?.joust ?? null, saw = useRef(0), [gone, setGone] = useState(0), [side, setSide] = useState(0), [why, setWhy] = useState(''), [busy, setBusy] = useState(false), [met, setMet] = useState(false), [edit, setEdit] = useState(false)
 	if (j && j.state !== 'done') saw.current = j.id
 	useEffect(() => { setSide(j?.state === 'second' ? j.second || j.first : j?.first ?? 0); setEdit(false); if (j?.state === 'first') { setWhy(j.why); setMet(false) } }, [j?.id, j?.state])
 	// Somebody left or reloads: whether to go on without them is decided a little later.
 	const all = !!j && !j.end && j.chose >= j.of
 	useEffect(() => { if (!all) return; const i = setInterval(() => { void conn.refresh() }, 6000); return () => clearInterval(i) }, [all])
-	if (!j || group || gone === j.id || (j.state === 'done' && saw.current !== j.id)) return null // only whoever was there sees the end
+	useEscape(!!j && !group && gone !== j.id && away !== j.id && (!j.end || saw.current === j.id), () => { if (j) j.end ? setGone(j.id) : setAway(j.id) })
+	if (!j || group || gone === j.id || away === j.id || (j.state === 'done' && saw.current !== j.id)) return null // only whoever was there sees the end
 	const names = [j.a, j.b], mine = j.state === 'first' ? j.first : j.second, end = j.end, over = !!end && met, seat = s.me.role !== 'guest' || !s.cast?.seat
 	const give = async (e?: Event) => { e?.preventDefault(); if (!side || busy) return; setBusy(true); if (await attempt(() => conn.act('POST', `/joust/${j.id}`, { state: j.state, side, why: why.trim() }))) setEdit(false); setBusy(false) }
 	const body = end?.winner ? names[end.winner - 1] : '', noted = s.moments.some((m) => m.callId === s.call?.id && m.kind === 'decision' && m.body === body)
 	const choosing = !end && seat && (!mine || edit)
 	return <section class={'rtv-joust ' + j.state + (over ? ' fin' : '')} role="dialog" aria-label={t('Joust')}>
-		{end && <button class="rtv-ib out" aria-label={t('Close')} onClick={() => setGone(j.id)}><Icon name="x" /></button>}
+		<button class="rtv-ib out" aria-label={end ? t('Close') : t('Close only for me')} title={end ? t('Close') : t('Close only for me')} onClick={() => (end ? setGone(j.id) : setAway(j.id))}><Icon name="x" /></button>
 		<Field key={j.id} end={end} pick={side} met={() => setMet(true)} />
 		<h2 aria-live="polite">{over ? end!.winner ? <><small>{t('The table has chosen')}</small><span dir="auto">{body}</span></> : t('The table is evenly split.') : end ? t('The lances meet …') : j.state === 'first' ? t('Which side are you on?') : t('You have read the reasons. And now?')}</h2>
 		<div class="two" role={choosing ? 'radiogroup' : undefined} aria-label={t('Which side are you on?')}>{names.map((name, i) => <div key={i} class={'side ' + 'ab'[i] + (over && end!.winner === i + 1 ? ' won' : '') + (over && end!.winner === 2 - i ? ' lost' : '')}>

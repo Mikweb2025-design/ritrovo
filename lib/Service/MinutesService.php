@@ -60,7 +60,7 @@ class MinutesService {
 
 	public function zone(string $uid): \DateTimeZone {
 		try {
-			return new \DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', 'UTC') ?: 'UTC');
+			return new \DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', '') ?: $this->config->getSystemValueString('default_timezone', 'UTC'));
 		} catch (\Throwable) {
 			return new \DateTimeZone('UTC');
 		}

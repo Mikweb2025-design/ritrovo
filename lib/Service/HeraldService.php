@@ -55,7 +55,7 @@ class HeraldService {
 
 	/** While the notes are still being written, half of it would be missing. */
 	private function writing(array $call): bool {
-		return $call['summary_state'] === 1 || $this->protocol->due($call);
+		return $call['summary_state'] === 1 || $this->protocol->due($call) || $this->protocol->coming($call);
 	}
 
 	/** What came out of a meeting, with what was added after it and before the next one. */
@@ -83,8 +83,10 @@ class HeraldService {
 	}
 
 	/** Something was asked of them after they had put their seal on it. */
-	private static function more(array $s, array $mine): bool {
-		return $s['done_at'] > 0 && array_filter($mine, fn ($m) => $m['created_at'] > $s['done_at']) !== [];
+	private static function more(array $s, array $mine, array $call): bool {
+		$given = self::given($s);
+		// What the AI writes down carries the time of the meeting, so there it counts when the notes were written.
+		return $s['done_at'] > 0 && array_filter($mine, fn ($m) => !isset($given[$m['id']]) && ($m['actor'] === ProtocolService::WRITER ? $call['summary_at'] : $m['created_at']) > $s['done_at']) !== [];
 	}
 
 	/** @return array<string,array{name:string,email:string,out:bool}> everybody who takes part */
@@ -121,7 +123,7 @@ class HeraldService {
 			$given = $s !== null ? self::given($s) : [];
 			$people[] = ['who' => (string)$who, 'name' => $p['name'], 'out' => $p['out'], 'mail' => $p['email'] !== '', 'tasks' => count($mine),
 				'refused' => array_values(array_map(fn ($m) => $m['body'], array_filter($mine, fn ($m) => ($given[$m['id']] ?? '') === 'no'))),
-				'more' => $s !== null && self::more($s, $mine),
+				'more' => $s !== null && self::more($s, $mine, $call),
 				'post' => $s['post'] ?? '', 'sentAt' => $s['sent_at'] ?? 0, 'seenAt' => $s['seen_at'] ?? 0, 'doneAt' => $s['done_at'] ?? 0, 'remark' => (string)($s['remark'] ?? ''),
 				// Only for those whom no account protects: with it one reads and seals in their name.
 				'link' => $s !== null && $p['out'] ? $this->link($room, $s) : ''];
@@ -166,7 +168,7 @@ class HeraldService {
 			$row = ['room_id' => $room['id'], 'call_id' => $call['id'], 'who' => $who];
 			$this->db->insertNew('rtv_scrolls', $row + ['created_at' => time(), 'code' => $this->random->generate(32, ISecureRandom::CHAR_ALPHANUMERIC), 'by_uid' => (string)$by->uid, 'given' => '{}']);
 			$s = $this->db->one('rtv_scrolls', $row);
-			if ($s !== null && ($s['done_at'] === 0 || self::more($s, array_filter($tasks, fn ($m) => $m['assignee'] === $who)))) {
+			if ($s !== null && ($s['done_at'] === 0 || self::more($s, array_filter($tasks, fn ($m) => $m['assignee'] === $who), $call))) {
 				$this->db->update('rtv_scrolls', ['done_at' => 0, 'by_uid' => (string)$by->uid, 'post' => 'wait'], ['id' => $s['id']]);
 				$ids[] = $s['id'];
 			}

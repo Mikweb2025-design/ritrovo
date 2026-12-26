@@ -11,7 +11,7 @@ const rich = (s: string) => s.split('**').map((x, i) => (i % 2 ? <b key={i}>{x}<
 
 /** The whole guide inside the app: every function explained, with a picture, and a search. German or English. */
 export function Guide({ close, at }: { close: () => void, at?: string }) {
-	const [l, setL] = useState<'de' | 'en'>(lang() === 'de' ? 'de' : 'en'), [q, setQ] = useState(''), [big, setBig] = useState(''), text = useRef<HTMLDivElement>(null)
+	const [l, setL] = useState<'de' | 'en'>(lang() === 'de' ? 'de' : 'en'), [q, setQ] = useState(''), [big, setBig] = useState(''), [toc, setToc] = useState(false), text = useRef<HTMLDivElement>(null)
 	const w = q.trim().toLowerCase(), hit = (i: Item) => !w || w.split(/\s+/).every((x) => [i[l].title, i[l].what, ...i[l].how, ...i[l].good].join(' ').replaceAll('**', '').toLowerCase().includes(x))
 	const chapters = (book.chapters as { id: string, de: string, en: string, items: Item[] }[]).map((c) => ({ ...c, items: c.items.filter(hit) })).filter((c) => c.items.length)
 	const go = (id: string) => text.current?.querySelector(`[data-g="${id}"]`)?.scrollIntoView({ block: 'start' })
@@ -22,7 +22,8 @@ export function Guide({ close, at }: { close: () => void, at?: string }) {
 			<nav aria-label={book[l].toc}>
 				<input type="search" value={q} placeholder={t('What are you looking for?')} aria-label={t('What are you looking for?')} onInput={(e) => setQ(e.currentTarget.value)} />
 				<div class="rtv-seg" role="group" aria-label={t('Language')}>{(['de', 'en'] as const).map((x) => <button key={x} aria-pressed={l === x} class={l === x ? 'on' : ''} onClick={() => setL(x)}>{x === 'de' ? 'Deutsch' : 'English'}</button>)}</div>
-				<div class="list">{chapters.map((c) => <details key={c.id} open={!!w || c.id === 'start'}><summary>{c[l]}</summary>{c.items.map((i) => <button key={i.id} onClick={() => go(i.id)}>{i[l].title}</button>)}</details>)}</div>
+				<button type="button" class="toc" aria-expanded={toc} onClick={() => setToc(!toc)}><Icon name={toc ? 'up' : 'down'} />{book[l].toc}</button>
+				<div class={'list' + (toc ? ' on' : '')}>{chapters.map((c) => <details key={c.id} open={!!w || c.id === 'start'}><summary>{c[l]}</summary>{c.items.map((i) => <button key={i.id} onClick={() => { setToc(false); requestAnimationFrame(() => go(i.id)) }}>{i[l].title}</button>)}</details>)}</div>
 			</nav>
 			<div class="text" ref={text} tabIndex={0}>
 				{!chapters.length && <p>{t('Nothing found.')}</p>}

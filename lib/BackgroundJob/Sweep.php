@@ -58,6 +58,8 @@ class Sweep extends TimedJob {
 		$this->calls(['ended_at' => 0], fn ($room) => $this->meetings->sweep($room));
 		$this->calls(['transcript' => [1, 2], 'transcript_file' => 0], fn ($room) => $this->speech->settle($room));
 		$day = ['ended_at' => ['>', time() - 86400]];
+		// The request that wrote it died on the way: it counts as failed, and the next line writes it.
+		$this->calls(['transcript_file' => -1] + $day, fn ($room, $c) => $this->speech->stuck($c));
 		$this->calls(['transcript_file' => MinutesService::FAILED] + $day, fn ($room, $c) => $this->speech->fileAgain($room, $c));
 		$this->calls(['minutes_file' => MinutesService::FAILED] + $day, fn ($room, $c) => $this->meetings->notesAgain($room, $c));
 		$this->safely(fn () => $this->chat->due());
@@ -67,12 +69,14 @@ class Sweep extends TimedJob {
 		$this->safely(fn () => $this->tapes->sweep());
 		// Rooms made in the calendar's editor whose event was never saved. One that people used stays.
 		foreach ($this->db->all('rtv_rooms', ['cal_uri' => CalendarService::PENDING, 'active_at' => ['<', time() - 2 * 86400]]) as $room) {
-			if ($this->db->one('rtv_calls', ['room_id' => $room['id']]) !== null || $this->db->count('rtv_messages', ['room_id' => $room['id'], 'kind' => ['text', 'file']]) > 0) {
-				$this->db->update('rtv_rooms', ['cal_uri' => ''], ['id' => $room['id']]);
-				continue;
-			}
-			$this->speech->forgetRoom($room['id']);
-			$this->rooms->delete($room);
+			$this->safely(function () use ($room): void {
+				if ($this->db->one('rtv_calls', ['room_id' => $room['id']]) !== null || $this->db->count('rtv_messages', ['room_id' => $room['id'], 'kind' => ['text', 'file']]) > 0) {
+					$this->db->update('rtv_rooms', ['cal_uri' => ''], ['id' => $room['id']]);
+					return;
+				}
+				$this->speech->forgetRoom($room['id']);
+				$this->rooms->delete($room);
+			});
 		}
 		$this->db->delete('rtv_sessions', ['seen_at' => ['<', time() - 3600]]);
 		$this->db->delete('rtv_signals', ['created_at' => ['<', time() - 300]]);

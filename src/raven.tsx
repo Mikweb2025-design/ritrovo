@@ -28,10 +28,10 @@ export const News = ({ r }: { r: Raven }) => <ul class="news">{[...r.news].rever
 
 /** In the room, for those who are not at the table: send it, read what it brought, let it carry an answer back. */
 export function RavenNest({ s, conn, join }: { s: State, conn: RoomConn, join: () => void }) {
-	const r = s.raven, [ask, setAsk] = useState(false), [text, setText] = useState(''), heard = useRef(r?.news.length ?? 0), top = r?.out ? r.news.length : 0, past = !!r && !r.out && r.news.length > 0 && !s.call
+	const r = s.raven, [ask, setAsk] = useState(false), [text, setText] = useState(''), heard = useRef(r?.news.length ?? 0), busy = useRef(false), top = r?.out ? r.news.length : 0, past = !!r && !r.out && r.news.length > 0 && !s.call
 	useEffect(() => { if (top > heard.current) { const c = new AudioContext(); cawSound(c); setTimeout(() => void c.close(), 1500) } heard.current = top }, [top])
 	if (s.cast?.seat || s.room.kind === 'direct' || s.room.state !== 'open') return null
-	const say = async (e: Event) => { e.preventDefault(); const x = text.trim(); if (x && await attempt(async () => { await conn.act('POST', '/raven/say', { text: x }); return true })) { setText(''); toast(t('Your raven tells them.')) } }
+	const say = async (e: Event) => { e.preventDefault(); const x = text.trim(); if (busy.current) return; busy.current = true; if (x && await attempt(async () => { await conn.act('POST', '/raven/say', { text: x }); return true })) { setText(''); toast(t('Your raven tells them.')) } busy.current = false }
 	if (past) return <section class="rtv-nest has"><header><img src={asset('img/raven/perch2.webp')} alt="" /><div><h3>{t('What your raven heard')}</h3><p>{t('The meeting is over.')}</p></div></header><News r={r!} /><div class="acts"><button class="rtv-btn go s" onClick={() => attempt(() => conn.act('DELETE', '/raven'))}>{t('Thank you')}</button></div></section>
 	if (!r?.out) return <>{(s.call || s.room.startsAt > conn.now() - 3600) && <button class="rtv-nestb" onClick={() => setAsk(true)}><img src={perch()} alt="" /><span><b>{s.call ? t('No time now? Send your raven') : t('Can’t come? Send your raven')}</b><small>{t('It listens for you and calls you when it matters.')}</small></span></button>}{ask && <RavenAsk s={s} conn={conn} close={() => setAsk(false)} />}</>
 	const for_ = [r.name && t('your name'), r.topic && t('your topics'), r.decision && t('decisions'), ...r.words.split(',').map((x) => x.trim() && `“${x.trim()}”`)].filter(Boolean).join(', ')

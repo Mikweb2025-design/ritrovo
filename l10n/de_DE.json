@@ -145,7 +145,6 @@
   "For me we are there": "Für mich sind wir so weit",
   "Change the goal": "Ziel ändern",
   "You have reached your goal.": "Ihr habt euer Ziel erreicht.",
-  "{n} minutes of today are yours again.": "{n} Minuten von heute gehören wieder euch.",
   "End for everyone": "Für alle beenden",
   "Keep talking": "Weiterreden",
   "The seal was taken off the table.": "Das Siegel wurde vom Tisch genommen.",
@@ -756,7 +755,6 @@
   "An AI compares the versions. It does not learn who wrote which.": "Eine KI vergleicht die Fassungen. Wer was geschrieben hat, erfährt sie nicht.",
   "Nobody has said anything in the last 30 seconds. As soon as somebody speaks, you can hear it again here.": "In den letzten 30 Sekunden hat niemand etwas gesagt. Sobald jemand spricht, könnt ihr es hier noch einmal hören.",
   "What was that?": "Was war das?",
-  "{n} seconds ago": "vor {n} Sekunden",
   "Click to jump": "Klicken, um dorthin zu springen",
   "You hear what was just said once more. Only you, and nothing is stored.": "Du hörst noch einmal, was gerade gesagt wurde. Nur du, und nichts wird gespeichert.",
   "Five seconds back": "Fünf Sekunden zurück",
@@ -808,6 +806,8 @@
   "No, it did not": "Nein",
   "It is too early to say": "Es ist noch zu früh",
   "The day has come. Somebody from the room now says how it went.": "Der Tag ist da. Jemand aus dem Raum sagt jetzt, wie es ausgegangen ist.",
+  "That could not be loaded.": "Das konnte nicht geladen werden.",
+  "Try again": "Noch einmal versuchen",
   "How sure are you that it comes true?": "Wie sicher bist du, dass es eintrifft?",
   "Why do you think so? (optional)": "Warum denkst du das? (freiwillig)",
   "Let the coin fall": "Münze fallen lassen",
@@ -1128,7 +1128,6 @@
   "{name} should be here any moment": "{name} müsste gleich da sein",
   "{name} can not come now": "{name} kann jetzt nicht kommen",
   "The horn calls {name} …": "Das Horn ruft {name} …",
-  "{n} people": "{n} Personen",
   "Barometer": "Barometer",
   "Close for everybody": "Für alle schließen",
   "Click where you stand": "Klick dorthin, wo du stehst",
@@ -1313,6 +1312,9 @@
   "Have a look": "Ansehen",
   "The black knight is still waiting for answers.": "Der Schwarze Ritter wartet noch auf Antworten.",
   "Back to him": "Zurück zu ihm",
+  "The joust is still open.": "Der Tjost läuft noch.",
+  "Back to it": "Zurück dorthin",
+  "A decision is still waiting for its seal.": "Ein Beschluss wartet noch auf sein Siegel.",
   "The mirror is still up.": "Der Spiegel hängt noch.",
   "Look into it": "Hineinschauen",
   "Look together": "Gemeinsam ansehen",
@@ -1658,6 +1660,10 @@
    "%n erfüllt",
    "%n erfüllt"
   ],
+  "_%n minute of today is yours again._::_%n minutes of today are yours again._": [
+   "%n Minute von heute gehört wieder euch.",
+   "%n Minuten von heute gehören wieder euch."
+  ],
   "_%n answer is still missing._::_%n answers are still missing._": [
    "%n Antwort fehlt noch.",
    "%n Antworten fehlen noch."
@@ -1781,6 +1787,10 @@
   "_Your versions differ in %n point._::_Your versions differ in %n points._": [
    "Eure Fassungen weichen in %n Punkt voneinander ab.",
    "Eure Fassungen weichen in %n Punkten voneinander ab."
+  ],
+  "_%n second ago_::_%n seconds ago_": [
+   "vor %n Sekunde",
+   "vor %n Sekunden"
   ],
   "_%n scroll could not be mailed. Copy the link and send it yourself._::_%n scrolls could not be mailed. Copy the links and send them yourself._": [
    "%n Schriftrolle konnte nicht gemailt werden. Kopiere den Link und schick ihn selbst.",

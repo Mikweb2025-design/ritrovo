@@ -327,6 +327,13 @@ class MeetingService {
 	}
 
 	/** Moves the running meeting to a point, finishing whatever ran before. */
+	/** Who only watches a livestream does not steer it, whatever way the request comes. */
+	public function steers(array $room, Actor $me): void {
+		if ($this->call($room) !== null && !$this->cast->onStage($room, $me->id, $me->session)) {
+			throw new Refused('not_now', 409);
+		}
+	}
+
 	public function go(array $room, ?array $point): void {
 		$now = time();
 		foreach ($this->db->all('rtv_points', ['room_id' => $room['id'], 'state' => 'active']) as $p) {

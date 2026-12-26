@@ -13,13 +13,13 @@ const first = (name: string) => name.split(' ')[0]
 
 /** At the table: whose raven sits here, one flying in with a letter, one flying off to call somebody. */
 export function Ravens({ s, conn, chairs }: { s: State, conn: RoomConn, chairs: boolean }) {
-	const list = s.call?.ravens ?? [], [open, setOpen] = useState(''), [fly, setFly] = useState<{ id: number, name: string, text: string, off: boolean } | null>(null), queue = useRef<NonNullable<typeof fly>[]>([])
+	const list = s.call?.ravens ?? [], [open, setOpen] = useState(''), [fly, setFly] = useState<{ id: number, name: string, text: string, off: boolean } | null>(null), queue = useRef<NonNullable<typeof fly>[]>([]), seq = useRef(0)
 	const upTo = useRef(s.lastId), rang = useRef(new Map(list.map((r) => [r.uid, r.rang])))
 	const next = () => setFly(queue.current.shift() ?? null)
 	const start = (x: NonNullable<typeof fly>) => { queue.current.push(x); setFly((f) => f ?? queue.current.shift()!) }
 	const top = s.messages[s.messages.length - 1]?.id ?? 0
-	useEffect(() => { for (const m of s.messages) if (m.id > upTo.current && m.meta?.raven && !m.deleted) start({ id: m.id, name: m.name, text: m.body, off: false }); upTo.current = Math.max(upTo.current, top) }, [top])
-	useEffect(() => { for (const r of list) { const was = rang.current.get(r.uid); if (was !== undefined && r.rang > was) start({ id: -r.rang, name: r.name, text: '', off: true }) } rang.current = new Map(list.map((r) => [r.uid, r.rang])) }, [list.map((r) => r.uid + r.rang).join()])
+	useEffect(() => { for (const m of s.messages) if (m.id > upTo.current && m.meta?.raven && !m.deleted) start({ id: ++seq.current, name: m.name, text: m.body, off: false }); upTo.current = Math.max(upTo.current, top) }, [top])
+	useEffect(() => { for (const r of list) { const was = rang.current.get(r.uid); if (was !== undefined && r.rang > was) start({ id: ++seq.current, name: r.name, text: '', off: true }) } rang.current = new Map(list.map((r) => [r.uid, r.rang])) }, [list.map((r) => r.uid + r.rang).join()])
 	useEffect(() => { if (!fly) return; if (cuesOn()) cawSound(audio(), fly.off ? 0.07 : 0.13); const i = setTimeout(next, still() ? 7000 : fly.off ? 3600 : 10500); return () => clearTimeout(i) }, [fly?.id])
 	const who = list.find((r) => r.uid === open)
 	return <>

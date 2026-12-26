@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { still, surface } from './gl'
 import type { Call } from './media/call'
-import { t } from './nc'
+import { n, t } from './nc'
 import type { RoomConn } from './room'
 import type { Moment, Seal, State } from './types'
-import { Avatar, Icon, attempt, focus, toast } from './ui'
+import { Avatar, Icon, attempt, focus, toast, useEscape } from './ui'
 
 const LIB = `#version 300 es
 precision highp float;
@@ -152,14 +152,14 @@ export function Grail({ s, conn, call, group, leave, editing, edit }: { s: State
 				{conn.member && <button class="rtv-btn s" onClick={() => edit(true)}>{t('Change the goal')}</button>}</div>}
 		</section>}
 		{feast && g && !group && <div class="rtv-feast" role="status"><i class="beam" /><Cup fill={100} won cls="big" /><h2>{t('You have reached your goal.')}</h2><p dir="auto">{g.text}</p>
-			{s.room.endsAt > conn.now() + 60 && <p class="gift">{t('{n} minutes of today are yours again.', { n: Math.round((s.room.endsAt - conn.now()) / 60) })}</p>}
+			{s.room.endsAt > conn.now() + 60 && <p class="gift">{n('%n minute of today is yours again.', '%n minutes of today are yours again.', Math.round((s.room.endsAt - conn.now()) / 60))}</p>}
 			<footer>{conn.moderator && !s.cast && <button class="rtv-btn go" onClick={() => leave(true)}>{t('End for everyone')}</button>}<button class="rtv-btn" onClick={() => setFeast(false)}>{t('Keep talking')}</button></footer></div>}
 	</>
 }
 
 const HOLD = 1100
 /** One decision, every hand. It holds only when nobody at the table is missing and nobody has said no. */
-export function SealRite({ s, conn, group }: { s: State, conn: RoomConn, group: number }) {
+export function SealRite({ s, conn, group, away, setAway }: { s: State, conn: RoomConn, group: number, away: number, setAway: (id: number) => void }) {
 	const x = s.call?.seal ?? null, seen = useRef<Seal | null>(null), [done, setDone] = useState<Moment | null>(null), [heat, setHeat] = useState(0), [no, setNo] = useState(false), [why, setWhy] = useState(''), [busy, setBusy] = useState(false), from = useRef(0), raf = useRef(0), sent = useRef(false)
 	const mine = x?.hands.find((h) => h.id === s.me.id)
 	useEffect(() => {
@@ -172,7 +172,8 @@ export function SealRite({ s, conn, group }: { s: State, conn: RoomConn, group: 
 	}, [x, s.moments])
 	useEffect(() => { if (!done) return; const i = setTimeout(() => setDone(null), 9000); return () => clearTimeout(i) }, [done])
 	useEffect(() => () => cancelAnimationFrame(raf.current), [])
-	if (group || (!x && !done)) return null
+	useEscape(!group && (x ? away !== x.id : !!done), () => { if (x) setAway(x.id); else setDone(null) })
+	if (group || (!x && !done) || (x && away === x.id)) return null
 	const give = async (yes: boolean) => { setBusy(true); if (await attempt(() => conn.act('POST', `/seal/${x!.id}`, { yes, why }))) setNo(false); setBusy(false) }
 	const stop = () => { cancelAnimationFrame(raf.current); from.current = 0; if (!sent.current) setHeat(0) }
 	const press = () => {
@@ -184,6 +185,7 @@ export function SealRite({ s, conn, group }: { s: State, conn: RoomConn, group: 
 	const table = x ? [...x.table, ...x.hands.filter((h) => !h.yes && !x.table.some((p) => p.id === h.id))] : (done!.seal).map((name) => ({ id: name, name })), hand = (id: string) => x?.hands.find((h) => h.id === id), refused = !!x?.hands.some((h) => !h.yes)
 	const seat = x?.table.some((p) => p.id === s.me.id), given = x ? x.table.filter((p) => hand(p.id)?.yes).length : table.length
 	return <section class={'rtv-seal' + (done && !x ? ' done' : '') + (refused ? ' refused' : '')} role={x ? 'dialog' : 'status'} aria-label={t('Seal a decision')}>
+		{x && <button class="rtv-ib out" aria-label={t('Close only for me')} title={t('Close only for me')} onClick={() => { stop(); setAway(x.id) }}><Icon name="x" /></button>}
 		<div class="ring" style={{ '--n': table.length } as any}><Wax heat={Math.max(heat, x ? given / Math.max(1, table.length) * .35 : 0)} set={!x} no={refused} />
 			{table.slice(0, 24).map((p, i) => { const h = hand(p.id), yes = !x || h?.yes; return <span key={p.id} class={'who' + (yes ? ' yes' : h ? ' no' : '')} style={{ '--a': `${(i / Math.min(24, table.length)) * 360 - 90}deg` } as any} title={p.name}><Avatar id={p.id} name={p.name} size={46} />{(yes || h) && <i><Icon name={yes ? 'check' : 'x'} /></i>}</span> })}
 		</div>

@@ -67,10 +67,11 @@ export function QuestHall({ s, conn, group, away, setAway }: { s: State, conn: R
 		const was = new Map<string, { done: number, drop: number, open: number, spark: number, fate: string }>(), begun = performance.now()
 		const x = brush.current = surface(cv.current!, WALL, ({ gl, u, dt }) => {
 			const o = cv.current!.getBoundingClientRect(), R = new Float32Array(MOST * 4), S = new Float32Array(MOST * 4), els = [...hung.current!.children].slice(0, MOST) as HTMLElement[]
+			const at = els.map((el) => el.getBoundingClientRect()) // first look at all, then change them
 			els.forEach((el, i) => {
-				const b = el.getBoundingClientRect(), id = el.dataset.id!, fate = el.dataset.fate!; let w = was.get(id); if (!w) was.set(id, w = { done: +(fate === 'done'), drop: +(fate === 'dropped'), open: 0, spark: 0, fate })
+				const b = at[i], id = el.dataset.id!, fate = el.dataset.fate!; let w = was.get(id); if (!w) was.set(id, w = { done: +(fate === 'done'), drop: +(fate === 'dropped'), open: 0, spark: 0, fate })
 				if (fate !== w.fate) { if (fate === 'done' && !still()) w.spark = 1; w.fate = fate }
-				const k = still() ? 1 : Math.min(1, dt * 3.5); w.done += (+(fate === 'done') - w.done) * k; w.drop += (+(fate === 'dropped') - w.drop) * k; w.spark = Math.max(0, w.spark - dt * .6); if (still() || performance.now() - begun > 180 + i * 130) w.open += ((fate === 'dropped' ? .86 : 1) - w.open) * (still() ? 1 : Math.min(1, dt * 4)); el.style.setProperty('--open', w.open.toFixed(3))
+				const k = still() ? 1 : Math.min(1, dt * 3.5); w.done += (+(fate === 'done') - w.done) * k; w.drop += (+(fate === 'dropped') - w.drop) * k; w.spark = Math.max(0, w.spark - dt * .6); if (still() || performance.now() - begun > 180 + i * 130) w.open += ((fate === 'dropped' ? .86 : 1) - w.open) * (still() ? 1 : Math.min(1, dt * 4)); const open = w.open.toFixed(3); if (el.style.getPropertyValue('--open') !== open) el.style.setProperty('--open', open)
 				R.set([b.left - o.left, b.top - o.top, b.width, b.height], i * 4); S.set([w.done, w.drop, w.open, w.spark], i * 4)
 			})
 			gl.uniform4fv(u('r'), R); gl.uniform4fv(u('s'), S); gl.uniform1i(u('count'), els.length)

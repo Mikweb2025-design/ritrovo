@@ -62,20 +62,21 @@ export function AskPanel({ conn, cast }: { conn: RoomConn, cast: Cast }) {
 	</div>
 }
 
+/** Stands outside the panel: made anew every second, it would lose the click that is just happening. */
+const Go = ({ conn, a, to, icon, label, cls = '' }: { conn: RoomConn, a: Ask, to: Ask['state'], icon: string, label: string, cls?: string }) => <button class={cls} onClick={() => attempt(() => conn.act('PUT', `/asks/${a.id}`, { state: to }))}><Icon name={icon} />{label}</button>
+
 /** For those on stage: what the audience asks and who sits there. Only moderators decide. */
 export function CastPanel({ conn, cast, call }: { conn: RoomConn, cast: Cast, call: Call }) {
 	const [tab, setTab] = useState<'asks' | 'house'>('asks'), mod = conn.moderator, seats = cast.seats ?? []
-	const put = (a: Ask, state: Ask['state']) => attempt(() => conn.act('PUT', `/asks/${a.id}`, { state }))
 	const waiting = cast.asks.filter((a) => a.state === 'wait').sort((a, b) => a.at - b.at), open = order(cast.asks.filter((a) => a.state === 'open' || a.state === 'live')), past = cast.asks.filter((a) => a.state === 'done' || (mod && a.state === 'no')), hands = seats.filter((s) => s.hand).length
 	const stage = conn.sessions.filter((s) => s.inCall)
-	const Go = ({ a, to, icon, label, cls = '' }: { a: Ask, to: Ask['state'], icon: string, label: string, cls?: string }) => <button class={cls} onClick={() => put(a, to)}><Icon name={icon} />{label}</button>
 	return <div class="rtv-qs rtv-asks">
 		<div class="rtv-seg dark" role="tablist"><button role="tab" aria-selected={tab === 'asks'} aria-checked={tab === 'asks'} onClick={() => setTab('asks')}>{t('Questions')}{waiting.length > 0 && mod && <i class="dot">{waiting.length}</i>}</button><button role="tab" aria-selected={tab === 'house'} aria-checked={tab === 'house'} onClick={() => setTab('house')}>{t('Audience')}{hands > 0 && <i class="dot">{hands}</i>}</button></div>
 		{tab === 'asks' ? <>
-			{mod && waiting.length > 0 && <><h3>{t('New: only you see these')}</h3><ul class="new">{waiting.map((a) => <AskRow key={a.id} a={a} conn={conn}><Go a={a} to="open" icon="check" label={t('Allow')} cls="yes" /><Go a={a} to="live" icon="screen" label={t('Straight onto the screen')} /><Go a={a} to="no" icon="x" label={t('Decline')} /></AskRow>)}</ul></>}
-			{open.length > 0 && <><h3>{t('Everybody sees these')}</h3><ul>{open.map((a) => <AskRow key={a.id} a={a} conn={conn}>{mod && (a.state === 'live' ? <><Go a={a} to="done" icon="check" label={t('Answered')} cls="yes" /><Go a={a} to="open" icon="back" label={t('Off the screen')} /></> : <><Go a={a} to="live" icon="screen" label={t('Onto the screen')} cls="yes" /><Go a={a} to="done" icon="check" label={t('Answered')} /><Go a={a} to="no" icon="x" label={t('Take away')} /></>)}</AskRow>)}</ul></>}
+			{mod && waiting.length > 0 && <><h3>{t('New: only you see these')}</h3><ul class="new">{waiting.map((a) => <AskRow key={a.id} a={a} conn={conn}><Go conn={conn} a={a} to="open" icon="check" label={t('Allow')} cls="yes" /><Go conn={conn} a={a} to="live" icon="screen" label={t('Straight onto the screen')} /><Go conn={conn} a={a} to="no" icon="x" label={t('Decline')} /></AskRow>)}</ul></>}
+			{open.length > 0 && <><h3>{t('Everybody sees these')}</h3><ul>{open.map((a) => <AskRow key={a.id} a={a} conn={conn}>{mod && (a.state === 'live' ? <><Go conn={conn} a={a} to="done" icon="check" label={t('Answered')} cls="yes" /><Go conn={conn} a={a} to="open" icon="back" label={t('Off the screen')} /></> : <><Go conn={conn} a={a} to="live" icon="screen" label={t('Onto the screen')} cls="yes" /><Go conn={conn} a={a} to="done" icon="check" label={t('Answered')} /><Go conn={conn} a={a} to="no" icon="x" label={t('Take away')} /></>)}</AskRow>)}</ul></>}
 			{!waiting.length && !open.length && <p class="none">{mod ? t('Questions from the audience arrive here first. You decide which ones everybody sees.') : t('No questions yet.')}</p>}
-			{past.length > 0 && <details><summary>{n('%n done', '%n done', past.length)}</summary><ul>{past.map((a) => <AskRow key={a.id} a={a} conn={conn}>{mod && <Go a={a} to="open" icon="back" label={t('Show it again')} />}</AskRow>)}</ul></details>}
+			{past.length > 0 && <details><summary>{n('%n done', '%n done', past.length)}</summary><ul>{past.map((a) => <AskRow key={a.id} a={a} conn={conn}>{mod && <Go conn={conn} a={a} to="open" icon="back" label={t('Show it again')} />}</AskRow>)}</ul></details>}
 		</> : <>
 			<h3>{t('On stage')}</h3><ul class="folk">{stage.map((s) => { const runs = conn.state?.members.some((m) => m.id === s.actor && m.role !== 'member'); return <li key={s.sid}><Avatar id={s.actor.startsWith('guest:') ? '' : s.actor} name={s.name} size={34} /><b>{s.name}</b>{mod && !runs && s.sid !== conn.sid && <button class="rtv-btn s" onClick={() => attempt(() => conn.act('POST', '/cast/stage', { sid: s.sid, on: false }))}>{t('Back to the audience')}</button>}</li> })}</ul>
 			<h3>{n('%n person in the audience', '%n people in the audience', cast.watching)}</h3>

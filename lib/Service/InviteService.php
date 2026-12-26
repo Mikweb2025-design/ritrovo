@@ -75,7 +75,7 @@ class InviteService {
 		$t->addHeading($room['name']);
 		$t->addBodyText($l->t('%s invites you to a video call.', [$name]));
 		if ($room['starts_at'] > 0) {
-			$zone = $this->config->getUserValue($user?->getUID() ?? $by, 'core', 'timezone', '') ?: date_default_timezone_get();
+			$zone = $this->config->getUserValue($user?->getUID() ?? $by, 'core', 'timezone', '') ?: $this->config->getSystemValueString('default_timezone', 'UTC');
 			try {
 				$tz = new \DateTimeZone($zone);
 			} catch (\Throwable) {

@@ -676,15 +676,27 @@ class SpeechService {
 			}
 			$this->fileTranscript($room, $call);
 			$this->db->bump($room['id']);
-			foreach ($this->db->all('rtv_lines', ['call_id' => $call['id'], 'state' => 'draft']) as $l) {
-				$this->db->update('rtv_lines', ['state' => 'better'], ['id' => $l['id']]);
-				try {
-					$this->tasks->scheduleTask(new Task(AudioToText::ID, ['input' => $l['file_id']] + $this->language((string)$l['lang']), Application::APP_ID, $l['uid'], 'line:' . $l['id']));
-				} catch (\Throwable $e) {
-					$this->logger->info('Round Table could not have a call heard again', ['app' => 'roundtable', 'exception' => $e]);
-					$this->improve(['state' => 'better'] + $l, '');
-				}
+			$this->hearAgain($call);
+		}
+	}
+
+	/** What was recognised quickly is heard once more, now that there is time. */
+	private function hearAgain(array $call): void {
+		foreach ($this->db->all('rtv_lines', ['call_id' => $call['id'], 'state' => 'draft']) as $l) {
+			$this->db->update('rtv_lines', ['state' => 'better'], ['id' => $l['id']]);
+			try {
+				$this->tasks->scheduleTask(new Task(AudioToText::ID, ['input' => $l['file_id']] + $this->language((string)$l['lang']), Application::APP_ID, $l['uid'], 'line:' . $l['id']));
+			} catch (\Throwable $e) {
+				$this->logger->info('Round Table could not have a call heard again', ['app' => 'roundtable', 'exception' => $e]);
+				$this->improve(['state' => 'better'] + $l, '');
 			}
+		}
+	}
+
+	/** Its file was being written for hours. Without a word that is meant to be so. */
+	public function stuck(array $call): void {
+		if ($call['ended_at'] < time() - 7200 && $this->lines($call['id'], 1)) {
+			$this->db->update('rtv_calls', ['transcript_file' => MinutesService::FAILED], ['id' => $call['id'], 'transcript_file' => -1]);
 		}
 	}
 
@@ -701,6 +713,7 @@ class SpeechService {
 		if ($this->db->update('rtv_calls', ['transcript_file' => -1], ['id' => $call['id'], 'transcript_file' => MinutesService::FAILED]) === 1) {
 			$this->fileTranscript($room, $call);
 			$this->db->bump($room['id']);
+			$this->hearAgain($call);
 		}
 	}
 

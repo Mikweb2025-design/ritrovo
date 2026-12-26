@@ -116,7 +116,8 @@ class MeetingController extends Base {
 	#[NoAdminRequired]
 	public function go(string $token, int $id): JSONResponse {
 		return $this->answer(function () use ($token, $id): void {
-			[$room] = $this->access->member($token);
+			[$room, $me] = $this->access->member($token);
+			$this->meetings->steers($room, $me);
 			$this->meetings->go($room, $id > 0 ? $this->access->owned('rtv_points', $id, $room) : null);
 		});
 	}
@@ -192,6 +193,7 @@ class MeetingController extends Base {
 			if ($r['sky'] !== 1 && $r['actor'] !== $me->id && !$me->isModerator()) {
 				throw new Refused('not_yours');
 			}
+			$this->meetings->steers($room, $me);
 			$this->db->update('rtv_rounds', ['state' => 'revealed'], ['id' => $id]);
 			$this->db->bump($room['id']);
 		});

@@ -89,9 +89,9 @@ export function Well({ m: given, conn, close, changed }: { m: Message, conn: Roo
 	const s = conn.state!, live = s.wells?.find((x) => x.id === given.id) ?? s.messages.find((x) => x.id === given.id), [fresh, setFresh] = useState<Message | null>(null), m = live ?? fresh ?? given, // an old one is not among the newest messages
 		 w = m.meta?.well as WellMeta | undefined, me = s.me.id, coins = m.coins ?? []
 	const [mine, setMine] = useState<{ pct: number, why: string, until: number } | null | undefined>(undefined), [record, setRecord] = useState<{ told: number, sure: number, right: number } | null>(null)
-	const [pct, setPct] = useState(50), [why, setWhy] = useState(''), [edit, setEdit] = useState(false), [drop, setDrop] = useState(0), [busy, setBusy] = useState(false), [later, setLater] = useState(false), [on, setOn] = useState(iso(day(30))), [early, setEarly] = useState(false)
+	const [pct, setPct] = useState(50), [why, setWhy] = useState(''), [edit, setEdit] = useState(false), [drop, setDrop] = useState(0), [busy, setBusy] = useState(false), [later, setLater] = useState(false), [on, setOn] = useState(iso(day(30))), [early, setEarly] = useState(false), [lost, setLost] = useState(false)
 	const told = !!w && !m.wants && w.came !== undefined, ripe = !!w && !told && w.due <= conn.now()
-	const load = () => conn.api('GET', `/wells/${given.id}`).then((r) => { if (r.m) setFresh(r.m); setMine(r.coin); setRecord(r.record); if (r.coin) { setPct(r.coin.pct); setWhy(r.coin.why) } }).catch(() => setMine(null))
+	const load = () => conn.api('GET', `/wells/${given.id}`).then((r) => { if (r.m) setFresh(r.m); setMine(r.coin); setRecord(r.record); if (r.coin) { setPct(r.coin.pct); setWhy(r.coin.why) } setLost(false) }).catch(() => setLost(true))
 	useEffect(() => { void load() }, [given.id, told, !live])
 	useEffect(() => { if (told) cue('whole') }, [told])
 	useEffect(() => { if (!w || m.deleted) close() }, [!w, m.deleted])
@@ -114,7 +114,7 @@ export function Well({ m: given, conn, close, changed }: { m: Message, conn: Roo
 			: (ripe || early) && conn.member ? <><h3>{t('Did it come true?')}</h3><p class="tip">{t('Then the coins rise, and everybody sees what the others had thought.')}</p>
 				<div class="yn"><button class="rtv-btn go" disabled={busy} onClick={() => tell(true)}>{t('Yes, it did')}</button><button class="rtv-btn" disabled={busy} onClick={() => tell(false)}>{t('No, it did not')}</button></div><button class="lnk" onClick={() => (early && !ripe ? setEarly(false) : setLater(true))}>{early && !ripe ? t('Back') : t('It is too early to say')}</button></>
 			: ripe ? <p class="tip">{t('The day has come. Somebody from the room now says how it went.')}</p>
-			: mine === undefined ? <div class="rtv-wait" /> : can ? <form onSubmit={(e) => { e.preventDefault(); void send() }}>
+			: mine === undefined ? lost ? <><p class="tip">{t('That could not be loaded.')}</p><button class="rtv-btn go" onClick={() => { setLost(false); void load() }}>{t('Try again')}</button></> : <div class="rtv-wait" /> : can ? <form onSubmit={(e) => { e.preventDefault(); void send() }}>
 				<label class="how"><span>{t('How sure are you that it comes true?')}</span><output>{pct}% <small>{feel(pct)}</small></output><input type="range" min={0} max={100} step={5} value={pct} style={{ '--p': pct + '%' } as any} aria-valuetext={`${pct}% ${feel(pct)}`} onInput={(e) => setPct(+e.currentTarget.value)} /></label>
 				<input class="why" dir="auto" value={why} maxLength={300} placeholder={t('Why do you think so? (optional)')} aria-label={t('Why do you think so? (optional)')} onInput={(e) => setWhy(e.currentTarget.value)} />
 				<button class="rtv-btn go" disabled={busy}><Icon name="well" />{t('Let the coin fall')}</button><p class="tip">{t('Nobody sees what you think until the coins rise: {date}', { date: when(w.due) })}</p></form>

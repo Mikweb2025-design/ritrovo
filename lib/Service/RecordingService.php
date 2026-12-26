@@ -246,7 +246,7 @@ class RecordingService {
 		$l = $this->l10n->get('roundtable', $user ? $this->l10n->getUserLanguage($user) : null);
 		$part = count(array_filter($this->db->all('rtv_tapes', ['call_id' => $t['call_id']]), fn ($o) => $o['id'] < $t['id'] && $o['parts'] > 0)) + 1;
 		try {
-			$zone = new \DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', '') ?: date_default_timezone_get());
+			$zone = new \DateTimeZone($this->config->getUserValue($uid, 'core', 'timezone', '') ?: $this->config->getSystemValueString('default_timezone', 'UTC'));
 		} catch (\Exception) {
 			$zone = new \DateTimeZone('UTC');
 		}

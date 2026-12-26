@@ -254,6 +254,23 @@ class Db {
 		return $out;
 	}
 
+	/** @param int[] $asks @return array<int,int> question => how many want to know it, too. Counted here: an audience may be large. */
+	public function votes(array $asks): array {
+		if (!$asks) {
+			return [];
+		}
+		$q = $this->db->getQueryBuilder();
+		$q->select('ask_id')->selectAlias($q->func()->count('id'), 'n')->from('rtv_votes')
+			->where($q->expr()->in('ask_id', $q->createNamedParameter($asks, IQueryBuilder::PARAM_INT_ARRAY)))->groupBy('ask_id');
+		$r = $q->executeQuery();
+		$out = [];
+		while ($row = $r->fetch()) {
+			$out[(int)$row['ask_id']] = (int)$row['n'];
+		}
+		$r->closeCursor();
+		return $out;
+	}
+
 	/** @return list<array> messages whose time is over */
 	public function expired(int $now): array {
 		$q = $this->db->getQueryBuilder();

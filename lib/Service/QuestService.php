@@ -28,7 +28,11 @@ class QuestService {
 	}
 
 	public function waiting(array $room, ?array $call): int {
-		return $call === null ? 0 : count($this->open($room, $call['id']));
+		if ($call === null) {
+			return 0;
+		}
+		$open = ['room_id' => $room['id'], 'kind' => 'task', 'fate' => '', 'replaced_by' => 0];
+		return min(200, $this->db->count('rtv_moments', $open) - $this->db->count('rtv_moments', $open + ['call_id' => $call['id']]));
 	}
 
 	public function show(array $room, array $call, Actor $me, bool $on): void {
@@ -91,7 +95,9 @@ class QuestService {
 		if ($call['quests'] === 0) {
 			return null;
 		}
-		$all = array_filter($this->db->all('rtv_moments', ['room_id' => $room['id'], 'kind' => 'task', 'replaced_by' => 0], 'id', true, 200), fn ($m) => $m['call_id'] !== $call['id'] && ($m['fate'] === '' || $m['fate_at'] >= $call['started_at']));
+		$new = $this->db->all('rtv_moments', ['room_id' => $room['id'], 'kind' => 'task', 'replaced_by' => 0, 'fate_at' => ['>', $call['started_at'] - 1]], 'id', true, 200);
+		// Asked for by themselves, so that an old promise does not hide behind many newer ones that are settled.
+		$all = array_values(array_filter(array_column([...$this->open($room, $call['id']), ...$new], null, 'id'), fn ($m) => $m['call_id'] !== $call['id']));
 		// More than fit on the wall: what is still to do comes first, but whatever was settled just now may shine for a moment.
 		$rank = fn ($m) => $m['fate'] === '' ? 1 : ($m['fate_at'] > time() - 10 ? 0 : 2);
 		usort($all, fn ($a, $b) => $rank($a) <=> $rank($b) ?: $b['id'] <=> $a['id']);

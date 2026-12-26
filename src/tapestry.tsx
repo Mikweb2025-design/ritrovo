@@ -145,7 +145,7 @@ const smooth = (x: number) => x * x * (3 - 2 * x)
 
 /** The meeting as a tapestry that sews itself: to watch, and as a film to give to those who were not there. */
 export function Tapestry({ conn, s, call, onClose }: { conn: RoomConn, s: State, call: number, onClose: () => void }) {
-	const screen = useRef<HTMLCanvasElement>(null), [state, setState] = useState<'wait' | 'ready' | 'play' | 'pause'>('wait'), [film, setFilm] = useState<Blob | null>(null), [busy, setBusy] = useState(false), [aloud, setAloud] = useState(false), [part, setPart] = useState(0), [now, setNow] = useState('')
+	const screen = useRef<HTMLCanvasElement>(null), bar = useRef<HTMLElement>(null), [state, setState] = useState<'wait' | 'ready' | 'play' | 'pause'>('wait'), [film, setFilm] = useState<Blob | null>(null), [busy, setBusy] = useState(false), [aloud, setAloud] = useState(false), [now, setNow] = useState('')
 	const api = useRef<{ play: () => void, pause: () => void, resume: () => void, stop: () => void } | null>(null), loud = useRef(false); loud.current = aloud
 	useEffect(() => {
 		let gone = false, end = () => {}
@@ -175,11 +175,11 @@ export function Tapestry({ conn, s, call, onClose }: { conn: RoomConn, s: State,
 				// The music leads and the picture follows, however slow the machine is.
 				const c = box?.state === 'running' ? box.currentTime : 0
 				at += c && heard ? Math.max(0, c - heard) : Math.min(0.1, (ts - last) / 1000); heard = c; last = ts
-				const l = paint(Math.min(at, total - 0.02)); if (l.scene !== spoken) say(l.scene); setPart(at / total)
+				const l = paint(Math.min(at, total - 0.02)); if (l.scene !== spoken) say(l.scene); bar.current?.style.setProperty('transform', `scaleX(${at / total})`)
 				if (at >= total) { finish(true); return }
 				raf = requestAnimationFrame(frame)
 			}
-			const finish = (all: boolean) => { on = false; cancelAnimationFrame(raf); music(); if (all) whole = rec; if (rec && rec.state !== 'inactive') rec.stop(); rec = null; const b = box; box = null; setTimeout(() => b?.close().catch(() => {}), 500); if (all) { paint(total - 1.6); setState('ready'); setPart(1) } }
+			const finish = (all: boolean) => { on = false; cancelAnimationFrame(raf); music(); if (all) whole = rec; if (rec && rec.state !== 'inactive') rec.stop(); rec = null; const b = box; box = null; setTimeout(() => b?.close().catch(() => {}), 500); if (all) { paint(total - 1.6); setState('ready'); bar.current?.style.setProperty('transform', 'none') } }
 			// Whoever hides the window stops the needle; picture and music go on together.
 			const freeze = () => { if (!on) return; on = false; cancelAnimationFrame(raf); if (rec?.state === 'recording') rec.pause(); box?.suspend(); heard = 0; if (read) window.speechSynthesis.cancel(); setState('pause') }
 			const go = () => { on = true; last = performance.now(); if (rec?.state === 'paused') rec.resume(); box?.resume(); setState('play'); raf = requestAnimationFrame(frame) }
@@ -207,7 +207,7 @@ export function Tapestry({ conn, s, call, onClose }: { conn: RoomConn, s: State,
 	const press = () => { const a = api.current; if (a) state === 'play' ? a.pause() : state === 'pause' ? a.resume() : a.play() }
 	return <Modal wide title={t('The tapestry of the meeting')} onClose={onClose}><div class="rtv-tap">
 		<div class="pic"><canvas ref={screen} width={W} height={V} role="img" aria-label={t('The tapestry of the meeting')} onClick={press} />
-			{state === 'wait' ? <div class="rtv-wait" aria-label={t('Loading')} /> : <button class={'big' + (state === 'play' ? ' on' : '')} aria-label={state === 'pause' ? t('Go on') : state === 'play' ? t('Pause') : t('Play')} onClick={press}><Icon name={state === 'play' ? 'pause' : 'play'} /></button>}<i class="bar" style={{ transform: `scaleX(${part})` }} /></div>
+			{state === 'wait' ? <div class="rtv-wait" aria-label={t('Loading')} /> : <button class={'big' + (state === 'play' ? ' on' : '')} aria-label={state === 'pause' ? t('Go on') : state === 'play' ? t('Pause') : t('Play')} onClick={press}><Icon name={state === 'play' ? 'pause' : 'play'} /></button>}<i class="bar" ref={bar} style="transform: scaleX(0)" /></div>
 		<p class="now" aria-live="polite" dir="auto">{state === 'play' || state === 'pause' ? now : film ? t('The film is ready.') : t('What you decided is embroidered here, stitch by stitch. While it plays, it also becomes a film to keep.')}</p>
 		<div class="acts">{'speechSynthesis' in window && <label class="chk"><input type="checkbox" checked={aloud} onChange={(e) => { setAloud(e.currentTarget.checked); if (!e.currentTarget.checked) speechSynthesis.cancel() }} />{t('Read aloud while watching')}</label>}<span />
 			{kindOfFilm() && <><button class="rtv-btn" disabled={!film} onClick={down}><Icon name="down" />{t('Download')}</button>{conn.member && <button class="rtv-btn go" disabled={!film || busy} onClick={share}>{t('Share in the room')}</button>}</>}</div></div></Modal>

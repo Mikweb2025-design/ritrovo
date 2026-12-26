@@ -40,6 +40,7 @@ class SpeechController extends Base {
 	public function turn(string $token, bool $on = true): JSONResponse {
 		return $this->answer(function () use ($token, $on): void {
 			[$room, $me] = $this->access->member($token);
+			$this->meetings->steers($room, $me);
 			$this->speech->turn($room, $me, $this->meetings->call($room) ?? throw new Refused('not_found', 404), $on);
 		});
 	}

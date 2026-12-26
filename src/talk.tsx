@@ -126,7 +126,7 @@ function AskCard({ m, conn, names, changed }: { m: Message, conn: RoomConn, name
 		line.current = line.current.then(() => attempt(async () => { try { await conn.act('POST', `/messages/${m.id}/vote`, { n, on: !on }) } catch (e) { void conn.refresh(); throw e } finally { changed?.() } }))
 	}
 	const wait = open && !mine && conn.member && !all.includes(me)
-	return <div class={'rtv-ask' + (wait ? ' wait' : '') + (open ? '' : ' over')}>
+	return <div class={'rtv-ask' + (wait ? ' wait' : '') + (open ? '' : ' shut')}>
 		<div class="qu" dir="auto"><Icon name="question" /><div class="txt"><Rich text={m.body} names={names} /></div></div>
 		<div class="opts" role="group" aria-label={t('Possible answers')}>{ask.options.map((o, i) => { const by = votes[i] ?? [], on = by.includes(me); return <button key={i} class={(on ? 'on' : '') + (i === won && !open ? ' won' : '')} aria-pressed={on} disabled={!open || !conn.member || m.id < 0} title={by.map(name).join(', ')} style={{ '--part': all.length ? by.length / all.length : 0 } as any} onClick={() => put(i)}>
 			<span class="l" dir="auto">{on && <Icon name="check" />}{o}</span><span class="who">{by.slice(0, 5).map((id) => <Avatar key={id} id={id} name={name(id)} size={20} />)}</span><b>{by.length}</b></button> })}</div>

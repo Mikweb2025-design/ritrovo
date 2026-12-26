@@ -36,7 +36,7 @@ try {
 	console.log('first words after', Math.round(a[0]?.[0] - t0), 'ms, updates', a.length, 'median gap', gaps.sort((x, y) => x - y)[gaps.length >> 1])
 	for (const [t, c] of a.slice(0, 8)) console.log('   A', Math.round(t - t0), c.slice(0, 130)); for (const [, c] of m.slice(0, 8)) console.log('   M', c.slice(0, 130))
 	ok('words grow while speaking', a.filter(([, c]) => c.includes('~')).length >= 2, a.length); ok('translated while still speaking', m.some(([, c]) => /~<Italian>/.test(c)))
-	await tool(A.page, 'Ask the AI'); const ask = A.page.locator('.rtv-ask')
+	await tool(A.page, 'Ask the AI'); const ask = A.page.locator('.rtv-askai')
 	await ask.waitFor(); await ask.getByRole('button', { name: 'What did I miss?' }).click(); await ask.getByText('Answer to: What did I miss? | heard: True').waitFor(); ok('questions during the call', true); await A.page.screenshot({ path: out + '/ai-ask.png' })
 	await api(A, 'POST', `/r/${tk}/call/end`); await sleep(2500)
 	const s = await state(); ok('no second listening needed', s.speech.lines.length > 0 && s.speech.waiting === 0, s.speech.lines.length)

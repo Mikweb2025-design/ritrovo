@@ -39,7 +39,7 @@ const paths: Record<string, string> = {
 	knight: 'M6 9c0-4 2.500-6 6-6s6 2 6 6v7l-3 4H9l-3-4ZM6 10.500h12M12 10.500V20M9 14v2M15 14v2', banner: 'M4 4h16M6.500 4v15l5.500-3.500 5.500 3.500V4M9.500 9l2 2 3.500-3.500',
 	joust: 'M5 4h5v5c0 3-1.200 4.500-2.500 5.500C6.200 13.500 5 12 5 9ZM14 4h5v5c0 3-1.200 4.500-2.500 5.500C15.200 13.500 14 12 14 9ZM4 20.500l16-4M20 20.500l-16-4', realm: 'M2.500 18.500c3-1.500 5-1.500 7.500 0s5 1.500 7.500 0c1.500-.900 2.700-1.100 4-.8M5 14.500V9l2-2 2 2v5.500M12 14.500l3.500-7.500 4 7.500ZM7 7V3.500l2.500 1L7 5.500',
 	grail: 'M6 4h12c0 6-2.500 9-6 9s-6-3-6-9ZM12 13v6M8 20.500c1-1.300 2.300-1.500 4-1.500s3 .2 4 1.500ZM7 7.500h10', seal: 'M12 3l2 1.700 2.600-.3 1 2.400 2.400 1-.3 2.600L21.400 12l-1.700 2 .3 2.600-2.400 1-1 2.400-2.600-.3L12 21.400l-2-1.700-2.600.3-1-2.400-2.400-1 .3-2.600L2.600 12l1.700-2L4 7.400l2.400-1 1-2.400 2.600.3ZM12 8v7M10 10h4',
-	wall: 'M3 6.500c6 2 12 2 18 0v11c-6-2-12-2-18 0ZM9 7.800v8.400M15 7.800v8.400', orb: 'M5 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M8.200 9c.5-1.600 1.500-2.500 3-2.900M7 20.500h10M8.500 17.500l-1.500 3M15.500 17.500l1.500 3', world: 'M3 18c3-6 5-6 7-2 2-6 5-7 11 2ZM15.500 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', play: 'M7 4.500v15l12-7.500Z', lang: 'M3 6h9M7.500 4v2M10 6c-.8 4-3.500 7-6.500 8.500M5.500 9c1.200 2.200 3 4 5 5M12.500 20l4-10 4 10M14 16.500h5',
+	wall: 'M3 6.500c6 2 12 2 18 0v11c-6-2-12-2-18 0ZM9 7.800v8.400M15 7.800v8.400', pause: 'M8.500 5v14M15.500 5v14', orb: 'M5 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M8.200 9c.5-1.600 1.500-2.500 3-2.900M7 20.500h10M8.500 17.500l-1.500 3M15.500 17.500l1.500 3', world: 'M3 18c3-6 5-6 7-2 2-6 5-7 11 2ZM15.500 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', play: 'M7 4.500v15l12-7.500Z', lang: 'M3 6h9M7.500 4v2M10 6c-.8 4-3.500 7-6.500 8.500M5.500 9c1.200 2.200 3 4 5 5M12.500 20l4-10 4 10M14 16.500h5',
 	look: 'M12 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM5 20a7 7 0 0 1 14 0M19 3v4M17 5h4',
 	quote: 'M4 5h16v11H9l-5 4ZM8 9h8M8 12h5', spark: 'M12 3c.6 5 3.500 8.400 9 9-5.500.6-8.400 4-9 9-.6-5-3.500-8.400-9-9 5.500-.6 8.400-4 9-9Z',
 	round: 'M12 3a9 9 0 1 0 9 9M12 8v4l3 2M17 3.500l3 1.500-1.500 3', decide: 'M12 3l2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.400 6.700 19.400l1.200-6L3.400 9.300l6-.7Z', up: 'M6 14.500 12 8.500l6 6',
@@ -148,3 +148,13 @@ export const stale = () => t('This part could not be loaded. Reload the page, Ro
 
 /** Says so when an invitation did not leave; the people list has the links to send by hand. */
 export const unsent = (many = 0) => { if (many) toast(n('%n mail could not be sent. Copy the link under “People” and send it yourself.', '%n mails could not be sent. Copy the links under “People” and send them yourself.', many)) }
+
+/** Escape puts away what lies on top of the call, unless a window or a field that is being filled in is meant. */
+export function useEscape(on: boolean, f: () => void) {
+	const now = useRef(f); now.current = f
+	useEffect(() => {
+		if (!on) return
+		const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && !(e.target as HTMLInputElement).value) { e.preventDefault(); now.current() } }
+		document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k)
+	}, [on])
+}

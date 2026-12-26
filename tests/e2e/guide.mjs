@@ -5,6 +5,8 @@ import { api, person, problems } from './lib.mjs'
 const dir = process.argv[2], wait = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0
 const ok = (n, x, more = '') => { if (!x) bad++; console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : more) }
 const book = JSON.parse(readFileSync(new URL('../../docs/guide/content.json', import.meta.url))), all = book.chapters.flatMap((c) => c.items)
+const speak = (l) => { for (const k of ['lang', 'locale']) execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'php', 'occ', 'user:setting', 'marco', 'core', k, l]) }
+speak('de')
 const [A, G] = await Promise.all([person('anna'), person('marco', { lang: 'de-DE', w: 390, h: 800 })]), P = A.page
 await A.app(); await P.getByRole('button', { name: 'Guide', exact: true }).click(); await P.locator('.rtv-guide article').first().waitFor(); await wait(900); await P.screenshot({ path: `${dir}/gu1.png` })
 ok('every function is in it', await P.locator('.rtv-guide article').count() === all.length)
@@ -19,5 +21,5 @@ ok('from a call, at the right place', await P.evaluate(() => { const e = documen
 await G.app(); await G.page.getByRole('button', { name: 'Anleitung', exact: true }).click(); await G.page.locator('.rtv-guide article').first().waitFor(); await wait(900); await G.page.screenshot({ path: `${dir}/gu4.png` }); ok('it fits a phone', await G.page.evaluate(() => { const d = document.querySelector('.rtv-modal'); return d.scrollWidth <= d.clientWidth + 1 && document.querySelector('.rtv-guide .text').clientHeight > 380 })); ok('and speaks German there', await G.page.locator('.rtv-guide h3', { hasText: 'Loslegen' }).count() === 1)
 await A.close(); await G.close()
 // Nextcloud keeps the language of the first visit; the other tests speak English.
-for (const [k, v] of [['lang', 'en_GB'], ['locale', 'en_GB']]) execFileSync('docker', ['exec', '-u', 'www-data', 'nc-roundtable', 'php', 'occ', 'user:setting', 'marco', 'core', k, v])
+speak('en_GB')
  console.log('problems', problems, 'FAILED', bad)

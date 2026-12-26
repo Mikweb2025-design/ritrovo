@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Call } from './media/call'
-import { t } from './nc'
+import { n, t } from './nc'
 import type { RoomConn } from './room'
 import type { Session } from './types'
 import { Avatar, Icon, attempt, focus, toast } from './ui'
@@ -50,7 +50,7 @@ export function GaugeView({ x, conn, all }: { x: ReturnType<typeof useGauge>, co
 	const sorted = [...who].sort((a, b) => g.pos[a.sid] - g.pos[b.sid]), high = new Map<string, number>()
 	sorted.forEach((p, i) => { let h = 0; while (sorted.slice(0, i).some((q) => high.get(q.sid) === h && Math.abs(g.pos[q.sid] - g.pos[p.sid]) < 0.055)) h++; high.set(p.sid, h) })
 	const drag = (e: PointerEvent) => { if (e.type === 'pointermove' && !(e.buttons & 1)) return; const b = track.current!.getBoundingClientRect(); x.move(Math.max(0, Math.min(1, (e.clientX - b.left) / b.width))) }
-	const note = async () => { const r = `${g.q} ${Math.round((1 - mean) * 100)} % ${g.a}, ${Math.round(mean * 100)} % ${g.b} (${t('{n} people', { n: at.length })})`; if (await attempt(() => conn.act('POST', '/moments', { kind: 'note', body: r }))) { toast(t('It is in the meeting notes.')); x.close() } }
+	const note = async () => { const r = `${g.q} ${Math.round((1 - mean) * 100)} % ${g.a}, ${Math.round(mean * 100)} % ${g.b} (${n('%n person', '%n people', at.length)})`; if (await attempt(() => conn.act('POST', '/moments', { kind: 'note', body: r }))) { toast(t('It is in the meeting notes.')); x.close() } }
 	return <section class="rtv-gauge" aria-label={t('Barometer')}><button class="rtv-ib x" aria-label={t('Close for everybody')} title={t('Close for everybody')} onClick={x.close}><Icon name="x" /></button>
 		<small>{t('{name} asks', { name: g.by })}</small><h3>{g.q}</h3>
 		<div class="field" ref={track} onPointerDown={(e) => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* a synthetic pointer */ } drag(e) }} onPointerMove={drag}>
@@ -66,7 +66,7 @@ export function GaugeView({ x, conn, all }: { x: ReturnType<typeof useGauge>, co
 
 export function GaugeAsk({ ask, close }: { ask: (q: string, a: string, b: string) => void, close: () => void }) {
 	const [q, setQ] = useState(''), [a, setA] = useState(t('No')), [b, setB] = useState(t('Yes'))
-	return <div class="rtv-round"><button class="rtv-ib x" aria-label={t('Close')} onClick={close}><Icon name="x" /></button><h3>{t('Barometer')}</h3><p>{t('Everybody places their own face between two poles and may move at any time. You see live where the room stands.')}</p>
+	return <div class="rtv-round" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}><button class="rtv-ib x" aria-label={t('Close')} onClick={close}><Icon name="x" /></button><h3>{t('Barometer')}</h3><p>{t('Everybody places their own face between two poles and may move at any time. You see live where the room stands.')}</p>
 		<form onSubmit={(e) => { e.preventDefault(); if (q.trim()) { ask(q.trim(), a.trim() || t('No'), b.trim() || t('Yes')); close() } }}><input ref={focus} value={q} maxLength={200} placeholder={t('Your question')} aria-label={t('Your question')} onInput={(e) => setQ(e.currentTarget.value)} /><button class="rtv-btn go" disabled={!q.trim()}>{t('Ask')}</button></form>
 		<div class="poles"><input value={a} maxLength={40} aria-label={t('Left pole')} onInput={(e) => setA(e.currentTarget.value)} /><span>↔</span><input value={b} maxLength={40} aria-label={t('Right pole')} onInput={(e) => setB(e.currentTarget.value)} /></div></div>
 }

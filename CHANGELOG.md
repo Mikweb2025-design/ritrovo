@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.29.1
+- Fixed: a call that was made small showed a picture that did not fit and buttons at the edge
+- Fixed: during a call, closed questions lay on top of the other messages in the chat
+- Fixed: the keys of the call also worked behind an open window; the space bar could switch the microphone on while reading the guide
+- Fixed: the herald could leave before the AI had written the notes, and tasks written later did not reach those who had already sealed their scroll
+- Fixed: a transcript whose file could not be finished stayed unfinished for good
+- Fixed: two raven messages in the same second stopped all later ones; buttons for the questions of a livestream could swallow a click
+- Fixed: old open promises were counted but not shown when many newer ones were settled
+- Fixed: opening groups twice at once, or changing group while they close, could leave somebody alone
+- Fixed: a hand taken back at the last moment could still become a seal
+- Fixed: people without a time zone of their own get that of the server
+- The joust and the seal can be put aside, only for oneself; Escape closes more windows
+- Who only watches a livestream can no longer stop the transcript or move the agenda
+- The guide has its table of contents on phones, too
+- Less work for the browser while the map, the banners, the tapestry and “What was that?” are open, and less for the server with a large audience
+
 ## 0.29.0 – 2026-12-26
 
 The guide

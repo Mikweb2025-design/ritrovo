@@ -97,14 +97,14 @@ class WellService {
 			throw new Refused('not_yours');
 		}
 		$this->day($due);
-		$this->db->transaction(function () use ($m, $due): void {
+		$this->db->transaction(function () use ($room, $m, $due): void {
 			$this->hold($m);
 			$meta = json_decode($this->db->one('rtv_messages', ['id' => $m['id']])['meta'] ?? '', true) ?: [];
 			$meta['well']['due'] = $due;
 			$this->db->update('rtv_messages', ['meta' => json_encode($meta, JSON_THROW_ON_ERROR)], ['id' => $m['id']]);
 			$this->db->delete('rtv_later', ['message_id' => $m['id'], 'body' => 'rise']);
+			$this->rise($room, $m['id'], $due); // in here, or two who say so at once leave two bells
 		});
-		$this->rise($room, $m['id'], $due);
 		$this->notifier->withdraw($room, 'well', (string)$m['id']);
 		$this->stir($room);
 	}
