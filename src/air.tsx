@@ -169,7 +169,7 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 		const box = new Float32Array(LAMPS * 4), lamp = new Float32Array(LAMPS * 2), soft = new Float32Array(LAMPS)
 		const m = { ...now.current }
 		let loud = 0, talk = 0, moving = 0
-		const rects: DOMRect[] = []; let whole = cv.getBoundingClientRect(), hung: HTMLElement[] = []
+		const rects: DOMRect[] = []; let whole = cv.getBoundingClientRect(), hung: HTMLElement[] = [], board: DOMRect | undefined
 		let tex: WebGLTexture | null = null, drawn = 0, tinted = -1, many = -1
 		const s = surface(cv, AIR, ({ gl, u, dt, time }) => {
 			if (!tex) {
@@ -182,7 +182,7 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 			const fresh = time - drawn > 0.1
 			// Where the pictures hang is asked for ten times a second, and with every step only while they move.
 			const ask = fresh || time < moving
-			if (ask) { hung = (get.current.lamps?.() ?? []).slice(0, LAMPS); whole = cv.getBoundingClientRect() }
+			if (ask) { hung = (get.current.lamps?.() ?? []).slice(0, LAMPS); whole = cv.getBoundingClientRect(); board = get.current.table?.()?.getBoundingClientRect() }
 			const els = hung, o = whole
 			// The colour of a picture changes slowly; three times a second is plenty.
 			const tint = fresh && (time - tinted > 0.3 || many !== els.length)
@@ -203,7 +203,7 @@ export function Air({ mood, lamps, table, world = 'dusk' }: { world?: World, moo
 			let top = 0; for (let i = 0; i < els.length; i++) top = Math.max(top, soft[i]); loud += (Math.min(1, top * 1.6) - loud) * (1 - Math.exp(-3 * dt)); if (top > 0.04) talk = performance.now()
 			gl.uniform1i(u('world'), WORLDS.indexOf(get.current.world)); gl.uniform1f(u('loud'), loud); gl.uniform1i(u('count'), els.length); gl.uniform4fv(u('box'), box); gl.uniform2fv(u('lamp'), lamp)
 			gl.uniform1f(u('phase'), m.phase); gl.uniform1f(u('late'), m.late); gl.uniform1f(u('ring'), m.ring)
-			const b = get.current.table?.()?.getBoundingClientRect()
+			const b = board
 			gl.uniform4f(u('table'), b ? b.left - o.left + b.width / 2 : 0, b ? b.top - o.top + b.height / 2 : 0, b ? b.width / 2 : 0, b ? b.height / 2 : 0)
 		}, { lost: () => setOk(false), scale: () => ({ dusk: table || lamps ? 0.6 : 0.5, aurora: 0.5, sea: 0.55, cosmos: 0.45, rain: 0.7 })[get.current.world], fps: () => (performance.now() - talk < 1500 || get.current.world === 'rain' ? 30 : 15) }) // while nobody speaks, the walls move slowly anyway
 		setOk(!!s)

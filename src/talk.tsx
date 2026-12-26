@@ -8,10 +8,11 @@ import { boot, day, n, t, time, url, when } from './nc'
 import { Rich, large, plain } from './rich'
 import { call as api, type RoomConn } from './room'
 import { roomFor } from './popup'
+import { prefixed, wrapped, type Picked } from './logic'
 import { FileCard, FilePicker, systemText } from './files'
 import type { Message, State, Talk } from './types'
-import { Avatar, Icon, Later, Modal, attempt, focus, toast } from './ui'
-import { Recorder, Voice } from './memo'
+import { Avatar, Icon, Later, Modal, attempt, focus, toast, useBack } from './ui'
+import { Recorder, Voice, taped } from './memo'
 import { Pics, albums, isPic } from './light'
 import { WellCard } from './wellcard'
 import { picture, wall } from './walls'
@@ -158,13 +159,40 @@ function SendLater({ pick, close, name = t('Send later'), go: ok = t('Send then'
 
 /** The browser lets the field grow by itself; measuring it would lay out the whole conversation with every letter. */
 const GROWS = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
-export const draft = (k: string, v?: string) => { try { const id = 'roundtable.draft.' + k; if (v === undefined) return sessionStorage.getItem(id) ?? ''; v ? sessionStorage.setItem(id, v) : sessionStorage.removeItem(id) } catch { /* private window */ } return '' }
+/** Half a message is still there after the phone has closed the app. A visitor's is gone with the window: the browser may belong to somebody else. */
+const shelf = () => (boot().uid ? localStorage : sessionStorage), mark = (kind: string, k: string) => `roundtable.${kind}.${boot().uid ?? ''}.${k}`
+/** Nothing of this stays longer than a month, nothing of a conversation one has left, and nothing of somebody else who used this browser. */
+export const sweepShelf = (gone = '') => {
+	try {
+		const me = `.${boot().uid ?? ''}.`
+		for (const id of Object.keys(localStorage)) {
+			const m = id.match(/^roundtable\.(draft|sending)(?=\.)/)
+			if (!m) continue
+			const rest = id.slice(m[0].length)
+			if (!rest.startsWith(me) || (gone && rest.startsWith(me + gone + '.'))) { localStorage.removeItem(id); continue }
+			const v = JSON.parse(localStorage.getItem(id) ?? '[]'), at = m[1] === 'draft' ? v[0] : (v[v.length - 1]?.at ?? 0) * 1000
+			if (!at || Date.now() - at > 30 * 864e5) localStorage.removeItem(id)
+		}
+	} catch { /* private window */ }
+}
+export const draft = (k: string, v?: string) => {
+	try {
+		const id = mark('draft', k)
+		if (v === undefined) { const [at, x] = JSON.parse(shelf().getItem(id) ?? '[0,""]'); if (at && Date.now() - at > 30 * 864e5) { shelf().removeItem(id); return '' } return x as string }
+		v ? shelf().setItem(id, JSON.stringify([Date.now(), v])) : shelf().removeItem(id)
+	} catch { /* private window */ }
+	return ''
+}
+/** What is on its way to the server. If the app is closed before it arrives, the words are offered again. */
+interface Sent { n: string, at: number, body: string }
+const flying = new Set<string>()
+const underway = (k: string, f?: (l: Sent[]) => Sent[]): Sent[] => { try { const id = mark('sending', k), l: Sent[] = JSON.parse(shelf().getItem(id) ?? '[]'); if (!f) return l; const x = f(l); x.length ? shelf().setItem(id, JSON.stringify(x)) : shelf().removeItem(id); return x } catch { return [] } }
 
 function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take }: { take?: { current: (f: Iterable<File> | null | undefined) => void }, conn: RoomConn, s: State, thread?: number, reply?: Message | null, setReply?: (m: Message | null) => void, edit: Message | null, setEdit: (m: Message | null) => void, sent: () => void }) {
 	const key = `${conn.token}.${thread}`
-	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files' | 'ask' | 'well' | 'list' | 'seal'>(''), [busy, setBusy] = useState(0)
+	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files' | 'ask' | 'well' | 'list' | 'seal'>(taped(key) ? 'voice' : ''), [busy, setBusy] = useState(0)
 	const ta = useRef<HTMLTextAreaElement>(null), up = useRef<HTMLInputElement>(null), pics = useRef<HTMLInputElement>(null), snap = useRef<HTMLInputElement>(null)
-	const tray = useTray(), full = tray.items.length > 0, [original, setOriginal] = useState(false), [packing, setPacking] = useState(false)
+	const tray = useTray(key), full = tray.items.length > 0, [original, setOriginal] = useState(false), [packing, setPacking] = useState(false)
 	const put = (f: Iterable<File> | null | undefined) => { if (conn.member) { tray.add(f); ta.current?.focus({ preventScroll: true }) } }
 	if (take) take.current = put
 	// Handed over by another app of this phone.
@@ -198,10 +226,38 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 		setSome(false)
 		setLast(null)
 		let id = 0
+		const n = Math.random().toString(36).slice(2); flying.add(n)
+		if (!more.seal) underway(key, (l) => [...l.slice(-9), { n, at: Math.floor(conn.now()), body }])
 		const ok = await attempt(async () => { id = await conn.say(body, to?.id ?? 0, thread, more) })
+		flying.delete(n); if (!more.seal) underway(key, (l) => l.filter((x) => x.n !== n))
 		if (ok && id && conn.member) setLast({ id, body: more.seal ? '' : body, to })
 		if (!ok && !more.seal) back(body, to)
 	}
+	// The app was closed while something was on its way: did it arrive?
+	useEffect(() => {
+		if (!underway(key).some((x) => !flying.has(x.n))) return
+		let on = true, timer = 0
+		const look = () => void conn.entered.then(async () => {
+			if (!on || !conn.state || conn.stale) return
+			const now = conn.now(), wait = underway(key).filter((x) => !flying.has(x.n)), lost = wait.filter((x) => now - x.at > 20) // in another window it may still be on its way
+			if (wait.length > lost.length) timer = window.setTimeout(look, 21000 - (now - Math.max(...wait.map((x) => x.at))) * 1000)
+			if (!lost.length) return
+			let got: Message[] = thread ? (await conn.api('GET', `/messages?thread=${thread}`)).messages : conn.state.messages
+			// Written a while ago: what was said since then is fetched as well, or something that did arrive would be offered again.
+			for (let i = 0; i < 6 && !thread && got.length >= 50 && got[0].at > Math.min(...lost.map((x) => x.at)); i++) {
+				const more: Message[] = (await conn.api('GET', `/messages?before=${got[0].id}`)).messages
+				if (!more.length) break
+				got = [...more, ...got]
+			}
+			if (!on) return
+			underway(key, (l) => l.filter((x) => !lost.some((y) => y.n === x.n)))
+			const there = (x: Sent) => got.some((m) => m.actor === s.me.id && m.at >= x.at - 5 && (m.body === x.body || ((m.edited || m.deleted) && m.at < x.at + 60)))
+			const words = lost.filter((x) => !there(x) && !(s.room.expire && x.at + s.room.expire < now)).map((x) => x.body).join('\n')
+			if (words) { back(words, null); toast(t('This was not sent any more. It is back in the field.')) }
+		}).catch(() => { /* the next visit asks again */ })
+		look()
+		return () => { on = false; clearTimeout(timer) }
+	}, [conn.stale])
 	// The field itself only tells when something is selected, not when nothing is any more.
 	useEffect(() => { const f = () => { const e = ta.current; if (e && document.activeElement === e) setSome(e.selectionEnd > e.selectionStart) }; document.addEventListener('selectionchange', f); return () => document.removeEventListener('selectionchange', f) }, [])
 	const [mine, setMine] = useState<string[] | null>(null), [ideas, setIdeas] = useState<string[] | null>(null), [some, setSome] = useState(false)
@@ -213,11 +269,13 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 	const keepAll = (what: { add?: string, drop?: string }, say = '') => attempt(async () => { setMine(await keepPhrases(what)); if (say) toast(say) })
 	const heard = s.messages.length ? s.messages[s.messages.length - 1].id : 0
 	useEffect(() => setIdeas(null), [heard])
-	const suggest = () => { setIdeas([]); void attempt(async () => { try { setIdeas((await conn.api('POST', '/suggest', { thread })).answers) } catch (e) { setIdeas(null); throw e } }) }
+	const latest = useRef(0); latest.current = heard
+	const suggest = () => { const to = heard; setIdeas([]); void attempt(async () => { try { const { answers } = await conn.api('POST', '/suggest', { thread }); if (latest.current !== to) return; setIdeas(answers.length ? answers : null); if (!answers.length) toast(t('The AI had no idea this time. Please try again.')) } catch (e) { if (latest.current === to) setIdeas(null); throw e } }) }
 	const quietly = () => { const body = text.trim(), to = reply ?? null; if (!body || packing) return; conn.typing(0); setText(''); setReply?.(null); sent(); void speak(body, to, { quiet: true }) }
 	const send = async () => {
 		const body = text.trim()
 		if (packing || (!body && !full)) return
+		if (full && !edit && tray.packing()) return toast(t('These photos are still being made ready.'))
 		if (body.length > 8000) return toast(t('This message is too long. Split it, or send it as a file.'))
 		conn.typing(0)
 		if (edit) { if (await attempt(() => conn.act('PUT', `/messages/${edit.id}`, { body }))) { conn.touch(edit.id, (m) => ({ ...m, body, edited: true })); leaveEdit() } return }
@@ -226,21 +284,20 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 			// What is written or added while the photos are made ready belongs to the next message.
 			const items = tray.items
 			setLast(null)
-			setPacking(true); setText(''); setReply?.(null)
+			setPacking(true); tray.pack(true); setText(''); setReply?.(null)
 			try {
 				const all = await pack(items, original)
 				sent(); tray.gone(items, all); setOriginal(false)
 				if (body) void speak(body, to)
 				conn.send(all, body ? 0 : to?.id ?? 0, thread)
-			} catch { toast(t('The photos could not be made ready. Please try with fewer, or in their original size.')); back(body, to) } finally { setPacking(false) }
+			} catch { toast(t('The photos could not be made ready. Please try with fewer, or in their original size.')); back(body, to) } finally { tray.pack(false); setPacking(false) }
 			return
 		}
 		setText(''); setReply?.(null); sent()
 		await speak(body, to)
 	}
-	/** Puts a sign before each line that is touched, or takes it away again. */
-	const lines = (a: string) => { const e = ta.current!, i = text.lastIndexOf('\n', e.selectionStart - 1) + 1, n = text.indexOf('\n', e.selectionEnd), j = n < 0 ? text.length : n, l = text.slice(i, j).split('\n'), on = l.every((x) => x.startsWith(a)), x = l.map((y) => (on ? y.slice(a.length) : a + y)).join('\n'); setText(text.slice(0, i) + x + text.slice(j)); requestAnimationFrame(() => { e.focus(); e.setSelectionRange(i, i + x.length) }) }
-	const wrap = (a: string) => { const e = ta.current!, i = e.selectionStart, j = e.selectionEnd; setText(text.slice(0, i) + a + text.slice(i, j) + a + text.slice(j)); requestAnimationFrame(() => { e.focus(); e.setSelectionRange(i + a.length, j + a.length) }) }
+	const change = (x: Picked) => { setText(x.text); requestAnimationFrame(() => { ta.current?.focus(); ta.current?.setSelectionRange(x.i, x.j) }) }
+	const lines = (a: string) => change(prefixed(text, ta.current!.selectionStart, ta.current!.selectionEnd, a)), wrap = (a: string) => change(wrapped(text, ta.current!.selectionStart, ta.current!.selectionEnd, a))
 	const insert = (x: string) => { const e = ta.current, i = e?.selectionStart ?? text.length; setText(text.slice(0, i) + x + text.slice(e?.selectionEnd ?? i)); setPop(''); requestAnimationFrame(() => { e?.focus(); e?.setSelectionRange(i + x.length, i + x.length) }) }
 	const waits = useRef(false)
 	const later = (when_: number) => { if (waits.current) return; waits.current = true; void attempt(async () => { await conn.act('POST', '/later', { body: text.trim(), at: when_, thread }); setText(''); setPop(''); toast(t('It will be sent {when}.', { when: when(when_) })) }).then(() => { waits.current = false }) }
@@ -253,7 +310,7 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 		{(reply || edit) && <p class="ctx"><Icon name={edit ? 'edit' : 'reply'} /><span><b>{edit ? t('Editing your message') : reply!.name}</b> {edit && conn.now() - edit.at > 60 ? t('The old words stay readable under “edited”.') : plain((edit ?? reply)!.body).slice(0, 90)}</span><button type="button" class="rtv-ib" aria-label={t('Cancel')} onClick={() => { edit ? leaveEdit() : setReply?.(null) }}><Icon name="x" /></button></p>}
 		{full && <Tray tray={tray} original={original} setOriginal={setOriginal} busy={packing} more={() => (tray.items.every((x) => x.pic || x.film) ? pics : up).current?.click()} />}
 		{hints.length > 0 && <ul class="hints" role="listbox">{hints.map((m, i) => <li key={m.id || 'all'} role="option" aria-selected={i === hint}><button type="button" onMouseDown={(e) => { e.preventDefault(); mention(m) }}><Avatar id={m.id} name={m.name} size={24} />{m.name}</button></li>)}</ul>}
-		{pop === 'voice' ? <Recorder close={() => setPop('')} done={(f, voice) => { const to = reply?.id ?? 0; setReply?.(null); sent(); conn.send([{ file: f, src: '', w: 0, h: 0, voice }], to, thread) }} /> : <>
+		{pop === 'voice' ? <Recorder k={key} close={() => setPop('')} done={(f, voice) => { const to = reply?.id ?? 0; setReply?.(null); sent(); conn.send([{ file: f, src: '', w: 0, h: 0, voice }], to, thread) }} /> : <>
 			{conn.member && !edit && <div class="anchor"><button type="button" class="rtv-ib" aria-label={t('Add something')} title={t('Add something')} aria-expanded={pop === 'plus'} onClick={() => setPop(pop === 'plus' ? '' : 'plus')}><Icon name="plus" /></button>
 				{pop === 'plus' && <Menu tiles close={() => setPop('')} acts={[
 					touch() && { icon: 'camera', label: t('Take a photo'), run: () => snap.current?.click() },
@@ -435,6 +492,7 @@ const still_ = () => {}
 /** The conversation of a room, wherever it is shown: on its own, beside the table or during a call. */
 export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: ComponentChildren }) {
 	const [reply, setReply] = useState<Message | null>(null), [edit, setEdit] = useState<Message | null>(null), [thread, setThread] = useState<Message | null>(null)
+	useBack(!!thread, () => setThread(null))
 	const [drag, setDrag] = useState(false), [away, setAway] = useState(false), [pins, setPins] = useState(false), [missed, setMissed] = useState<string | null>(null), [end, setEnd] = useState(false)
 	const [find, setFind] = useState(false), [picked, setPicked] = useState<number[] | null>(null), [back, setBack] = useState(() => (top ? '' : wall(conn.token)))
 	const list = useRef<HTMLDivElement>(null), stick = useRef(true), busy = useRef(false)
@@ -450,14 +508,17 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	useLayoutEffect(() => { const l = list.current!; if (!from) { if (held.current) { l.scrollTop = held.current[0] + l.scrollHeight - held.current[1]; held.current = null } } else if (l.scrollHeight < l.clientHeight + 300) whole() }, [from])
 	useLayoutEffect(() => { const l = list.current!; if (stick.current) l.scrollTop = l.scrollHeight }, [lastId, all[all.length - 1]?.reacts.length])
 	useEffect(() => { const l = list.current!, o = new ResizeObserver(() => { if (stick.current) l.scrollTop = l.scrollHeight }); o.observe(l); for (const c of l.children) o.observe(c); return () => o.disconnect() }, [lastId, from])
+	// Older ones come in above. What somebody is looking at stays where it is, also when they went on scrolling in the meantime.
+	const first = all[0]?.id ?? 0, begins = useRef(first), eye = useRef<[HTMLElement, number] | null>(null)
+	if (first < begins.current && list.current && !stick.current) { const y = list.current.getBoundingClientRect().top, el = [...list.current.querySelectorAll<HTMLElement>('article')].find((x) => x.getBoundingClientRect().bottom > y); eye.current = el ? [el, el.getBoundingClientRect().top] : null }
+	begins.current = first
+	useLayoutEffect(() => { const e = eye.current; eye.current = null; if (e?.[0].isConnected) list.current!.scrollTop += e[0].getBoundingClientRect().top - e[1] }, [first])
 	const more = async () => {
-		const l = list.current!
 		if (whole() || busy.current || end) return
 		busy.current = true
-		const h = l.scrollHeight, y = l.scrollTop
 		let ok = true
 		try { if (!await conn.back()) setEnd(true) } catch { ok = false }
-		requestAnimationFrame(() => { l.scrollTop = y + l.scrollHeight - h; if (ok) busy.current = false; else setTimeout(() => { busy.current = false }, 2000) }) // the line may be back in a moment
+		requestAnimationFrame(() => { if (ok) busy.current = false; else setTimeout(() => { busy.current = false }, 2000) }) // the line may be back in a moment
 	}
 	const jump = async (id: number) => {
 		stick.current = false
@@ -476,7 +537,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	}
 	useEffect(() => { if (conn.stale) return; const h = () => { const s = conn.state!; const m = location.hash.match(/^#m(\d+)(?:\.(\d+))?$/); if (m) history.replaceState(history.state, '', location.pathname + location.search); if (m?.[2]) seek({ id: +m[2], thread: +m[1] } as Message); else if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [conn.stale])
 	const [was, setWas] = useState<Message | null>(null)
-	useEffect(() => { const f = (e: Event) => { if (list.current?.isConnected) setWas((e as CustomEvent).detail) }; addEventListener('rtv-was', f); return () => removeEventListener('rtv-was', f) }, [])
+	useEffect(() => { const f = (e: Event) => { if (list.current?.isConnected && !list.current.closest('.rtv.under')) setWas((e as CustomEvent).detail) }; addEventListener('rtv-was', f); return () => removeEventListener('rtv-was', f) }, [])
 	const take = useRef<(f: Iterable<File> | null | undefined) => void>(() => {})
 	/** Where each of the others has got to. */
 	const seen = useMemo(() => {

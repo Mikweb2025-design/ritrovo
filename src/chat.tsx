@@ -7,9 +7,9 @@ import { standalone } from './pwa'
 import { plain } from './rich'
 import { call as api, keep, peek, type RoomConn } from './room'
 import { handed } from './parcels'
-import { Chat, draft, go, Menu } from './talk'
+import { Chat, draft, go, Menu, sweepShelf } from './talk'
 import type { Found, Person, Presence, State, Talk } from './types'
-import { Avatar, Icon, Later, Modal, attempt, toast } from './ui'
+import { Avatar, Icon, Later, Modal, attempt, toast, useBack } from './ui'
 
 /** What opens at a touch comes a moment after the conversation, so that this one is there sooner. */
 const side = () => import('./chatside')
@@ -48,7 +48,7 @@ const List = memo(function List({ chats, asks, active, open, tables }: { asks: n
 	const strangers = people.filter((p) => !chats?.some((c) => c.with === p.id))
 	const change = (c: Talk, b: object) => attempt(async () => { await api('PUT', `/r/${c.token}/mine`, b); dispatchEvent(new Event('rtv-chats')) })
 	const row = (c: Talk) => <li key={c.token} class={menu === c.token ? 'open' : ''} onContextMenu={(e) => { e.preventDefault(); setMenu(c.token) }}
-		onTouchStart={() => { held.current = false; clearTimeout(hold.current); hold.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(12); setMenu(c.token) }, 480) }} onTouchMove={() => clearTimeout(hold.current)} onTouchEnd={(e) => { clearTimeout(hold.current); if (held.current && !(e.target as Element).closest('.rtv-menu')) e.preventDefault(); held.current = false }} onTouchCancel={() => clearTimeout(hold.current)}><button class={(c.token === active ? 'on' : '') + (c.unread ? ' new' : '')} aria-current={c.token === active} onPointerEnter={() => { clearTimeout(rest.current); rest.current = window.setTimeout(() => peek(c.token), 60) }} onPointerLeave={() => clearTimeout(rest.current)} onClick={() => { setQ(''); open(c.token) }}><Face c={c} /><span><b>{title(c)}{c.status?.icon && <i class="st">{c.status.icon}</i>}</b><small>{line(c, active)}</small></span>
+		onTouchStart={() => { held.current = false; clearTimeout(hold.current); hold.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(12); setMenu(c.token) }, 480) }} onTouchMove={() => clearTimeout(hold.current)} onTouchEnd={(e) => { clearTimeout(hold.current); if (held.current && !(e.target as Element).closest('.rtv-menu')) e.preventDefault(); held.current = false }} onTouchCancel={() => clearTimeout(hold.current)}><button class={(c.token === active ? 'on' : '') + (c.unread ? ' new' : '')} aria-current={c.token === active} onPointerEnter={(e) => { if (e.pointerType !== 'mouse') return; clearTimeout(rest.current); rest.current = window.setTimeout(() => peek(c.token), 60) }} onPointerLeave={() => clearTimeout(rest.current)} onClick={() => { setQ(''); open(c.token) }}><Face c={c} /><span><b>{title(c)}{c.status?.icon && <i class="st">{c.status.icon}</i>}</b><small>{line(c, active)}</small></span>
 		<span class="side"><time>{short(c.at)}</time>{c.live ? <em class="live">{t('Live')}</em> : c.unread > 0 ? <em class={c.notify === 'none' ? 'quiet' : ''}>{c.unread > 99 ? '99+' : c.unread}</em> : c.notify === 'none' && <Icon name="mute" />}</span></button>
 		<button class="dots" aria-label={t('More about {name}', { name: title(c) })} aria-expanded={menu === c.token} onClick={() => setMenu(menu === c.token ? '' : c.token)}><Icon name="more" /></button>
 		{menu === c.token && <Menu close={() => setMenu('')} acts={[
@@ -85,6 +85,8 @@ const List = memo(function List({ chats, asks, active, open, tables }: { asks: n
 	</nav>
 }, (a, b) => a.chats === b.chats && a.asks === b.asks && a.active === b.active && a.today === b.today)
 
+setTimeout(() => { if (boot().uid) sweepShelf() }, 4000)
+
 /** Photos came in from another app of the phone. For whom are they? */
 function Handed({ chats, open }: { chats: Talk[] | null, open: (t: string) => void }) {
 	const [got, setGot] = useState<{ files: File[], text: string } | null>(null), [q, setQ] = useState(''), pic = useRef('')
@@ -108,7 +110,7 @@ function Handed({ chats, open }: { chats: Talk[] | null, open: (t: string) => vo
 
 /** Google Chat in the house of the round table: everybody one writes with on the left, the conversation beside it. */
 export function ChatView({ chats, asks, token, conn, s, fail, open, tables, join, inCall, reload }: { chats: Talk[] | null, asks: number, token: string, conn: RoomConn | null, s: State | null, fail: string, open: (t: string, id?: number | string) => void, tables: () => void, join: () => void, inCall: boolean, reload: () => void }) {
-	const [info, setInfo] = useState(false), c = chats?.find((x) => x.token === token), main = useRef<HTMLElement>(null)
+	const [info, setInfo] = useState(false); useBack(info, () => setInfo(false)); const c = chats?.find((x) => x.token === token), main = useRef<HTMLElement>(null)
 	useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !document.querySelector('dialog[open]')) { const i = document.querySelector<HTMLInputElement>('.rtv-list .find input'); if (i) { e.preventDefault(); e.stopPropagation(); i.focus(); i.select() } } }; addEventListener('keydown', h, true); return () => removeEventListener('keydown', h, true) }, [])
 	const r = s?.room, two = r?.kind === 'direct', here = s && conn ? new Set(conn.sessions.map((x) => x.actor)) : null
 	const sub = !s || !r ? '' : two ? (c?.self ? t('Only you can read this.') : c?.status?.text ? `${c.status.icon} ${c.status.text}` : here!.size > 1 ? t('is here now') : c?.status?.s === 'online' ? t('Online') : t('Private conversation')) : r.startsAt ? when(r.startsAt) : n('%n person', '%n people', s.members.length + s.outside.length)
@@ -120,8 +122,7 @@ export function ChatView({ chats, asks, token, conn, s, fail, open, tables, join
 		<List today={new Date().toDateString()} chats={chats} asks={asks} active={token} open={(tk, id) => calls.current.open(tk, id)} tables={() => calls.current.tables()} />
 		<Handed chats={chats} open={(tk) => calls.current.open(tk)} />
 		<main ref={main}>{!token ? <div class="empty"><i class="big" /><h2>{t('Everything that is said between the meetings')}</h2><p>{t('Write to one person or to a group. When writing takes too long, call everybody to the table.')}</p></div>
-			: fail ? <div class="empty"><p>{fail}</p></div>
-				: !s || !conn || !r ? <div class="rtv-wait" aria-label={t('Loading')} />
+			: fail || !s || !conn || !r ? <><header><button class="rtv-ib back" aria-label={t('All conversations')} onClick={() => open('')}><Icon name="back" /></button><span class="ti">{c && <h2>{title(c)}</h2>}</span></header>{fail ? <div class="empty"><p>{fail}</p></div> : <div class="rtv-wait" aria-label={t('Loading')} />}</>
 					: <><header><button class="rtv-ib back" aria-label={t('All conversations')} onClick={() => open('')}><Icon name="back" /></button>
 						<button class="who" title={t('Details')} aria-expanded={info} onClick={() => setInfo(!info)}>{c && <Face c={c} size={40} />}<span class="ti"><h2>{c ? title(c) : r.name}</h2><p>{sub}</p></span></button>
 						<div class="acts"><button class="rtv-ib seekit" aria-label={t('Search in this conversation')} title={t('Search in this conversation')} onClick={() => dispatchEvent(new Event('rtv-find'))}><Icon name="search" /></button>{!two && <button class="rtv-ib" aria-label={t('To the round table')} title={t('To the round table')} onClick={() => go(token)}><Icon name="table" /></button>}

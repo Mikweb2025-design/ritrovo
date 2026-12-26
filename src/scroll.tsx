@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { asset, boot, day, t, n } from './nc'
+import { asset, boot, day, t, n, dueDay } from './nc'
 import { call as api } from './room'
 import { Wax } from './rites'
 import { still } from './gl'
@@ -12,7 +12,6 @@ interface Leaf {
 	topics: { title: string, points: string[], result: string }[], doneAt: number, remark: string
 }
 const HOLD = 1100
-const dueDay = (d: string) => t('by {day}', { day: day(Date.parse(d + 'T12:00') / 1000) })
 
 /** The seal below: a hand rests on the wax until it takes the print. */
 function Seal({ done, give }: { done: boolean, give: () => Promise<unknown> }) {

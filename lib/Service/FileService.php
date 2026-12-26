@@ -101,7 +101,10 @@ class FileService {
 			throw new Refused('too_big', 413);
 		}
 		$folder = $this->minutes->folder($uid, $room['name']);
-		$name = RoomService::clean(basename(str_replace('\\', '/', (string)$up['name'])), 200) ?: 'file';
+		$name = RoomService::clean(basename(str_replace('\\', '/', (string)$up['name'])), 2000) ?: 'file';
+		// A disk counts bytes. What is too long loses its middle, never what tells the kind of file.
+		$ext = preg_match('/\.[A-Za-z0-9]{1,12}$/', $name, $e) ? $e[0] : '';
+		$name = rtrim(mb_strcut(substr($name, 0, strlen($name) - strlen($ext)), 0, 200)) . $ext;
 		$in = fopen($up['tmp_name'], 'rb');
 		$file = $this->minutes->free($folder)->newFile($folder->getNonExistingName($name), $in);
 		if (is_resource($in)) {

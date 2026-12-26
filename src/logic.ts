@@ -204,3 +204,23 @@ export function clause(now: string, before: string, done: number, end: boolean):
 
 /** Which of the three enamels a place gets. Neighbours never look the same, not even the last and the first. */
 export const enamel = (i: number, count: number) => i === count - 1 && count > 1 && i % 3 === 0 ? 1 : i % 3
+
+export interface Picked { text: string, i: number, j: number }
+/** Puts a sign around what is selected, line by line, or takes it away again. Spaces at the edges stay outside: with them the sign would not count. */
+export function wrapped(text: string, i: number, j: number, a: string): Picked {
+	while (i < j && /\s/.test(text[i])) i++
+	while (j > i && /\s/.test(text[j - 1])) j--
+	if (i === j) return { text, i, j }
+	const n = a.length
+	if (text.slice(i - n, i) === a && text.slice(j, j + n) === a && i >= n) return { text: text.slice(0, i - n) + text.slice(i, j) + text.slice(j + n), i: i - n, j: j - n }
+	const l = text.slice(i, j).split('\n'), on = (x: string) => { const y = x.trim(); return y.length > 2 * n && y.startsWith(a) && y.endsWith(a) }, off = l.every((x) => !x.trim() || on(x))
+	const out = l.map((x) => { const y = x.trim(); return !y ? x : off ? x.replace(y, () => y.slice(n, -n)) : on(x) ? x : x.replace(y, () => a + y + a) }).join('\n')
+	return l.length === 1 && !off ? { text: text.slice(0, i) + out + text.slice(j), i: i + n, j: j + n } : { text: text.slice(0, i) + out + text.slice(j), i, j: i + out.length }
+}
+/** Puts a sign before each line that is touched, or takes it away again. */
+export function prefixed(text: string, i: number, j: number, a: string): Picked {
+	if (j > i && text[j - 1] === '\n') j-- // the line after it is not meant
+	const from = text.lastIndexOf('\n', i - 1) + 1, n = text.indexOf('\n', j), to = n < 0 ? text.length : n, l = text.slice(from, to).split('\n'), full = l.filter((x) => x.trim()), on = full.length > 0 && full.every((x) => x.startsWith(a))
+	const out = l.map((x) => (on ? (x.startsWith(a) ? x.slice(a.length) : x) : x.startsWith(a) || (!x.trim() && l.length > 1) ? x : a + x)).join('\n')
+	return { text: text.slice(0, from) + out + text.slice(to), i: from, j: from + out.length }
+}

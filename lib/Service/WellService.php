@@ -36,6 +36,10 @@ class WellService {
 		}
 		$id = $this->chat->say($room, $me, 'text', $body, ['well' => ['due' => $due, 'moment' => $moment]], 0, $thread);
 		$this->db->update('rtv_messages', ['wants' => self::OPEN, 'expires_at' => 0], ['id' => $id]); // it has to be there on its day
+		$root = $thread > 0 ? ($this->db->one('rtv_messages', ['id' => $id])['thread_id'] ?? 0) : 0;
+		if ($root > 0) {
+			$this->db->update('rtv_messages', ['expires_at' => 0], ['id' => $root]); // and so does what it hangs on
+		}
 		$this->rise($room, $id, $due);
 		$this->db->bump($room['id']);
 		return $id;

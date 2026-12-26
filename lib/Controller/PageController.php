@@ -141,8 +141,9 @@ class PageController extends Controller {
 			if ($chat) {
 				return [];
 			}
-			$from = (new \DateTimeImmutable('today', $this->zone->getTimeZone()))->getTimestamp();
-			$r = $this->box->get(HomeController::class)->home($from, $from + 86400);
+			$today = new \DateTimeImmutable('today', $this->zone->getTimeZone());
+			$from = $today->getTimestamp();
+			$r = $this->box->get(HomeController::class)->home($from, $today->modify('+1 day')->getTimestamp()); // a day may have 23 or 25 hours
 			return $r->getStatus() === 200 ? ['home' => ['from' => $from, 'data' => $r->getData()]] : [];
 		} catch (\Throwable) {
 			return [];

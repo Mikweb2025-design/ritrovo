@@ -57,6 +57,8 @@ export const locale = () => document.documentElement.dataset.locale?.replace('_'
 let clockOf: Intl.DateTimeFormat | null = null, dayOf: Intl.DateTimeFormat | null = null
 export const time = (s: number) => (clockOf ??= new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' })).format(s * 1000)
 export const day = (s: number) => (dayOf ??= new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' })).format(s * 1000)
+/** When something is due, as people say it. */
+export const dueDay = (d: string) => (/^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(Date.parse(d + 'T12:00')) ? t('by {day}', { day: day(Date.parse(d + 'T12:00') / 1000) }) : d)
 export const when = (s: number) => {
 	const d = new Date(s * 1000), today = new Date(), tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1) // not 24 hours: a day may have 23 or 25
 	if (d.toDateString() === today.toDateString()) return t('Today, {time}', { time: time(s) })

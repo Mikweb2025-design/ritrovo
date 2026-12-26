@@ -45,7 +45,7 @@ function ring(title: string, text: string, link: string, topic: boolean, horn = 
 	const p = document.createElement('p'), b = document.createElement('b'), s = document.createElement('span')
 	b.textContent = title; s.textContent = text; p.append(b, s)
 	const go = document.createElement('a'), no = document.createElement('button')
-	go.href = link; go.textContent = t('Join'); no.type = 'button'; no.textContent = t('Later'); no.onclick = stop; go.onclick = () => { stop(); if (location.pathname === new URL(link, location.href).pathname) location.reload() }
+	go.href = link; go.textContent = t('Join'); no.type = 'button'; no.textContent = t('Later'); no.onclick = stop; go.onclick = () => { tabs?.postMessage(''); clearTimeout(later); stop(); if (location.pathname === new URL(link, location.href).pathname) location.reload() }
 	if (raven) { const i = document.createElement('img'); i.src = asset('img/raven/perch2.webp'); i.alt = ''; el.append(i) }
 	el.append(p, go)
 	if (raven) {

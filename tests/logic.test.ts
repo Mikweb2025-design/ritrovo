@@ -1,6 +1,6 @@
 import { spoken } from '../src/media/rewind'
 import { describe, expect, it } from 'vitest'
-import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats, clause, joined, resume, wordsOf, pickVoice } from '../src/logic'
+import { pieces, dayIn, nextUp, promised, columns, forecast, freeToGo, nextMinutes, parsePoint, seats, clause, joined, resume, wordsOf, pickVoice, wrapped, prefixed } from '../src/logic'
 import type { Point } from '../src/types'
 
 const P = (o: Partial<Point>): Point => ({ id: 1, title: 'x', minutes: 10, owner: '', ownerName: '', state: 'open', startedAt: 0, spent: 0, stances: [], ...o })
@@ -105,4 +105,22 @@ describe('what was that', () => {
 	it('a short breath does not cut the sentence', () => { const x = spoken(w([10, 13], [14, 18]), 30); expect(x.from).toBeLessThan(10.2) })
 	it('never more than fifteen seconds', () => { const x = spoken(w([0, 30]), 30); expect(x.to - x.from).toBeLessThan(16.5) })
 	it('and says when there was nothing', () => expect(spoken(w(), 30).silent).toBe(true))
+})
+
+describe('signs around what is selected', () => {
+	it('puts them on and takes them off', () => {
+		expect(wrapped('say ahoy now', 4, 8, '**')).toEqual({ text: 'say **ahoy** now', i: 6, j: 10 })
+		expect(wrapped('say **ahoy** now', 6, 10, '**')).toEqual({ text: 'say ahoy now', i: 4, j: 8 })
+		expect(wrapped('say **ahoy** now', 4, 12, '**').text).toBe('say ahoy now')
+	})
+	it('leaves spaces outside and takes every line', () => {
+		expect(wrapped('say ahoy now', 3, 9, '**').text).toBe('say **ahoy** now')
+		expect(wrapped('one\ntwo', 0, 7, '*').text).toBe('*one*\n*two*')
+		expect(wrapped('a   b', 1, 3, '**').text).toBe('a   b')
+	})
+	it('begins whole lines', () => {
+		expect(prefixed('one\ntwo\nthree', 1, 6, '- ').text).toBe('- one\n- two\nthree')
+		expect(prefixed('- one\n- two', 0, 11, '- ').text).toBe('one\ntwo')
+		expect(prefixed('one\ntwo', 0, 4, '> ').text).toBe('> one\ntwo')
+	})
 })

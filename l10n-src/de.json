@@ -1991,5 +1991,11 @@
  "It has just been sent.": "Sie wurde gerade gesendet.",
  "It is too late to take this back. You can still delete it.": "Zum Zurücknehmen ist es zu spät. Löschen kannst du sie noch.",
  "The list is full.": "Die Liste ist voll.",
- "One of the lines is too long. 200 characters fit into each.": "Eine der Zeilen ist zu lang. In jede passen 200 Zeichen."
+ "One of the lines is too long. 200 characters fit into each.": "Eine der Zeilen ist zu lang. In jede passen 200 Zeichen.",
+ "This was not sent any more. It is back in the field.": "Das wurde nicht mehr gesendet. Es steht wieder im Feld.",
+ "The AI had no idea this time. Please try again.": "Der KI ist diesmal nichts eingefallen. Bitte versuche es noch einmal.",
+ "The recording has ended. Send it or throw it away.": "Die Aufnahme ist zu Ende. Sende sie oder wirf sie weg.",
+ "Another poll is running. Ask yours when it has ended.": "Es läuft schon eine Umfrage. Stelle deine, wenn sie zu Ende ist.",
+ "Throw this plan away?": "Diesen Plan verwerfen?",
+ "These photos are still being made ready.": "Diese Fotos werden noch vorbereitet."
 }

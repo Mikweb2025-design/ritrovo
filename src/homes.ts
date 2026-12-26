@@ -3,13 +3,14 @@ import { boot } from './nc'
 import { call } from './room'
 import type { Home as HomeData, HomeRoom } from './types'
 
-const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return Math.floor(+d / 1000) }
+/** Midnight. Not counted in hours: a day may have 23 or 25. */
+const dayStart = (on = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + on); return Math.floor(+d / 1000) }
 
 /** What the page brought along: it is there before anything has been asked for. */
 let brought = boot().home ?? null
 export function useHome(active: boolean, idle = false) {
 	const [home, set] = useState<HomeData | null>(() => { const h = brought; brought = null; return h?.from === dayStart() ? h.data : null }), had = useRef(!!home)
-	const load = () => call<HomeData>('GET', `/home?from=${dayStart()}&to=${dayStart() + 86400}`).then(set).catch(() => {})
+	const load = () => call<HomeData>('GET', `/home?from=${dayStart()}&to=${dayStart(1)}`).then(set).catch(() => {})
 	useEffect(() => {
 		if (idle) return // the chat has its own list
 		const early = (window as any).__rtvHome as Promise<HomeData> | undefined

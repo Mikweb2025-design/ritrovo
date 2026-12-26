@@ -10,7 +10,7 @@ import { ApiError, RoomConn, brought, call as api, keep } from './room'
 import { portrait } from './token'
 import { badge, lastOpen, launch, listen, pushed, ready } from './pwa'
 import type { HomeRoom, Person, Talk } from './types'
-import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui'
+import { Icon, Later, Toasts, attempt, explain, focus, stale, toast, deeper, way } from './ui'
 
 const start = boot()
 brought(start.state ?? null)
@@ -71,7 +71,7 @@ function useChats(shown: boolean) {
 	const [list, set] = useState<Talk[] | null>(start.chats?.chats ?? null), [asks, setAsks] = useState(start.chats?.asks ?? 0), mark = useRef(''), at = useRef(start.chats ? Date.now() : 0), late = useRef(0)
 	const load = () => { if (!start.uid) return; at.current = Date.now(); api<{ chats?: Talk[], unread: number, asks: number, mark: string }>('GET', '/chats?have=' + mark.current).then((r) => { badge(r.unread); if (r.chats) { mark.current = r.mark; set(r.chats); setAsks(r.asks) } }).catch(() => {}) }
 	const soon = () => { clearTimeout(late.current); late.current = window.setTimeout(load, 150) }
-	useEffect(() => { if (Date.now() - at.current > 3000) load(); else badge(start.chats?.unread ?? 0); const i = setInterval(() => { if (Date.now() - at.current > (document.hidden ? 60000 : shown ? (pushed() ? 10000 : 5000) : 30000)) load() }, 1000), v = () => { if (!document.hidden) soon() }, read = (e: Event) => { if (shown) mark.current = '', set((l) => l && l.map((c) => (c.token === (e as CustomEvent).detail && c.unread ? { ...c, unread: 0 } : c))); else soon() }; document.addEventListener('visibilitychange', v); addEventListener('rtv-chats', soon); addEventListener('rtv-read', read); return () => { removeEventListener('rtv-read', read); clearInterval(i); document.removeEventListener('visibilitychange', v); removeEventListener('rtv-chats', soon) } }, [shown])
+	useEffect(() => { if (Date.now() - at.current > 3000) load(); else badge(start.chats?.unread ?? 0); const i = setInterval(() => { if (Date.now() - at.current > (document.hidden ? 60000 : shown ? (pushed() ? 10000 : 5000) : 30000)) load() }, 1000), v = () => { if (!document.hidden) soon() }, read = (e: Event) => { if (!shown) return soon(); mark.current = ''; set((l) => { if (!l) return l; const x = l.map((c) => (c.token === (e as CustomEvent).detail && c.unread ? { ...c, unread: 0 } : c)); badge(x.filter((c) => c.unread > 0 && c.notify !== 'none').length); return x }) }; document.addEventListener('visibilitychange', v); addEventListener('rtv-chats', soon); addEventListener('rtv-read', read); return () => { removeEventListener('rtv-read', read); clearInterval(i); document.removeEventListener('visibilitychange', v); removeEventListener('rtv-chats', soon) } }, [shown])
 	return { list, soon, asks }
 }
 const place = () => ({ chat: /\/apps\/roundtable\/chat(\/|$)/.test(location.pathname), token: location.pathname.match(/\/apps\/roundtable\/(?:r|chat)\/(\w+)/)?.[1] ?? '' })
@@ -87,7 +87,7 @@ function App() {
 	const [fail, setFail] = useState('')
 	const [, draw] = useState(0)
 	const here = !!conn?.state
-	useEffect(() => { if (!start.uid) return; const f = () => lastOpen(start.uid!, chat ? token : ''); f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [token, chat])
+	useEffect(() => { if (!start.uid) return; const f = () => lastOpen(start.uid!, chat && !fail ? token : ''); f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [token, chat, fail])
 	// Beside the chat the call can wait until the browser has nothing better to do.
 	const [calm, setCalm] = useState(false)
 	useEffect(() => { if (!here || !chat) return; const i = setTimeout(() => { setCalm(true); fetchRooms().catch(() => {}) }, 4000); return () => clearTimeout(i) }, [here, chat])
@@ -111,13 +111,29 @@ function App() {
 		setConn(c)
 		if (start.uid) { c.recall(); if (c.state) draw((x) => x + 1) }
 		let on = true // an answer for a room that is not shown any more must not touch the one that is
-		if (start.uid) c.enter().then((ok) => { if (!ok) { keep(token, null); c.state = null; c.stale = false } if (!on) return; if (!ok) setGate(true); else if (wantCall.current) { wantCall.current = false; setPre(true) } }).catch((e) => { keep(token, null); c.state = null; if (on) setFail(explain(e)) })
-		else setGate(true)
-		return () => { on = false; if (callRef.current.conn !== c) { un(); c.close() } }
+		let timer = 0, busy = false
+		const enter = () => {
+			clearTimeout(timer)
+			if (!on || busy || c.sid) return
+			busy = true
+			c.enter().then((ok) => { if (!ok) { keep(token, null); c.state = null; c.stale = false } if (!on) return; c.error = ''; setFail(''); if (!ok) setGate(true); else if (wantCall.current) { wantCall.current = false; setPre(true) } }).catch((e) => {
+				// Only the line is down: what was there stays on the screen, and it is tried again until it works.
+				const line = !(e instanceof ApiError) || e.key === 'offline' || e.status >= 500 || e.status === 429, out = !line && (e as ApiError).key === 'signed_out'
+				if (!line && !out) { keep(token, null); c.state = null }
+				if (!on) return
+				c.error = line ? 'offline' : out ? 'signed_out' : c.error
+				if (line) timer = window.setTimeout(enter, 5000)
+				else if (!out) lastOpen(start.uid!, '')
+				if (!c.state) setFail(explain(line ? new ApiError('offline', 0) : e)); else draw((x) => x + 1)
+			}).finally(() => { busy = false })
+		}
+		const back = () => { if (!document.hidden && c.error === 'offline') enter() }
+		if (start.uid) { enter(); addEventListener('online', back); document.addEventListener('visibilitychange', back) } else setGate(true)
+		return () => { on = false; clearTimeout(timer); removeEventListener('online', back); document.removeEventListener('visibilitychange', back); if (callRef.current.conn !== c) { un(); c.close() } }
 	}, [token])
 
 	useEffect(() => {
-		const pop = () => { const p = place(); if (callRef.current.conn && callRef.current.conn.token !== p.token) setMini(true); setToken(p.token); setChat(p.chat && !!start.uid) }
+		const pop = () => { way.home = false; const p = place(); if (callRef.current.conn && callRef.current.conn.token !== p.token) setMini(true); setToken(p.token); setChat(p.chat && !!start.uid) }
 		addEventListener('popstate', pop)
 		const h = location.hash.match(/^#with=(.+)$/)
 		if (h) api<Person[]>('GET', '/people?q=' + h[1]).then((l) => setPlan({ people: l.filter((p) => p.id === decodeURIComponent(h[1])) })).catch(() => setPlan({}))
@@ -125,7 +141,10 @@ function App() {
 		return () => removeEventListener('popstate', pop)
 	}, [])
 
-	const open = (tk: string, join = false, inChat = false, id = '') => { wantCall.current = join; if (tk !== token || inChat !== chat || id) { history.pushState(null, '', url(inChat ? (tk ? `/chat/${tk}` : '/chat') : tk ? `/r/${tk}` : '/') + (id ? '#m' + id : '')); setChat(inChat); setToken(tk); if (id && tk === token) dispatchEvent(new Event('hashchange')); if (join && tk === token) setPre(true) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
+	const open = (tk: string, join = false, inChat = false, id = '') => { wantCall.current = join; if (inChat && chat && !tk && !id && history.state?.depth) { if (!way.home) { way.home = true; history.go(-history.state.depth) } return } if (tk !== token || inChat !== chat || id) {
+		const from = history.state, on = !!from?.over, to = url(inChat ? (tk ? `/chat/${tk}` : '/chat') : tk ? `/r/${tk}` : '/') + (id ? '#m' + id : '')
+		// From the list it is one step; from one conversation to the next one more. What lay on top of the page is left out.
+		history[(inChat && chat && !tk) || on ? 'replaceState' : 'pushState'](inChat && chat && tk ? (!token ? { depth: 1 } : on ? { depth: from.depth } : deeper()) : null, '', to); setChat(inChat); setToken(tk); if (id && tk === token) dispatchEvent(new Event('hashchange')); if (join && tk === token) setPre(true) } else if (join) setPre(true); if (callConn && tk !== callConn.token) setMini(true) }
 	const openNow = useRef(open); openNow.current = open
 	const [guide, setGuide] = useState<string | null>(null)
 	useEffect(() => { const h = (e: any) => setGuide(e.detail ?? ''); addEventListener('rtv-guide', h); return () => removeEventListener('rtv-guide', h) }, [])
@@ -151,10 +170,13 @@ function App() {
 	}
 	const thrown = !!callConn?.shut || (!!callConn?.over && callConn.error === 'not_found')
 	useEffect(() => { if (thrown) leave() }, [thrown])
+	/** Whoever closes the door while it is still opening does not want to go in any more. */
+	const joinTurn = useRef(0), shutDoor = () => { joinTurn.current++; setPre(false) }
 	const join = async (tr: { mic: MediaStreamTrack | null, cam: MediaStreamTrack | null }) => {
 		if (call) leave()
+		const turn = ++joinTurn.current
 		const [kit] = await Promise.all([fetchKit(), conn!.entered])
-		if (shown.current !== conn || !conn!.sid) { tr.mic?.stop(); tr.cam?.stop(); return } // somewhere else by now
+		if (turn !== joinTurn.current || shown.current !== conn || !conn!.sid) { tr.mic?.stop(); tr.cam?.stop(); if (turn === joinTurn.current && shown.current === conn) { setPre(false); toast(explain(new ApiError('offline', 0))) } return } // somewhere else by now, or without a line
 		const c = new kit.Call(conn!)
 		c.onOver = () => leaveNow.current()
 		setPre(false); setCall(c); setCallConn(conn); setMini(false)
@@ -171,7 +193,7 @@ function App() {
 	const watch = () => { setSeen(s?.call?.id ?? 0); join({ mic: null, cam: null }) }
 	useEffect(() => { if (call?.seat && !callConn?.seat) setPre(false) }, [callConn?.seat])
 	// Two people have no table of their own; their place is the chat.
-	useEffect(() => { if (s?.room.kind === 'direct' && !chat && start.uid) { setChat(true); history.replaceState(null, '', url(`/chat/${s.room.token}`) + location.hash) } }, [s?.room.kind, chat])
+	useEffect(() => { if (s?.room.kind === 'direct' && !chat && start.uid) { setChat(true); history.replaceState(history.state, '', url(`/chat/${s.room.token}`) + location.hash) } }, [s?.room.kind, chat])
 	const newest = s?.messages[s.messages.length - 1]?.id
 	useEffect(() => { if (chat && newest) chatsSoon() }, [newest, chat])
 	const title = useMemo(() => document.title, [])
@@ -193,9 +215,9 @@ function App() {
 		{plan && createPortal(<Part of="Composer" people={plan.people} onClose={() => { setPlan(null); setMeetFor('') }} onDone={(tk: string) => { setPlan(null); load(); if (meetFor) { const c = meetFor; setMeetFor(''); attempt(() => api('POST', `/r/${c}/meet`, { to: tk })).then(() => shown.current?.soon()) } else open(tk) }} />, layer)}
 		{createPortal(<>
 			{pre && !kit && <div class="rtv-pre"><div class="rtv-wait" aria-label={t('Loading')} /></div>}
-			{kit && pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={() => setPre(false)} /></div>}
+			{kit && pre && conn && s?.cast?.seat && conn.member && <div class="rtv-pre foy"><Foyer conn={conn} s={s} enter={watch} seen={seen} close={shutDoor} /></div>}
 			{kit && conn && s?.cast?.seat && s.cast.invited && callConn !== conn && <div class="rtv-pre ask"><Invited conn={conn} go={() => setPre(true)} /></div>}
-			{kit && pre && conn && s && !s.cast?.seat && <Prejoin conn={conn} s={s} onJoin={join} onClose={() => setPre(false)} />}
+			{kit && pre && conn && s && !s.cast?.seat && <Prejoin conn={conn} s={s} onJoin={join} onClose={shutDoor} />}
 			{kit && call && callConn?.state && (callConn.state.cast?.seat ? <Watch call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={() => leave()} /> : <Stage call={call} conn={callConn} s={callConn.state} mini={mini} expand={() => { if (mini && token !== callConn.token) open(callConn.token); setMini(!mini) }} leave={leave} />)}
 			<Toasts />
 		</>, layer)}

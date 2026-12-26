@@ -94,6 +94,9 @@ class HeraldService {
 		$mails = array_column($this->db->all('rtv_guests', ['room_id' => $room['id']]), 'email', 'actor');
 		$out = [];
 		foreach ($this->rooms->takers($room) as $who) {
+			if (!isset($mails[$who]) && $this->users->get($who)?->isEnabled() === false) {
+				continue; // switched off: no mail goes there any more
+			}
 			$out[$who] = ['name' => $this->rooms->name($who), 'email' => $mails[$who] ?? (string)$this->users->get($who)?->getEMailAddress(), 'out' => isset($mails[$who])];
 		}
 		return $out;

@@ -297,11 +297,11 @@ export class RoomConn {
 		let got = 0
 		try {
 			// One after the other, so that they arrive in the order they were written.
-			const sent = this.line.then(() => this.api<Message>('POST', '/messages', { body, replyTo, thread, ...more }))
+			const sent = this.line.then(() => this.api<Message>('POST', '/messages', { body, replyTo, thread, ...more }, within(30000)))
 			this.line = sent.catch(() => {})
 			const m = await sent.catch(async (e) => {
 				// The line broke. The message may have got there all the same, only the answer did not: look before anybody writes it twice.
-				if (e instanceof ApiError) throw e
+				if (e instanceof ApiError && e.key !== 'offline') throw e
 				for (const ms of [400, 1500, 4000]) {
 					await new Promise((ok) => setTimeout(ok, ms))
 					if ([...this.keys.values()].includes(id)) return null

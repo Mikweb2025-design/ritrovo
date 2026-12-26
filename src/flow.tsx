@@ -7,17 +7,21 @@ export function Flow({ call }: { call: Call }) {
 	const c = useRef<HTMLCanvasElement>(null)
 	useEffect(() => {
 		const el = c.current!, g = el.getContext('2d')!, room = el.parentElement!, sparks: { a: string, b: string, t: number }[] = []
-		let raf = 0, last = 0, seen = call.flow.n
+		let raf = 0, last = 0, seen = call.flow.n, drawn = '', moving = 0
 		const paint = (now: number) => {
 			raf = requestAnimationFrame(paint)
-			if (now - last < 30) return
+			// Only the sparks move. Otherwise it looks a few times a second whether somebody sits elsewhere or the threads have grown.
+			if (now - last < (sparks.length || now < moving ? 30 : 250)) return
 			last = now
-			const w = el.clientWidth, h = el.clientHeight, d = Math.min(2, devicePixelRatio || 1), box = room.getBoundingClientRect()
-			if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) { el.width = Math.round(w * d); el.height = Math.round(h * d) }
-			g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h)
-			const at = new Map<string, { x: number, y: number }>()
+			const w = el.clientWidth, h = el.clientHeight, d = Math.min(2, devicePixelRatio || 1), box = room.getBoundingClientRect(), at = new Map<string, { x: number, y: number }>()
 			room.querySelectorAll<HTMLElement>('.rtv-tile[data-voice]').forEach((t) => { const b = t.getBoundingClientRect(); at.set(t.dataset.voice!, { x: b.left + b.width / 2 - box.left, y: b.top + b.height / 2 - box.top }) })
 			if (call.flow.n !== seen) { seen = call.flow.n; if (!still()) sparks.push({ a: call.flow.from, b: call.flow.to, t: now }) }
+			const as = [w, h, d, seen, sparks.length, ...[...at].flatMap(([k, p]) => [k, Math.round(p.x), Math.round(p.y)])].join()
+			if (as !== drawn) moving = now + 600
+			else if (!sparks.length) return
+			drawn = as
+			if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) { el.width = Math.round(w * d); el.height = Math.round(h * d) }
+			g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h)
 			const mid = (p: { x: number, y: number }, q: { x: number, y: number }) => ({ x: (p.x + q.x) / 2 + (q.y - p.y) * 0.12, y: (p.y + q.y) / 2 - (q.x - p.x) * 0.12 })
 			const ids = [...at.keys()].sort()
 			g.lineCap = 'round'

@@ -112,6 +112,12 @@ class PushService {
 			if (!$this->users->get($uid)?->isEnabled()) {
 				continue;
 			}
+			// The number on the icon of the installed app: conversations with something new in them.
+			$mine = array_column(array_filter($this->db->all('rtv_members', ['uid' => $uid]), fn ($m) => $m['notify'] !== 'none'), null, 'room_id');
+			$new = array_filter($this->db->unread($uid, array_keys($mine)));
+			// Put away until something new comes: only then does it count again.
+			$last = $this->db->latest(array_keys($new));
+			$what['unread'] = count(array_filter(array_keys($new), fn ($r) => $mine[$r]['hidden'] === 0 || ($last[$r]['id'] ?? 0) > $mine[$r]['hidden']));
 			// A device that has not been back for two months is no longer in use, or no longer allowed in.
 			foreach ($this->db->all('rtv_push', ['uid' => $uid, 'created_at' => ['>', time() - 60 * 86400]]) as $s) {
 				if (microtime(true) > $until) {

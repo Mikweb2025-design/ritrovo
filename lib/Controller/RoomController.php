@@ -466,7 +466,7 @@ class RoomController extends Base {
 			if ($m['created_at'] < time() - 60) {
 				$was = array_slice([...$was, ['at' => $m['edited_at'] ?: $m['created_at'], 'body' => $m['body']]], -10);
 			}
-			$this->db->update('rtv_messages', ['body' => $body, 'edited_at' => time(), 'was' => $was ? json_encode($was, JSON_THROW_ON_ERROR) : null], ['id' => $id]);
+			$this->db->update('rtv_messages', ['body' => $body, 'edited_at' => time(), 'was' => $was ? json_encode($was, JSON_THROW_ON_ERROR) : null], ['id' => $id, 'deleted' => 0, 'edited_at' => $m['edited_at']]) === 1 || throw new Refused('not_now', 409); // deleted or changed in the same moment
 			$this->db->touch($id);
 			$this->db->bump($room['id']);
 		});
@@ -701,6 +701,7 @@ class RoomController extends Base {
 			$this->meetings->expel($room, ['actor' => $me->uid]);
 			$this->rooms->forget($room, (string)$me->uid);
 			$this->rooms->system($room, $me, 'left');
+			$this->meetings->resettle($room, $me);
 			$this->db->bump($room['id']);
 		});
 	}
@@ -791,7 +792,7 @@ class RoomController extends Base {
 	#[NoAdminRequired]
 	public function removeMember(string $token, string $uid): JSONResponse {
 		return $this->answer(function () use ($token, $uid): void {
-			[$room] = $this->access->moderator($token);
+			[$room, $me] = $this->access->moderator($token);
 			if ($room['kind'] === 'direct') {
 				throw new Refused('between_two');
 			}
@@ -802,6 +803,7 @@ class RoomController extends Base {
 			$this->db->delete('rtv_scrolls', ['room_id' => $room['id'], 'who' => $uid]);
 			$this->meetings->expel($room, ['actor' => $uid]);
 			$this->rooms->forget($room, $uid);
+			$this->meetings->resettle($room, $me);
 			$this->db->bump($room['id']);
 		});
 	}

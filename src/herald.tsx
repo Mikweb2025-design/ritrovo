@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { asset, n, t, when } from './nc'
 import type { RoomConn } from './room'
 import type { State } from './types'
-import { Avatar, Icon, Modal, attempt, toast } from './ui'
+import { Avatar, Icon, Modal, attempt, toast, useCalm } from './ui'
 
 interface One { who: string, name: string, out: boolean, mail: boolean, tasks: number, refused: string[], more: boolean, post: '' | 'wait' | 'going' | 'sent' | 'failed' | 'none', sentAt: number, seenAt: number, doneAt: number, remark: string, link: string }
 interface View { callId: number, at: number, writing: boolean, loose: number, people: One[] }
@@ -11,7 +11,7 @@ interface View { callId: number, at: number, writing: boolean, loose: number, pe
 export function Herald({ conn, s, onClose }: { conn: RoomConn, s: State, onClose: () => void }) {
 	const [x, setX] = useState<View | null>(null), [none, setNone] = useState(false), [off, setOff] = useState<string[]>([]), [busy, setBusy] = useState(false)
 	const load = () => conn.api('GET', '/herald').then((r: { scroll: View | null }) => { setX(r.scroll); setNone(!r.scroll) })
-	useEffect(() => { void attempt(load) }, [s.room.rev])
+	useCalm(() => { void attempt(load) }, [], s.room.rev)
 	const rest = (x?.people ?? []).filter((p) => !p.doneAt || p.more), to = rest.filter((p) => !off.includes(p.who)), sent = (x?.people ?? []).filter((p) => p.post), done = sent.filter((p) => p.doneAt)
 	const go = async () => { setBusy(true); await attempt(async () => { const r = await conn.api('POST', '/herald', { to: to.map((p) => p.who) }); await load(); toast(r.unsent ? n('%n scroll could not be mailed. Copy the link and send it yourself.', '%n scrolls could not be mailed. Copy the links and send them yourself.', r.unsent) : t('The herald is on the way.')) }); setBusy(false) }
 	const state = (p: One) => p.more ? t('has sealed it before the last tasks came') : p.doneAt ? t('has sealed it, {when}', { when: when(p.doneAt) }) : p.seenAt ? t('has read it, not sealed yet') : p.post === 'sent' ? t('is on the way to them') : p.post === 'wait' || p.post === 'going' ? t('leaves in a moment') : p.post === 'failed' ? t('The mail could not be sent.') : p.post === 'none' || !p.mail ? (p.out ? t('no mail address') : t('no mail address; they find it here in the room')) : p.tasks ? n('%n promise', '%n promises', p.tasks) : t('only the decisions')

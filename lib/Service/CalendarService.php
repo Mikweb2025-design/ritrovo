@@ -41,6 +41,7 @@ class CalendarService {
 		private IFactory $l10n,
 		private IConfig $config,
 		private LoggerInterface $logger,
+		private \OCP\ICacheFactory $caches,
 	) {
 	}
 
@@ -311,6 +312,18 @@ class CalendarService {
 			return true;
 		}
 		return false;
+	}
+
+	/** The start page asks again and again. All calendars are searched once a minute, and at once when one of the own meetings has changed. */
+	public function agendaSoon(string $uid, int $from, int $to, string $mark): array {
+		$cache = $this->caches->createDistributed('roundtable-agenda');
+		$key = md5(implode('|', [$uid, $from, $to, $mark]));
+		$known = $cache->get($key);
+		if (!is_array($known)) {
+			$known = $this->agenda($uid, $from, $to);
+			$cache->set($key, $known, 60);
+		}
+		return $known;
 	}
 
 	/** @return list<array{title:string,start:int,end:int,location:string,token:string,allDay:bool}> */

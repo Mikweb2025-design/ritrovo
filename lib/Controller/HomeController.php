@@ -80,7 +80,7 @@ class HomeController extends Base {
 					$tasks[] = ['id' => $m['id'], 'title' => $m['body'], 'due' => $m['due'], 'room' => $names[$m['room_id']]['name'], 'token' => $names[$m['room_id']]['token']];
 				}
 			}
-			return ['now' => $now, 'rooms' => $out, 'day' => $this->calendar->agenda($this->userId, $from, $to), 'savedMinutes' => $saved, 'tasks' => $tasks];
+			return ['now' => $now, 'rooms' => $out, 'day' => $this->calendar->agendaSoon($this->userId, $from, $to, md5(json_encode(array_map(fn ($r) => [$r['id'], $r['state'], $r['name'], $r['starts_at'], $r['ends_at']], $rows), JSON_THROW_ON_ERROR))), 'savedMinutes' => $saved, 'tasks' => $tasks];
 		});
 	}
 

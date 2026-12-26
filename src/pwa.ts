@@ -17,7 +17,7 @@ export function launch(uid: string): string | null {
 		if (location.hash || location.search || (at.replace('/index.php', '') !== home.replace('/index.php', '') && at.replace('/index.php', '') !== chat.replace('/index.php', ''))) return null
 		history.replaceState(null, '', url('/chat'))
 		const last = JSON.parse(localStorage.getItem('roundtable.last') ?? 'null')
-		if (last?.uid === uid && /^\w+$/.test(last.token) && Date.now() - last.at < 30 * 60000) { history.pushState(null, '', url(`/chat/${last.token}`)); return last.token }
+		if (last?.uid === uid && /^\w+$/.test(last.token) && Date.now() - last.at < 30 * 60000) { history.pushState({ depth: 1 }, '', url(`/chat/${last.token}`)); return last.token }
 		return ''
 	} catch { return null /* a private window */ }
 }

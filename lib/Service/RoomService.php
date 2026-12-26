@@ -67,7 +67,9 @@ class RoomService {
 				// only groups the acting person belongs to
 				if ($g !== null && $g->inGroup($this->users->get($self))) {
 					foreach ($g->getUsers() as $u) {
-						$out[$u->getUID()] = true;
+						if ($u->isEnabled()) {
+							$out[$u->getUID()] = true;
+						}
 					}
 				}
 			} elseif ($this->users->userExists($id)) {
@@ -271,6 +273,11 @@ class RoomService {
 	/** @return string[] */
 	public function memberIds(array $room): array {
 		return array_column($this->db->all('rtv_members', ['room_id' => $room['id']]), 'uid');
+	}
+
+	/** Those who can still answer: an account that was switched off never will. @return string[] */
+	public function awakeIds(array $room): array {
+		return array_values(array_filter($this->memberIds($room), fn ($u) => $this->users->get($u)?->isEnabled() !== false));
 	}
 
 	/** @return list<array> sessions seen lately */

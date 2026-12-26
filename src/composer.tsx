@@ -6,7 +6,7 @@ import { AddTopic, Minutes } from './topics'
 import { n, t, when } from './nc'
 import { call } from './room'
 import type { Person } from './types'
-import { Avatar, Icon, Modal, Switch, attempt, focus, unsent } from './ui'
+import { Avatar, Icon, Modal, Switch, attempt, focus, unsent, toast } from './ui'
 
 /** What meetings are usually made of. Everything can still be changed after choosing one. */
 const PATTERNS: { icon: string, name: () => string, points: () => [string, number][] }[] = [
@@ -24,7 +24,7 @@ const PATTERNS: { icon: string, name: () => string, points: () => [string, numbe
 type Own = { name: string, points: { title: string, minutes: number }[] }
 const mineOf = (): Own[] => { try { const x = JSON.parse(localStorage.getItem('roundtable.patterns') ?? '[]'); return Array.isArray(x) ? x : [] } catch { return [] } }
 
-const local = (s: number) => { const d = new Date(s * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
+const two = (n: number) => String(n).padStart(2, '0'), local = (s: number) => { const d = new Date(s * 1000); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}` }
 
 export function Composer({ onClose, onDone, start, people = [] }: { onClose: () => void, onDone: (token: string) => void, start?: number, people?: Person[] }) {
 	const [mode, setMode] = useState<'meeting' | 'space'>('meeting'), [cast, setCast] = useState(false), [crowd, setCrowd] = useState<Person[]>([])
@@ -50,12 +50,18 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 	const out = [...who, ...(cast ? crowd : [])].some((p) => p.mail)
 	const minutes = points.reduce((s, p) => s + p.minutes, 0) || 30
 	useEffect(() => {
-		if (mode !== 'meeting' || !who.length) { setSlots(null); return }
-		const i = setTimeout(() => call('POST', '/slots', { members: who.filter((p) => !p.mail).map((p) => p.id), minutes, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then(setSlots).catch(() => setSlots(null)), 500)
-		return () => clearTimeout(i)
+		const inside = who.filter((p) => !p.mail).map((p) => p.id)
+		if (mode !== 'meeting' || !inside.length) { setSlots(null); return }
+		let on = true // an older answer must not take the place of a newer one
+		const i = setTimeout(() => call('POST', '/slots', { members: inside, minutes, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).then((x) => { if (on) setSlots(x) }).catch(() => { if (on) setSlots(null) }), 500)
+		return () => { on = false; clearTimeout(i) }
 	}, [who, minutes, mode])
+	/** One key pressed by mistake must not cost a whole plan. */
+	const shut = () => { if (busy || (!name.trim() && !points.length && who.length <= people.length) || confirm(t('Throw this plan away?'))) onClose() }
 	const save = async (e: Event) => {
 		e.preventDefault()
+		if (busy) return
+		if (mode === 'meeting' && at * 1000 < Date.now() - 300000) return toast(t('This time is already over.'))
 		const all = [...points, ...(last.current ? [last.current] : [])].filter((p) => p.title.trim())
 		setBusy(true)
 		await attempt(async () => {
@@ -67,7 +73,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 		})
 		setBusy(false)
 	}
-	return <Modal title={cast ? t('Plan a livestream') : mode === 'meeting' ? t('Plan a meeting') : t('New room')} onClose={onClose} wide>
+	return <Modal title={cast ? t('Plan a livestream') : mode === 'meeting' ? t('Plan a meeting') : t('New room')} onClose={shut} wide>
 		<form class="rtv-compose" onSubmit={save}>
 			<div class="fields">
 				<div class="rtv-seg" role="radiogroup" aria-label={t('Kind')}>
@@ -85,7 +91,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 				{cast && <div class="f"><span>{t('Audience')}</span><PeoplePicker mail value={crowd} set={setCrowd} exclude={who.map((p) => p.id)} /></div>}
 				{mode === 'meeting' && <>
 					<div class="f"><span>{t('When')}</span>
-						<input type="datetime-local" aria-label={t('When')} value={local(at)} onChange={(e) => { const d = new Date(e.currentTarget.value); if (+d) setAt(Math.floor(+d / 1000)) }} />
+						<input type="datetime-local" aria-label={t('When')} value={local(at)} onChange={(e) => { const d = new Date(e.currentTarget.value); if (+d && d.getFullYear() > 1999) setAt(Math.floor(+d / 1000)) }} />
 						{slots && slots.length > 0 && <div class="slots"><small>{t('Everyone is free')}</small>{slots.map((s) => <button type="button" class={s.start === at ? 'on' : ''} key={s.start} onClick={() => setAt(s.start)}>{when(s.start)}</button>)}</div>}
 					</div>
 					<div class="f"><span>{t('Topics and their minutes')}</span>
@@ -115,7 +121,7 @@ export function Composer({ onClose, onDone, start, people = [] }: { onClose: () 
 					: <><RoundTable points={[]} height={250} /><p>{t('Every topic gets a place at the round table. The more minutes, the wider it is.')}</p></>}
 				{points.length > 0 && !!name.trim() && !own.some((x) => x.name === name.trim()) && !PATTERNS.some((x) => x.name() === name.trim()) && <button type="button" class="rtv-btn s" onClick={() => { keep([{ name: name.trim(), points }, ...own].slice(0, 12)); choose(name.trim()) }}>{t('Keep as a template')}</button>}
 			</aside>}
-			<footer><button type="button" class="rtv-btn" onClick={onClose}>{t('Cancel')}</button><button class="rtv-btn go" disabled={busy}>{mode === 'meeting' ? t('Plan it') : t('Create room')}</button></footer>
+			<footer><button type="button" class="rtv-btn" onClick={shut}>{t('Cancel')}</button><button class="rtv-btn go" disabled={busy}>{mode === 'meeting' ? t('Plan it') : t('Create room')}</button></footer>
 		</form>
 	</Modal>
 }

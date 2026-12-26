@@ -22,11 +22,16 @@ function named(f: File, i: number) {
 }
 
 /** The files somebody has picked and not yet sent. */
-export function useTray() {
-	const [items, set] = useState<Item[]>([]), all = useRef(items); all.current = items
-	useEffect(() => () => all.current.forEach((x) => URL.revokeObjectURL(x.src)), [])
+const trays = new Map<string, Item[]>(), shown = new Map<string, Set<(l: Item[]) => void>>(), leaving = new Set<string>() // under a call the same conversation is there twice
+/** They wait for their conversation when somebody looks into another one in between. */
+export function useTray(k: string) {
+	const [items, draw] = useState<Item[]>(() => trays.get(k) ?? []), all = useRef(items); all.current = items
+	const set = (f: (l: Item[]) => Item[]) => { const l = f(trays.get(k) ?? []); all.current = l; l.length ? trays.set(k, l) : trays.delete(k); shown.get(k)?.forEach((f) => f(l)) }
+	useEffect(() => { const l = shown.get(k) ?? new Set(); shown.set(k, l.add(draw)); draw(trays.get(k) ?? []); return () => { l.delete(draw); if (!l.size) shown.delete(k) } }, [k])
 	return {
 		items, set,
+		/** What is being made ready must not leave a second time when somebody comes back to it. */
+		packing: () => leaving.has(k), pack: (on: boolean) => { on ? leaving.add(k) : leaving.delete(k) },
 		add: (files: Iterable<File> | null | undefined) => {
 			const max = boot().max || Infinity, ok: Item[] = []
 			let i = 0

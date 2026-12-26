@@ -483,7 +483,7 @@ class ChatService {
 		}
 		// What is nobody's message any more is not news either.
 		$this->db->update('rtv_messages', ['kind' => 'system', 'body' => '', 'meta' => '', 'was' => null, 'deleted' => 1, 'pinned' => 0, 'wants' => 0], ['id' => $m['id']]);
-		foreach (['rtv_reacts', 'rtv_stars', 'rtv_later'] as $t) {
+		foreach (['rtv_reacts', 'rtv_stars', 'rtv_later', 'rtv_coins'] as $t) {
 			$this->db->delete($t, ['message_id' => $m['id']]);
 		}
 		$this->db->touch($m['id']);

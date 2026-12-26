@@ -243,7 +243,7 @@ class MeetingController extends Base {
 	public function cancel(string $token): JSONResponse {
 		return $this->answer(function () use ($token): void {
 			[$room, $me] = $this->access->moderator($token);
-			if ($room['kind'] !== 'meeting' || $room['state'] !== 'open') {
+			if ($room['kind'] !== 'meeting' || $room['state'] !== 'open' || ($room['starts_at'] > 0 && $room['starts_at'] <= time())) { // what has begun can not be called off
 				throw new Refused('not_planned', 409);
 			}
 			$this->meetings->cancel($room, $me);

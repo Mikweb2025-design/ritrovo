@@ -252,6 +252,7 @@ class RecordingService {
 		}
 		$to = $this->minutes->folder($uid, $room['name']);
 		$name = mb_substr(trim(preg_replace('#[\\\\/:*?"<>|\x00-\x1F]+#u', ' ', $room['name']) ?? '', ' .'), 0, 120);
+		$name = mb_strcut($name, 0, 180); // a disk counts bytes, and not every alphabet needs one per letter
 		$name = trim($name . ' ' . (new \DateTime('@' . $t['started_at']))->setTimezone($zone)->format('Y-m-d H.i') . ($part > 1 ? ' ' . $l->t('part %s', [$part]) : ''));
 		$file = $this->minutes->free($to)->newFile($to->getNonExistingName($name . '.' . $t['kind']));
 		try {

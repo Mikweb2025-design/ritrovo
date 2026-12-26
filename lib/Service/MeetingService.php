@@ -103,7 +103,10 @@ class MeetingService {
 	}
 
 	public function leftCall(array $room, string $actorId): void {
-		$this->freeStatus($actorId);
+		// With another device they may still be in it.
+		if ($this->db->count('rtv_sessions', ['actor' => $actorId, 'in_call' => 1, 'seen_at' => ['>', time() - RoomService::SESSION_TTL]]) === 0) {
+			$this->freeStatus($actorId);
+		}
 		$this->endIfEmpty($room);
 		$this->db->bump($room['id']);
 	}
@@ -250,27 +253,46 @@ class MeetingService {
 
 	public function stance(array $room, Actor $actor, array $point, ?string $stance, ?bool $callMe, ?string $remark): void {
 		$old = $this->db->one('rtv_stances', ['point_id' => $point['id'], 'uid' => $actor->id]);
-		$row = ['stance' => $stance === null ? ($old['stance'] ?? '') : (in_array($stance, ['ok', 'talk'], true) ? $stance : ''),
-			'call_me' => $callMe === null ? ($old['call_me'] ?? 0) : (int)$callMe,
-			'remark' => $remark === null ? ($old['remark'] ?? '') : RoomService::clean($remark, 1000), 'updated_at' => time()];
+		// Only what was sent: a remark and an answer may arrive in the same moment.
+		$set = ($stance === null ? [] : ['stance' => in_array($stance, ['ok', 'talk'], true) ? $stance : ''])
+			+ ($callMe === null ? [] : ['call_me' => (int)$callMe]) + ($remark === null ? [] : ['remark' => RoomService::clean($remark, 1000)]) + ['updated_at' => time()];
 		if ($old) {
-			$this->db->update('rtv_stances', $row, ['id' => $old['id']]);
-		} elseif (!$this->db->insertNew('rtv_stances', $row + ['room_id' => $room['id'], 'point_id' => $point['id'], 'uid' => $actor->id])) {
+			$this->db->update('rtv_stances', $set, ['id' => $old['id']]);
+		} elseif (!$this->db->insertNew('rtv_stances', $set + ['stance' => '', 'call_me' => 0, 'remark' => '', 'room_id' => $room['id'], 'point_id' => $point['id'], 'uid' => $actor->id])) {
 			$this->stance($room, $actor, $point, $stance, $callMe, $remark); // two clicks at the same moment: now there is a row to change
 			return;
 		}
-		$settled = Shrink::isSettled($this->db->all('rtv_stances', ['point_id' => $point['id']]), $this->rooms->memberIds($room));
-		if ($settled && $point['state'] === 'open') {
-			// The last two may agree in the same moment; one of them says so.
-			if ($this->db->update('rtv_points', ['state' => 'settled'], ['id' => $point['id'], 'state' => 'open']) === 1) {
-				$this->rooms->system($room, $actor, 'settled', ['title' => $point['title'], 'minutes' => $point['minutes']]);
-				$this->reshape($room, $actor);
-			}
-		} elseif (!$settled && $point['state'] === 'settled') {
+		$settled = $this->settle($room, $actor, $point, $this->rooms->awakeIds($room));
+		// Somebody who came later has not answered yet; that alone does not bring a settled topic back.
+		if (!$settled && $point['state'] === 'settled' && $stance !== null && $set['stance'] !== 'ok') {
 			$this->db->update('rtv_points', ['state' => 'open'], ['id' => $point['id']]);
 			$this->reshape($room, $actor);
 		}
 		$this->db->bump($room['id']);
+	}
+
+	/** All agree: then the topic needs no meeting any more. */
+	private function settle(array $room, Actor $actor, array $point, array $members): bool {
+		if (!Shrink::isSettled($this->db->all('rtv_stances', ['point_id' => $point['id']]), $members)) {
+			return false;
+		}
+		// The last two may agree in the same moment; one of them says so.
+		if ($point['state'] === 'open' && $this->db->update('rtv_points', ['state' => 'settled'], ['id' => $point['id'], 'state' => 'open']) === 1) {
+			$this->rooms->system($room, $actor, 'settled', ['title' => $point['title'], 'minutes' => $point['minutes']]);
+			$this->reshape($room, $actor);
+		}
+		return true;
+	}
+
+	/** Somebody has gone. Perhaps it was only their answer that was missing. */
+	public function resettle(array $room, Actor $actor): void {
+		if ($room['kind'] !== 'meeting' || $room['state'] !== 'open') {
+			return;
+		}
+		$members = $this->rooms->awakeIds($room);
+		foreach ($this->db->all('rtv_points', ['room_id' => $room['id'], 'state' => 'open']) as $p) {
+			$this->settle($room, $actor, $p, $members);
+		}
 	}
 
 	/** Minutes of everything on the agenda, agreed beforehand or not. */
@@ -410,7 +432,7 @@ class MeetingService {
 		}
 		$active = $this->db->one('rtv_points', ['room_id' => $room['id'], 'state' => 'active']);
 		$row = ['room_id' => $room['id'], 'call_id' => $this->call($room)['id'] ?? 0, 'point_id' => $active['id'] ?? 0, 'kind' => $kind, 'body' => $body,
-			'assignee' => $assignee, 'due' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) ? $due : '', 'actor' => $actor->id, 'actor_name' => $actor->name,
+			'assignee' => $assignee, 'due' => preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $due, $d) && checkdate((int)$d[2], (int)$d[3], (int)$d[1]) ? $due : '', 'actor' => $actor->id, 'actor_name' => $actor->name,
 			'created_at' => time(), 'task_uri' => ''];
 		$row['id'] = $this->db->insert('rtv_moments', $row);
 		if ($kind === 'decision') {

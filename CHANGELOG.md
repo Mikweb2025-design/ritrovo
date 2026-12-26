@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.30.1
+- Fixed: meeting notes and scrolls were still mailed to accounts that an administrator had switched off
+- Fixed: opening a conversation while the line was down ended in an empty page; now it stays and tries again by itself
+- Fixed: text was lost when a conversation was left or the app closed while a message, a file or a recording was on its way; drafts now survive closing the app
+- Fixed: a recorded meeting could not be saved, and was deleted after a week, when the room had a very long name in letters such as Cyrillic or Chinese; long file names no longer lose their ending
+- Fixed: closing the door while the camera was still starting put you into the call all the same
+- Fixed: a topic everybody agreed on stayed open when the last person without an answer had left the room, and one remark could bring a settled topic back
+- Fixed: a video message for a topic was lost when that topic began while you were recording it
+- Fixed: two quick clicks could invite twice, send a mail twice or open two rooms
+- Fixed: Escape in the list of names threw a whole plan away; now the app asks first
+- Fixed: a meeting that had begun could still be called off, and one could be planned in the past
+- Fixed: editing and deleting a message in the same moment kept the deleted text on the server
+- Fixed: “In a call” went away when one of two devices left the call
+- Fixed: a well inside a thread lost its thread when messages disappear after a time
+- Fixed: on the two days a year when the clocks change, the start page showed the wrong hours
+- Fixed: joining on one tab stops the ringing on the others, and a quiet livestream no longer lowers the next meeting
+- Fixed: scrolling up in a long conversation showed the wrong place for a moment when older messages came in
+- The number on the icon of the installed app follows what you have read, also while the app is closed
+- On a phone, back leads from a conversation to the list and closes what lies on top
+- Faster: the start page searches all calendars once a minute instead of every twelve seconds
+- Faster: the constellation of a call draws only when something moves, and sound is switched off when nobody uses it
+
 ## 0.30.0
 - New: a list for everybody in the chat. Tick things off together, see who did what, add what is missing
 - New: twelve seals of wax that say what one often says with one touch

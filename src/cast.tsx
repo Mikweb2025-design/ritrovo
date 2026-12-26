@@ -120,6 +120,7 @@ export function Watch({ call, conn, s, mini, expand, leave }: { call: Call, conn
 	const now = conn.now(), cast = s.cast!, all = conn.sessions.filter((x) => x.inCall && x.admitted)
 	const [panel, setPanel] = useState(false), [caps, setCaps] = useState(false), [loud, setLoud] = useState(loudness()), [box, setBox] = useState({ w: 1200, h: 700 }), room = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
 	const board = useBoard(call, 0), poll = usePoll(call, 0), chair = useChair(call)
+	useEffect(() => () => setLoudness(1), []) // the next meeting has no slider for it
 	useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height })); o.observe(room.current!); return () => o.disconnect() }, [])
 	const screens = all.filter((x) => x.screen && (call.transport?.remotes.get(x.sid)?.screen.getTracks().length ?? 0) > 0)
 	const mode = mini ? 'mini' : screens.length || board.open ? 'share' : 'grid'

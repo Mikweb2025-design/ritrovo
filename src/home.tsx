@@ -5,7 +5,7 @@ import { Showroom } from './hall'
 import { Token } from './token'
 import { isPast } from './homes'
 import { openMinutes } from './logic'
-import { boot, day, n, t, time, when } from './nc'
+import { dueDay, boot, day, n, t, time, when } from './nc'
 import { call } from './room'
 import type { Home as HomeData, HomeRoom } from './types'
 import { Count, Icon, attempt, toast, useNow } from './ui'
@@ -40,10 +40,11 @@ export function HomeView({ home, open, plan, reload, chat, unread }: { home: Hom
 	const first = (boot().name ?? '').split(' ')[0]
 	const h = new Date().getHours()
 	const hello = h < 11 ? t('Good morning, {name}', { name: first }) : h < 18 ? t('Hello, {name}', { name: first }) : t('Good evening, {name}', { name: first })
-	const start = () => attempt(async () => {
+	const going = useRef(false)
+	const start = () => { if (going.current) return; going.current = true; void attempt(async () => {
 		const r = await call('POST', '/rooms', { name: t('Quick call, {time}', { time: time(now) }), kind: 'space', guests: true, lobby: true })
 		open(r.token, true)
-	})
+	}).then(() => { going.current = false }) }
 	if (!home) return <main class="rtv-home"><div class="rtv-wait" aria-label={t('Loading')} /></main>
 	const meetings = home.rooms.filter((r) => r.state === 'open' && r.kind === 'meeting' && (r.live || r.endsAt > now - 300)).sort((a, b) => (a.live ? 0 : a.startsAt) - (b.live ? 0 : b.startsAt))
 	const next = meetings[0]
@@ -70,7 +71,7 @@ export function HomeView({ home, open, plan, reload, chat, unread }: { home: Hom
 			</section>
 			<section class="rtv-side">
 				{saved > 0 && <div class="saved"><strong><Count to={saved} /></strong><p>{n('minute your meetings gave back', 'minutes your meetings gave back', saved)}</p></div>}
-				{home.tasks.length > 0 && <><h3>{t('Tasks for you')}</h3><ul class="tasks">{home.tasks.map((x) => <li key={x.id}><div><b>{x.title}</b><small>{x.room}{x.due ? ` · ${x.due}` : ''}</small></div><button class="rtv-btn s" onClick={() => attempt(async () => { const r = await call('POST', `/tasks/${x.id}`); toast(r.added ? t('Added to your tasks') : t('You have no task list yet. Open the Tasks app once to create one.')); reload() })}>{t('Add')}</button></li>)}</ul></>}
+				{home.tasks.length > 0 && <><h3>{t('Tasks for you')}</h3><ul class="tasks">{home.tasks.map((x) => <li key={x.id}><div><b>{x.title}</b><small>{x.room}{x.due ? ` · ${dueDay(x.due)}` : ''}</small></div><button class="rtv-btn s" onClick={() => attempt(async () => { const r = await call('POST', `/tasks/${x.id}`); toast(r.added ? t('Added to your tasks') : t('You have no task list yet. Open the Tasks app once to create one.')); reload() })}>{t('Add')}</button></li>)}</ul></>}
 			</section></div>
 		</div>
 	</main>

@@ -7,11 +7,15 @@ import { Travel } from './light'
 import { load } from './viewer'
 
 /** Records a voice message. What is seen moving is the voice itself. */
-export function Recorder({ done, close }: { done: (f: File, seconds: number) => void, close: () => void }) {
-	const [sec, setSec] = useState(0), [bars, setBars] = useState<number[]>([])
+const tapes = new Map<string, { file: File, sec: number }>()
+/** Something was being said here when the conversation was left. */
+export const taped = (k: string) => tapes.has(k)
+export function Recorder({ k: key, done, close }: { k: string, done: (f: File, seconds: number) => void, close: () => void }) {
+	const [over, setOver] = useState(() => tapes.get(key) ?? null), [sec, setSec] = useState(over?.sec ?? 0), [bars, setBars] = useState<number[]>([]), thrown = useRef(false)
 	const rec = useRef<MediaRecorder | null>(null), keep = useRef(false), end = useRef(close), send = useRef(done)
 	end.current = close; send.current = done
 	useEffect(() => {
+		if (over) return
 		let off = false, timer = 0, ctx: AudioContext | null = null, mic: MediaStream | null = null
 		navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then((s) => {
 			if (off) { s.getTracks().forEach((x) => x.stop()); return }
@@ -23,7 +27,12 @@ export function Recorder({ done, close }: { done: (f: File, seconds: number) => 
 			r.onstop = () => {
 				s.getTracks().forEach((x) => x.stop())
 				const long = (performance.now() - t0) / 1000
-				if (keep.current && long > 0.6) { const mime = (r.mimeType || 'audio/webm').split(';')[0]; send.current(new File(parts, `${t('Voice message')} ${new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.${mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'}`, { type: mime }), Math.max(1, Math.round(long))) }
+				clearInterval(timer)
+				if (!thrown.current && long > 0.6) { const mime = (r.mimeType || 'audio/webm').split(';')[0]; const file = new File(parts, `${t('Voice message')} ${new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.${mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'}`, { type: mime }), sec = Math.max(1, Math.round(long))
+					if (keep.current) send.current(file, sec)
+					// The microphone went away, or somebody looked into another conversation: what was said is still there.
+					else { tapes.set(key, { file, sec }); if (!off) { setOver({ file, sec }); setSec(sec); toast(t('The recording has ended. Send it or throw it away.')); return } }
+				}
 				end.current()
 			}
 			r.start(1000)
@@ -36,7 +45,10 @@ export function Recorder({ done, close }: { done: (f: File, seconds: number) => 
 		}).catch(() => { toast(t('The microphone could not be used.')); end.current() })
 		return () => { off = true; clearInterval(timer); ctx?.close(); if (rec.current?.state === 'recording') rec.current.stop(); else mic?.getTracks().forEach((x) => x.stop()) }
 	}, [])
-	const stop = (k: boolean) => { keep.current = k; if (rec.current?.state === 'recording') rec.current.stop(); else close() }
+	const stop = (k: boolean) => {
+		if (over) { tapes.delete(key); if (k) done(over.file, over.sec); return close() }
+		keep.current = k; thrown.current = !k; if (rec.current?.state === 'recording') rec.current.stop(); else close()
+	}
 	return <div class="rtv-rec" role="group" aria-label={t('Recording a voice message')}><button type="button" class="rtv-ib" aria-label={t('Throw away')} title={t('Throw away')} onClick={() => stop(false)}><Icon name="trash" /></button><i /><b>{clock(sec)}</b>
 		<span aria-hidden="true">{bars.map((v, i) => <em key={i} style={{ height: `${10 + v * 90}%` }} />)}</span>
 		<button type="button" class="rtv-ib send" aria-label={t('Send the voice message')} title={t('Send the voice message')} onClick={() => stop(true)}><Icon name="send" /></button></div>

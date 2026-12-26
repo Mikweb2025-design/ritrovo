@@ -316,7 +316,7 @@ class MinutesService {
 	private function make(string $uid, string $roomName): Folder {
 		$node = $this->root->getUserFolder($uid);
 		$safe = trim(preg_replace('#[\\\\/:*?"<>|\x00-\x1F]+#u', ' ', $roomName) ?? '', " .");
-		foreach (['Round Table', mb_substr($safe !== '' ? $safe : 'Room', 0, 80)] as $part) {
+		foreach (['Round Table', mb_strcut(mb_substr($safe !== '' ? $safe : 'Room', 0, 80), 0, 240)] as $part) {
 			$next = $node->nodeExists($part) ? $node->get($part) : $node->newFolder($part);
 			if (!$next instanceof Folder) {
 				$next = $node->newFolder($node->getNonExistingName($part));
@@ -331,7 +331,7 @@ class MinutesService {
 		$sent = 0;
 		foreach ($this->rooms->memberIds($room) as $uid) {
 			$user = $this->users->get($uid);
-			$mail = $user?->getEMailAddress();
+			$mail = $user?->isEnabled() ? $user->getEMailAddress() : null; // an account that was switched off gets nothing any more
 			if (!$mail || !$this->mailer->validateMailAddress($mail)) {
 				continue;
 			}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { n, t, when } from './nc'
 import { call as api, call, type RoomConn } from './room'
 import type { Invitee, Person, State } from './types'
-import { Avatar, Icon, attempt, toast } from './ui'
+import { Avatar, Icon, attempt, toast, useCalm } from './ui'
 
 const MAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]{2,}$/
 /** Somebody from outside, from what was typed: an address, or "Some Body <address>". */
@@ -38,6 +38,7 @@ export function PeoplePicker({ value, set, exclude = [], mail }: { value: Person
 		<input ref={input} value={q} placeholder={value.length ? '' : mail ? t('Names, groups or mail addresses') : t('Names or groups')} aria-label={t('Add people')} role="combobox" aria-expanded={open && list.length > 0} aria-controls="rtv-hits" aria-autocomplete="list" aria-activedescendant={open && list[at] ? `rtv-hit-${at}` : undefined}
 			onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => { if (mail && q.includes('@')) take(q); setTimeout(() => setOpen(false), 150) }} onPaste={(e) => { const x = e.clipboardData?.getData('text') ?? ''; if (mail && x.includes('@') && take(x)) e.preventDefault() }} onInput={(e) => { const x = e.currentTarget.value; hurry.current = ''; if (mail && /[,;\s]$/.test(x) && take(x)) return; setQ(x); setOpen(true) }} // phones send no key for the comma
 			onKeyDown={(e) => {
+				if (e.key === 'Escape' && open && list.length) { e.preventDefault(); e.stopPropagation(); setOpen(false); return } // only the list, not the window around it
 				if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setAt(Math.min(at + 1, list.length - 1)) }
 				if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(0, at - 1)) }
 				if (e.key === 'Enter' && typed && !found.length) { e.preventDefault(); take(q); return }
@@ -51,18 +52,19 @@ export function PeoplePicker({ value, set, exclude = [], mail }: { value: Person
 }
 
 function Hands({ g, conn, load }: { g: Invitee, conn: RoomConn, load: () => Promise<unknown> }) {
-	const name = g.name || g.email, lost = g.post === 'failed' && !g.seenAt && !g.reply
+	const again = useRef(false), name = g.name || g.email, lost = g.post === 'failed' && !g.seenAt && !g.reply
 	return <><button class={lost ? 'rtv-btn s go' : 'rtv-ib'} title={t('Copy the link')} aria-label={t('Copy the link for {name}', { name })} onClick={() => attempt(async () => { await navigator.clipboard.writeText(g.link); toast(t('Link copied. It is only for {name}.', { name })) })}><Icon name="link" />{lost && t('Link')}</button>
-		<button class="rtv-ib" title={t('Send the mail again')} aria-label={t('Send the mail to {name} again', { name })} onClick={() => attempt(async () => { const r = await conn.api('POST', `/invited/${g.id}`); await load(); toast(r.unsent ? t('The mail could not be sent. Copy the link and send it yourself.') : t('The invitation is on its way by mail.')) })}><Icon name="again" /></button>
+		<button class="rtv-ib" title={t('Send the mail again')} aria-label={t('Send the mail to {name} again', { name })} onClick={() => { if (again.current) return; again.current = true; void attempt(async () => { const r = await conn.api('POST', `/invited/${g.id}`); await load(); toast(r.unsent ? t('The mail could not be sent. Copy the link and send it yourself.') : t('The invitation is on its way by mail.')) }).then(() => { again.current = false }) }}><Icon name="again" /></button>
 		<button class="rtv-ib" title={t('Take the invitation back')} aria-label={t('Take the invitation of {name} back', { name })} onClick={() => attempt(async () => { await conn.act('DELETE', `/invited/${g.id}`); await load() })}><Icon name="x" /></button></>
 }
 const takes = (g: Invitee) => g.reply === 'yes' || (g.seenAt > 0 && g.reply !== 'no')
 
 export function People({ conn, s }: { conn: RoomConn, s: State }) {
 	const [add, setAdd] = useState<Person[]>([]), [fresh, setFresh] = useState(0)
-	const invite = () => attempt(async () => { const r = await conn.api('POST', '/members', { members: add.map((p) => p.id) }); setAdd([]); setFresh((x) => x + 1); void conn.refresh(); if (r.unsent) toast(n('%n mail could not be sent. Copy the link and send it yourself.', '%n mails could not be sent. Copy the links and send them yourself.', r.unsent)); else if (r.invited) toast(t('The invitation is on its way by mail.')) })
+	const going = useRef(false)
+	const invite = () => { if (going.current) return; going.current = true; const now = add; void attempt(async () => { const r = await conn.api('POST', '/members', { members: now.map((p) => p.id) }); setAdd((l) => l.filter((p) => !now.includes(p))); setFresh((x) => x + 1); void conn.refresh(); if (r.unsent) toast(n('%n mail could not be sent. Copy the link and send it yourself.', '%n mails could not be sent. Copy the links and send them yourself.', r.unsent)); else if (r.invited) toast(t('The invitation is on its way by mail.')) }).then(() => { going.current = false }) }
 	const [list, setList] = useState<Invitee[]>([]), look = conn.moderator && s.room.kind !== 'direct', load = async () => { if (look) await conn.api('GET', '/invited').then(setList).catch(() => {}) }
-	useEffect(() => { void load() }, [conn.token, look, fresh + s.room.rev])
+	useCalm(load, [conn.token, look, fresh], s.room.rev)
 	const here = new Set(conn.sessions.map((x) => x.actor)), open = list.filter((g) => !takes(g))
 	const guests = conn.sessions.filter((x) => !s.outside.some((g) => g.id === x.actor) && (x.actor.startsWith('guest:') || !s.members.some((m) => m.id === x.actor)))
 	const said = (g: { yes: boolean, id: string }) => [t('Guest'), here.has(g.id) ? t('here now') : g.yes ? t('has accepted') : t('was here before')].join(' · ')

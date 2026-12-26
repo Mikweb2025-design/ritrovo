@@ -105,11 +105,9 @@ function Studio({ title, name, hint, call, send, close }: { title: string, name:
 }
 
 /** Under a topic: for whoever can not be there. */
-export function LeaveChair({ conn, p }: { conn: RoomConn, p: Point }) {
-	const [open, setOpen] = useState(false)
-	if (!canFilm()) return null
-	return <><button class="rtv-leave" onClick={() => setOpen(true)}><span class="seat"><Icon name="chair" /></span><span><b>{t('Can’t be there? Let your chair speak')}</b><small>{t('Record up to 90 seconds. It is played when this topic comes up, and the answers come back to you.')}</small></span></button>
-		{open && <Studio title={p.title} name={conn.state?.me.name ?? ''} hint={t('Say what the others should know. It is played when this topic comes up.')} close={() => setOpen(false)} send={async (f) => { await conn.act('POST', `/points/${p.id}/chair`, f); toast(t('Your chair will speak for you.')) }} />}</>
+export function LeaveChair({ film }: { film: () => void }) { return canFilm() ? <button class="rtv-leave" onClick={film}><span class="seat"><Icon name="chair" /></span><span><b>{t('Can’t be there? Let your chair speak')}</b><small>{t('Record up to 90 seconds. It is played when this topic comes up, and the answers come back to you.')}</small></span></button> : null }
+export function ChairStudio({ conn, p, close }: { conn: RoomConn, p: Point, close: () => void }) {
+	return <Studio title={p.title} name={conn.state?.me.name ?? ''} hint={t('Say what the others should know. It is played when this topic comes up.')} close={close} send={async (f) => { await conn.act('POST', `/points/${p.id}/chair`, f); toast(t('Your chair will speak for you.')) }} />
 }
 
 /** One video with what is said in it, for watching alone. */

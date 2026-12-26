@@ -193,7 +193,7 @@ function PollCard({ x, conn }: { x: ReturnType<typeof usePoll>, conn: RoomConn }
 		</div></section>
 }
 
-export function PollAsk({ ask, close }: { ask: (q: string, a: string[], rules: PollRules) => void, close: () => void }) {
+export function PollAsk({ ask, close }: { ask: (q: string, a: string[], rules: PollRules) => boolean, close: () => void }) {
 	const [q, setQ] = useState(''), [a, setA] = useState(['', '']), [many, setMany] = useState(false), [secret, setSecret] = useState(false), [late, setLate] = useState(false), form = useRef<HTMLFormElement>(null)
 	const room = (l: string[]) => { const x = l.map((s) => s.slice(0, 80)); while (x.length > 2 && !x[x.length - 1].trim() && !x[x.length - 2].trim()) x.pop(); while (x.length < 2 || (x.length < 6 && x[x.length - 1].trim())) x.push(''); return x.slice(0, 6) }
 	// Left empty it is a yes or no; the same answer twice counts once.
@@ -215,7 +215,7 @@ export function PollAsk({ ask, close }: { ask: (q: string, a: string[], rules: P
 		if (to) { e.preventDefault(); to.focus() }
 	}
 	return <div class="rtv-round rtv-poll ask" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}><button class="rtv-ib x" aria-label={t('Close')} onClick={close}><Icon name="x" /></button><h3>{t('Poll')}</h3>
-		<form ref={form} onSubmit={(e) => { e.preventDefault(); if (ready) { ask(clip(q, 200), answers, { many, secret, late }); close() } }}>
+		<form ref={form} onSubmit={(e) => { e.preventDefault(); if (!ready) return; if (ask(clip(q, 200), answers, { many, secret, late })) close(); else toast(t('Another poll is running. Ask yours when it has ended.')) }}>
 			<input class="f" ref={focus} value={q} maxLength={200} placeholder={t('Your question')} aria-label={t('Your question')} onKeyDown={next} onPaste={(e) => paste(e, -1)} onInput={(e) => setQ(e.currentTarget.value)} />
 			<div class="list">{a.map((s, i) => <input key={i} class="f" value={s} maxLength={80} placeholder={i > 1 || a.some((y) => y.trim()) ? t('Answer {n}', { n: i + 1 }) : i ? t('No') : t('Yes')} aria-label={t('Answer {n}', { n: i + 1 })} onKeyDown={next} onPaste={(e) => paste(e, i)} onInput={(e) => { const v = e.currentTarget.value; setA((l) => room(l.map((o, k) => (k === i ? v : o)))) }} />)}</div>
 			<div class="how"><Switch on={many} set={setMany} label={t('Several answers possible')} />

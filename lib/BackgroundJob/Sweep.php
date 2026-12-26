@@ -67,6 +67,10 @@ class Sweep extends TimedJob {
 		$this->safely(fn () => $this->protocol->sweep());
 		$this->safely(fn () => $this->speech->tidy());
 		$this->safely(fn () => $this->tapes->sweep());
+		// An account was deleted or switched off: perhaps only its answer was missing.
+		foreach ($this->db->all('rtv_rooms', ['kind' => 'meeting', 'state' => 'open', 'starts_at' => ['>', time()]]) as $room) {
+			$this->safely(fn () => $this->meetings->resettle($room, new \OCA\RoundTable\Service\Actor($room['owner'], $this->rooms->name($room['owner']), $room['owner'], 'owner')));
+		}
 		// Rooms made in the calendar's editor whose event was never saved. One that people used stays.
 		foreach ($this->db->all('rtv_rooms', ['cal_uri' => CalendarService::PENDING, 'active_at' => ['<', time() - 2 * 86400]]) as $room) {
 			$this->safely(function () use ($room): void {

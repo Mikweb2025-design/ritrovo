@@ -82,6 +82,31 @@ export const Switch = ({ on, set, label, hint }: { on: boolean, set: (v: boolean
 	<label class="rtv-sw"><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.currentTarget.checked)} /><i /><span>{label}{hint && <small>{hint}</small>}</span></label>
 )
 
+/** How many steps lie above the list in the history; none when the page began somewhere else. */
+export const deeper = () => { const d = history.state?.depth; return d ? { depth: d + 1 } : {} }
+/** The way back to the list is already on: nothing else may take steps of its own. */
+export const way = { home: false }
+/** On a phone the back button first closes what lies over the page. */
+export function useBack(on: boolean, close: () => void) {
+	const last = useRef(close); last.current = close
+	useEffect(() => {
+		if (!on || !matchMedia('(max-width: 800px)').matches) return
+		const over = Math.random(); let done = false
+		history.pushState({ over, ...deeper() }, '')
+		const f = () => { if (!done && history.state?.over !== over) { done = true; last.current() } }
+		addEventListener('popstate', f)
+		return () => { removeEventListener('popstate', f); if (!done && !way.home && history.state?.over === over) history.back() }
+	}, [on])
+}
+
+/** Asks at once when it is something new, and otherwise at most every few seconds, however often the room changes. */
+export function useCalm(load: () => unknown, now: unknown[], rev: unknown) {
+	const last = useRef(0), f = useRef(load); f.current = load
+	const go = () => { last.current = Date.now(); void f.current() }, first = useRef(true)
+	useEffect(go, now)
+	useEffect(() => { if (first.current) { first.current = false; return } const i = setTimeout(go, Math.max(0, last.current + 5000 - Date.now())); return () => clearTimeout(i) }, [rev])
+}
+
 export function useNow(ms = 1000) {
 	const [, set] = useState(0)
 	useEffect(() => { const i = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(i) }, [ms])

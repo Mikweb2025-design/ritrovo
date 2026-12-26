@@ -9,7 +9,7 @@ import type { Show } from './capable'
 import { Scribe, type Heard } from './scribe'
 import { Sfu } from './sfu'
 import { sizeFor, type Size, type Transport } from './transport'
-import { loadPrefs, savePrefs, capture, audio, hush, ears, meter } from './devices'
+import { loadPrefs, savePrefs, capture, audio, hush, ears, sounding, meter } from './devices'
 export * from './devices'
 
 export interface Flyer { id: number, emoji: string, sid: string }
@@ -86,7 +86,7 @@ export class Call {
 	/** Two people share this device: the language of the one whose turn it is. */
 	tongue = ''
 	/** Sentences are numbered through, also when writing down was off for a while. */
-	private saidUpTo = 0
+	private saidUpTo = Math.floor(Date.now() / 1000) // never the same number twice, also after leaving and coming back
 	private meters = new Map<string, { track: MediaStreamTrack, level: () => number, stop: () => void, dead: () => boolean }>()
 	private direct: (() => void) | null = null
 	private tick = 0
@@ -100,7 +100,7 @@ export class Call {
 		this.seat = this.conn.seat
 		this.mic = tracks.mic; this.cam = tracks.cam; this.dressed(); this.conn.entering = true
 		this.joinedAt = this.conn.now()
-		void this.awake(); document.addEventListener('visibilitychange', this.awake); audio().resume().catch(() => {}); ears(); this.mind('mic'); this.mind('cam')
+		void this.awake(); document.addEventListener('visibilitychange', this.awake); sounding(1); audio().resume().catch(() => {}); ears(); this.answered(); this.mind('mic'); this.mind('cam')
 		await this.link()
 		if (this.ending) return
 		this.conn.onSignal = (f, d) => { if (d?.w) this.whispered(f, d); else if (this.transport) this.transport.signal(f, d); else this.early.push([f, d]) }
@@ -111,6 +111,9 @@ export class Call {
 		this.conn.soon()
 		this.tick = window.setInterval(() => this.listen(), 100)
 	}
+
+	/** Whatever still rings in another window of this browser may stop. */
+	private answered() { try { const c = new BroadcastChannel('roundtable-ring'); c.postMessage(''); c.close() } catch { /* an old browser */ } }
 
 	/** Connects with those in the same group. Called again whenever this window is moved to another one. */
 	private async link(patient = false) {
@@ -127,6 +130,7 @@ export class Call {
 				sfu.onLost = () => { if (this.transport !== sfu) return; sfu.close(); this.transport = null; this.conn.emit(); if (this.seat) return this.again(500 + Math.random() * 2500); this.misses = sfu.proven ? 0 : this.misses + 1; this.rejoin(this.misses) }
 				this.use(sfu)
 			} catch (e) {
+				sfu.close()
 				if (turn !== this.turn) return
 				if (this.seat) { window.setTimeout(() => { if (turn === this.turn && !this.ending) this.link().catch(() => { this.lost(); this.again(4000) }) }, 3000); return } // an audience must not pull the stage off the server
 				if (patient) throw e
@@ -217,7 +221,7 @@ export class Call {
 		// Browser to browser, everybody who watches needs a line of their own.
 		if (this.transport?.kind === 'direct' && !seat && this.conn.cast?.live) here.push(...(this.conn.cast.seats ?? []).map((x) => x.sid))
 		// Oneself is never among the others. Counting that as new made every window ask the server three times a second for the whole call.
-		const fresh = here.some((s) => s !== this.conn.sid && !this.transport?.remotes.has(s))
+		const fresh = !!this.transport && here.some((s) => s !== this.conn.sid && !this.transport?.remotes.has(s))
 		this.transport?.update(here, this.conn.sessions.filter((s) => s.screen && here.includes(s.sid)).map((s) => s.sid))
 		if (fresh) this.conn.hurry = Date.now() + 5000
 		if (fresh && this.transport instanceof Sfu) { const sfu = this.transport; window.setTimeout(() => { if (this.transport === sfu) sfu.announce() }, 1500) }
@@ -571,6 +575,7 @@ export class Call {
 	 */
 	stop(): Promise<void> {
 		if (this.ending) return this.ending
+		sounding(-1)
 		this.hangWhisper(); this.rewind.stop(); document.removeEventListener('visibilitychange', this.awake); void this.lamp?.release().catch(() => {}); this.lamp = null
 		clearInterval(this.tick); this.turns.mic++; this.turns.cam++
 		const rec = this.recorder?.stop().catch((e) => console.error('roundtable: recording', e)), last = this.scribe?.stop()

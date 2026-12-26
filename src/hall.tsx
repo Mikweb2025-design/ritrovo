@@ -29,7 +29,7 @@ export function Hall({ conn, s, picked, pick, people, talk }: { conn: RoomConn, 
 	useEffect(() => { const o = new ResizeObserver(([e]) => setB({ w: e.contentRect.width, h: e.contentRect.height })); o.observe(box.current!); return () => o.disconnect() }, [])
 	const small = b.w < 520, most = 13
 	const R = Math.max(86, Math.min(b.w / (small ? 3.3 : 3.6), b.h / 2.5)), hall = { x: b.w / 2, y: Math.max(R * 1.03, b.h * 0.42), R }
-	const here = new Map(conn.sessions.filter((x) => x.admitted).map((x) => [x.actor, x.inCall]))
+	const here = new Map<string, boolean>(); for (const x of conn.sessions) if (x.admitted) here.set(x.actor, !!here.get(x.actor) || x.inCall) // somebody may be here with two devices
 	const all = [...s.members].sort((a, b) => +(b.id === s.me.id) - +(a.id === s.me.id)).map((m) => ({ id: m.id, name: m.name, out: false })).concat(s.outside.filter((g) => g.id !== s.me.id).map((g) => ({ id: g.id, name: g.name, out: true }))), shown = all.slice(0, most), rest = all.length - shown.length
 	const open = s.points.filter((p) => p.state === 'open'), empty = !s.points.some((p) => p.state === 'open' || p.state === 'active')
 	const invite = rest > 0 || (conn.member && s.room.state === 'open')
