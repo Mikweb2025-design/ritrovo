@@ -290,13 +290,14 @@ export class RoomConn {
 	}
 
 	/** Says something. It stands there at once; the server hears it a moment later. */
-	async say(body: string, replyTo = 0, thread = 0) {
-		const s = this.state!, id = -Date.now() - Math.random(), p: Message = { id, actor: s.me.id, name: s.me.name, kind: 'text', body, meta: null, replyTo, at: Math.floor(this.now()), edited: false, deleted: false, reacts: [], thread, pinned: false, ends: 0, replies: null }
+	async say(body: string, replyTo = 0, thread = 0, more: { quiet?: boolean, seal?: string } = {}): Promise<number> {
+		const s = this.state!, id = -Date.now() - Math.random(), p: Message = { id, actor: s.me.id, name: s.me.name, kind: 'text', body, meta: more.quiet || more.seal ? more : null, replyTo, at: Math.floor(this.now()), edited: false, deleted: false, reacts: [], thread, pinned: false, ends: 0, replies: null }
 		this.pending = [...this.pending, p]
 		this.emit()
+		let got = 0
 		try {
 			// One after the other, so that they arrive in the order they were written.
-			const sent = this.line.then(() => this.api<Message>('POST', '/messages', { body, replyTo, thread }))
+			const sent = this.line.then(() => this.api<Message>('POST', '/messages', { body, replyTo, thread, ...more }))
 			this.line = sent.catch(() => {})
 			const m = await sent.catch(async (e) => {
 				// The line broke. The message may have got there all the same, only the answer did not: look before anybody writes it twice.
@@ -314,7 +315,8 @@ export class RoomConn {
 				}
 				throw e
 			})
-			if (!m) return
+			if (!m) return [...this.keys].find((x) => x[1] === id)?.[0] ?? 0
+			got = m.id
 			if (!this.keys.has(m.id)) this.keys.set(m.id, id)
 			this.pending = this.pending.filter((x) => x.id !== id)
 			this.add([m])
@@ -325,6 +327,7 @@ export class RoomConn {
 		this.lively = Date.now()
 		this.poke()
 		if (thread) this.soon()
+		return got
 	}
 
 	/** Sends files. They stand in the conversation at once and fill up while they travel, one after the other. */
@@ -428,7 +431,8 @@ export class RoomConn {
 	}
 
 	poke: () => void = () => {}
-	private wake = () => { if (!document.hidden) this.fresh() }
+	/** One last word when the window goes away: from then on the phone may ring for this person again. */
+	private wake = () => { if (document.hidden) this.soon(); else this.fresh() }
 	/** Awake again, or on another network: a question from before may never be answered. */
 	private fresh = () => { if (this.asking && Date.now() - this.asking.at > 4000) this.asking.stop.abort(); this.soon() }
 	private reached = false
@@ -458,7 +462,7 @@ export class RoomConn {
 		this.busy = true
 		try {
 			const visible = !document.hidden, read = visible && this.seen && (this.last > this.readTo || this.beats++ % 10 === 0) ? this.last : 0, ask = this.asking = { stop: new AbortController(), at: Date.now() }, dog = setTimeout(() => ask.stop.abort(new ApiError('offline', 0)), 25000)
-			this.live.here = visible
+			this.live.here = visible && this.seen
 			const r = await this.api('POST', '/sync', { after: this.last, inCall: this.inCall, callId: this.inCall ? this.callId : 0, live: this.live, read }, ask.stop.signal).finally(() => { clearTimeout(dog); this.asking = null })
 			const was = this.error
 			this.error = ''

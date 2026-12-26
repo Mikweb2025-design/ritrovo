@@ -4,6 +4,25 @@ import { call, opened, wire } from './room'
 /** The chat as an app of its own: installing it, and being told about messages while it is closed. */
 let ask: any = null
 export const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true
+/**
+ * The installed app begins with the chat, whatever page it was put on the home screen from: older iPhones keep that page and not the one the app names.
+ * Closed by the phone a moment ago, it goes on in the conversation that was open; one step back is the list.
+ */
+export function launch(uid: string): string | null {
+	if (!standalone() || !uid) return null
+	try {
+		if (sessionStorage.getItem('roundtable.begun')) return null
+		sessionStorage.setItem('roundtable.begun', '1')
+		const at = location.pathname.replace(/\/$/, ''), home = new URL(url('/'), location.href).pathname.replace(/\/$/, ''), chat = home + '/chat'
+		if (location.hash || location.search || (at.replace('/index.php', '') !== home.replace('/index.php', '') && at.replace('/index.php', '') !== chat.replace('/index.php', ''))) return null
+		history.replaceState(null, '', url('/chat'))
+		const last = JSON.parse(localStorage.getItem('roundtable.last') ?? 'null')
+		if (last?.uid === uid && /^\w+$/.test(last.token) && Date.now() - last.at < 30 * 60000) { history.pushState(null, '', url(`/chat/${last.token}`)); return last.token }
+		return ''
+	} catch { return null /* a private window */ }
+}
+/** Which conversation is open, for the next start. */
+export const lastOpen = (uid: string, token: string) => { if (standalone()) try { token ? localStorage.setItem('roundtable.last', JSON.stringify({ uid, token, at: Date.now() })) : localStorage.removeItem('roundtable.last') } catch { /* a private window */ } }
 /** iPads call themselves Macs, but no Mac has a touch screen. */
 export const phone = (): 'ios' | 'android' | '' => (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : '')
 export const installable = () => !!ask && !standalone()

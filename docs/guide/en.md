@@ -1,6 +1,6 @@
 # Round Table: the guide
 
-Round Table brings you together at one table in Nextcloud: with video calls, chat and small rituals that make a meeting easier. This guide explains every function step by step. You do not have to read it all: pick what you need right now. It is for version 0.29.0.
+Round Table brings you together at one table in Nextcloud: with video calls, chat and small rituals that make a meeting easier. This guide explains every function step by step. You do not have to read it all: pick what you need right now. It is for version 0.30.0.
 
 ## Contents
 
@@ -10,7 +10,7 @@ Round Table brings you together at one table in Nextcloud: with video calls, cha
 - **This meeting**: [The menu “This meeting”](#menu_meeting) · [Write it down](#note) · [Map of the realm](#realm) · [Topics and time](#topics) · [Goal of the meeting](#grail) · [Seal it together](#seal) · [Recording](#record) · [Transcript](#transcript) · [Lanterns](#lanterns) · [Leaving and ending](#end)
 - **After the meeting**: [Meeting notes](#notes) · [The herald](#herald) · [Watching it again](#replay) · [Poster](#poster)
 - **When you cannot be there**: [The chair that speaks](#chair) · [Call me when it is time](#callme) · [Settling topics beforehand](#early)
-- **Chat**: [The chat](#chat) · [New conversation or group](#newgroup) · [Ask everybody](#ask) · [Voice messages](#voice) · [Sending photos and files](#files) · [Reading documents](#documents) · [Working with messages](#messages) · [The chat on your phone](#chatphone)
+- **Chat**: [The chat](#chat) · [New conversation or group](#newgroup) · [Ask everybody](#ask) · [List for everybody](#tick) · [Seals of wax](#seals) · [Writing faster and nicer](#writing) · [Voice messages](#voice) · [Sending photos and files](#files) · [Reading documents](#documents) · [Working with messages](#messages) · [The chat on your phone](#chatphone)
 - **Livestream**: [Livestream](#stream)
 - **Calendar**: [A video call in the calendar](#calendar)
 - **For administrators**: [Connections](#connections) · [AI services](#ai) · [Installing on Android and iPhone](#phones)
@@ -1105,6 +1105,7 @@ Here you write to each other between meetings: with one person, in groups or in 
 - Behind the plus you also find **Send later**, as soon as you have written something.
 - Under **Details** you set what you are told about, and choose a background for yourself.
 - There, moderators can let messages disappear after a day, a week or a month.
+- Many conversations? The three dots beside one put it **into a folder**, only for you.
 
 <a id="newgroup"></a>
 
@@ -1149,6 +1150,69 @@ A question with ready answers, right in the chat. Everybody answers with one cli
 - Everybody sees who answered what.
 - Questions waiting for you are collected under **To answer**.
 - Only members can answer.
+
+<a id="tick"></a>
+
+### List for everybody
+
+What is left to do? A list right in the chat that everybody ticks off together.
+
+![List for everybody](en/tick.jpg)
+
+**How to**
+
+1. Click the plus in the chat and then **List for everybody**.
+2. Write what it is for and what is on it. **Enter** makes the next line.
+3. Click **Send the list**.
+4. Whoever has done something ticks it off. Everybody sees at once who it was.
+5. Something is missing? Write it at the bottom of the list.
+
+**Good to know**
+
+- Several pasted lines become several things to do.
+- If you have already typed the list as a message, **List for everybody** takes it over.
+- Only members can tick and add.
+
+<a id="seals"></a>
+
+### Seals of wax
+
+Agreed, thank you, on my way: twelve seals say with one click what you often say.
+
+![Seals of wax](en/seals.jpg)
+
+**How to**
+
+1. Click the plus in the chat and then **Seal of wax**.
+2. Choose a seal. It is pressed into the conversation at once.
+
+**Good to know**
+
+- Choose **Reply** first and the seal answers a message.
+- The plus shows the seals as long as you have not written anything yet.
+
+<a id="writing"></a>
+
+### Writing faster and nicer
+
+Take it back, send without a sound, ready phrases and answers from the AI.
+
+![Writing faster and nicer](en/writing.jpg)
+
+**How to**
+
+1. Sent by mistake? Click **Take it back** right afterwards. The message disappears without a trace and the text is back in the field.
+2. It is late? Write, click the plus and then **Send without a sound**. Nobody’s phone rings.
+3. Keep a sentence you often need with **Keep as a phrase** in the plus. With **/** at the beginning you find it again.
+4. If the field is empty, **Suggest an answer** in the plus makes three suggestions. One of them lands in the field; sending is up to you.
+5. Select text in the field and a small bar makes it bold, slanted or a list.
+
+**Good to know**
+
+- Taking back only works right after sending. Later you can delete the message.
+- Suggestions need an AI service. The latest messages only go there when you click.
+- Only you see your phrases.
+- On a phone **Enter** makes a new line; the arrow sends.
 
 <a id="voice"></a>
 
@@ -1237,6 +1301,7 @@ Reply, react, translate, remember: every message has small buttons of its own.
 - Translating needs an AI service.
 - In a conversation between two people, **Keep it as a decision** does not exist.
 - If you missed a lot, **What did I miss?** sums up the new messages. That needs an AI service too.
+- If a message was changed, a click on **edited** shows what it said before. Deleting it deletes that too.
 
 <a id="chatphone"></a>
 
@@ -1257,6 +1322,7 @@ On a phone you use the chat with your finger, the way you know it from other mes
 
 - On Android, the installed app also shows up when you share something from another app.
 - How to install the app is explained under “Installing on Android and iPhone”.
+- The installed app begins with the chat. If you had a conversation open a moment ago, it goes on there.
 
 ## Livestream
 

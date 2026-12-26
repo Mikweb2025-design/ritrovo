@@ -1888,7 +1888,8 @@
 						"good": [
 							"Hinter dem Plus liegt auch **Später senden**, sobald du etwas geschrieben hast.",
 							"Unter **Details** stellst du ein, worüber du benachrichtigt wirst, und wählst einen Hintergrund für dich.",
-							"Moderatoren können dort Nachrichten nach einem Tag, einer Woche oder einem Monat verschwinden lassen."
+							"Moderatoren können dort Nachrichten nach einem Tag, einer Woche oder einem Monat verschwinden lassen.",
+							"Viele Unterhaltungen? Mit den drei Punkten daneben legst du sie **In einen Ordner**, nur für dich."
 						]
 					},
 					"en": {
@@ -1904,7 +1905,8 @@
 						"good": [
 							"Behind the plus you also find **Send later**, as soon as you have written something.",
 							"Under **Details** you set what you are told about, and choose a background for yourself.",
-							"There, moderators can let messages disappear after a day, a week or a month."
+							"There, moderators can let messages disappear after a day, a week or a month.",
+							"Many conversations? The three dots beside one put it **into a folder**, only for you."
 						]
 					},
 					"pics": [
@@ -1985,6 +1987,114 @@
 					},
 					"pics": [
 						"ask"
+					]
+				},
+				{
+					"id": "tick",
+					"de": {
+						"title": "Liste für alle",
+						"what": "Was ist noch zu tun? Eine Liste mitten im Chat, die alle gemeinsam abhaken.",
+						"how": [
+							"Klicke im Chat auf das Plus und dann auf **Liste für alle**.",
+							"Schreib, wofür sie ist, und was darauf steht. **Enter** macht die nächste Zeile.",
+							"Klicke auf **Liste senden**.",
+							"Wer etwas erledigt hat, hakt es ab. Alle sehen sofort, wer es war.",
+							"Fehlt etwas? Schreib es unten in die Liste."
+						],
+						"good": [
+							"Mehrere eingefügte Zeilen werden zu mehreren Punkten.",
+							"Hast du die Liste schon als Nachricht getippt, übernimmt **Liste für alle** sie.",
+							"Abhaken und ergänzen können nur Mitglieder."
+						]
+					},
+					"en": {
+						"title": "List for everybody",
+						"what": "What is left to do? A list right in the chat that everybody ticks off together.",
+						"how": [
+							"Click the plus in the chat and then **List for everybody**.",
+							"Write what it is for and what is on it. **Enter** makes the next line.",
+							"Click **Send the list**.",
+							"Whoever has done something ticks it off. Everybody sees at once who it was.",
+							"Something is missing? Write it at the bottom of the list."
+						],
+						"good": [
+							"Several pasted lines become several things to do.",
+							"If you have already typed the list as a message, **List for everybody** takes it over.",
+							"Only members can tick and add."
+						]
+					},
+					"pics": [
+						"tick"
+					]
+				},
+				{
+					"id": "seals",
+					"de": {
+						"title": "Wachssiegel",
+						"what": "Abgemacht, danke, bin unterwegs: zwölf Siegel sagen mit einem Klick, was du oft sagst.",
+						"how": [
+							"Klicke im Chat auf das Plus und dann auf **Wachssiegel**.",
+							"Wähle ein Siegel. Es wird gleich in die Unterhaltung gedrückt."
+						],
+						"good": [
+							"Mit **Antworten** vorher wird das Siegel zur Antwort auf eine Nachricht.",
+							"Das Plus zeigt die Siegel, solange du noch nichts geschrieben hast."
+						]
+					},
+					"en": {
+						"title": "Seals of wax",
+						"what": "Agreed, thank you, on my way: twelve seals say with one click what you often say.",
+						"how": [
+							"Click the plus in the chat and then **Seal of wax**.",
+							"Choose a seal. It is pressed into the conversation at once."
+						],
+						"good": [
+							"Choose **Reply** first and the seal answers a message.",
+							"The plus shows the seals as long as you have not written anything yet."
+						]
+					},
+					"pics": [
+						"seals"
+					]
+				},
+				{
+					"id": "writing",
+					"de": {
+						"title": "Schneller und schöner schreiben",
+						"what": "Zurücknehmen, lautlos senden, fertige Sätze und Antworten von der KI.",
+						"how": [
+							"Falsch gesendet? Klicke gleich danach auf **Zurücknehmen**. Die Nachricht verschwindet spurlos, und der Text steht wieder im Feld.",
+							"Es ist spät? Schreib, klicke auf das Plus und dann auf **Lautlos senden**. Niemandes Handy klingelt.",
+							"Einen Satz, den du oft brauchst, hebst du über das Plus mit **Als Satz merken** auf. Mit **/** am Anfang findest du ihn wieder.",
+							"Ist das Feld leer, macht **Antwort vorschlagen** im Plus drei Vorschläge. Einer landet im Feld, senden musst du selbst.",
+							"Markiere Text im Feld, und eine kleine Leiste macht ihn fett, kursiv oder zur Liste."
+						],
+						"good": [
+							"Zurücknehmen geht nur direkt nach dem Senden. Danach kannst du die Nachricht löschen.",
+							"Der Vorschlag braucht einen KI-Dienst. Die letzten Nachrichten gehen nur dann dorthin, wenn du darauf klickst.",
+							"Deine Sätze siehst nur du.",
+							"Auf dem Handy macht **Enter** eine neue Zeile; gesendet wird mit dem Pfeil."
+						]
+					},
+					"en": {
+						"title": "Writing faster and nicer",
+						"what": "Take it back, send without a sound, ready phrases and answers from the AI.",
+						"how": [
+							"Sent by mistake? Click **Take it back** right afterwards. The message disappears without a trace and the text is back in the field.",
+							"It is late? Write, click the plus and then **Send without a sound**. Nobody’s phone rings.",
+							"Keep a sentence you often need with **Keep as a phrase** in the plus. With **/** at the beginning you find it again.",
+							"If the field is empty, **Suggest an answer** in the plus makes three suggestions. One of them lands in the field; sending is up to you.",
+							"Select text in the field and a small bar makes it bold, slanted or a list."
+						],
+						"good": [
+							"Taking back only works right after sending. Later you can delete the message.",
+							"Suggestions need an AI service. The latest messages only go there when you click.",
+							"Only you see your phrases.",
+							"On a phone **Enter** makes a new line; the arrow sends."
+						]
+					},
+					"pics": [
+						"writing"
 					]
 				},
 				{
@@ -2115,7 +2225,8 @@
 						"good": [
 							"Übersetzen braucht einen KI-Dienst.",
 							"Im Gespräch zu zweit gibt es **Als Entscheidung festhalten** nicht.",
-							"Hast du viel verpasst, fasst **Was habe ich verpasst?** die neuen Nachrichten zusammen. Auch das braucht einen KI-Dienst."
+							"Hast du viel verpasst, fasst **Was habe ich verpasst?** die neuen Nachrichten zusammen. Auch das braucht einen KI-Dienst.",
+							"Wurde eine Nachricht geändert, zeigt ein Klick auf **bearbeitet**, was vorher dort stand. Wer sie löscht, löscht auch das."
 						]
 					},
 					"en": {
@@ -2132,7 +2243,8 @@
 						"good": [
 							"Translating needs an AI service.",
 							"In a conversation between two people, **Keep it as a decision** does not exist.",
-							"If you missed a lot, **What did I miss?** sums up the new messages. That needs an AI service too."
+							"If you missed a lot, **What did I miss?** sums up the new messages. That needs an AI service too.",
+							"If a message was changed, a click on **edited** shows what it said before. Deleting it deletes that too."
 						]
 					},
 					"pics": [
@@ -2153,7 +2265,8 @@
 						],
 						"good": [
 							"Auf Android taucht die installierte App auch auf, wenn du in einer anderen App etwas teilst.",
-							"Wie du die App installierst, steht unter „Auf Android und iPhone installieren“."
+							"Wie du die App installierst, steht unter „Auf Android und iPhone installieren“.",
+							"Die installierte App beginnt mit dem Chat. Hattest du gerade noch eine Unterhaltung offen, macht sie dort weiter."
 						]
 					},
 					"en": {
@@ -2168,7 +2281,8 @@
 						],
 						"good": [
 							"On Android, the installed app also shows up when you share something from another app.",
-							"How to install the app is explained under “Installing on Android and iPhone”."
+							"How to install the app is explained under “Installing on Android and iPhone”.",
+							"The installed app begins with the chat. If you had a conversation open a moment ago, it goes on there."
 						]
 					},
 					"pics": [

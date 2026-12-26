@@ -48,6 +48,7 @@ Rooms, chat and video calls for Nextcloud, built around one idea: **the best mee
 - **The horn.** Call in somebody who is missing and say why. They answer “in 2 minutes”, and everybody sees the countdown.
 - **Anybody can come.** Write a mail address wherever you choose people. They get a link of their own that lets them straight in, without an account.
 - **A chat for the hand and the ear.** Swipe to answer, hold for everything else. Read a voice message when you can not listen, search inside a conversation, select several messages at once, see where a link leads before you go there, and give each conversation its own background.
+- **A chat that gets things done.** Lists everybody ticks off together, seals of wax for what one often says, take a message back right after sending, send without a sound, your own phrases with `/`, folders, and three suggested answers when you ask the AI for them.
 - **Ask everybody, chase nobody.** A question in the chat that is answered with one touch. You see who is missing, and the app reminds them for you.
 - **The herald.** After the meeting everybody gets a scroll of their own, with or without an account: what was decided and what they promised. They answer, put their hand on the wax, and you see who has read it.
 - **The mirror.** Do you all mean the same? Everybody writes unseen what was agreed. The mirror breaks where your versions differ, and grows together when you have cleared it up.

@@ -428,17 +428,20 @@ class RoomController extends Base {
 	#[PublicPage]
 	#[AnonRateLimit(limit: 60, period: 60)]
 	#[UserRateLimit(limit: 120, period: 60)]
-	public function message(string $token, string $body = '', int $replyTo = 0, int $thread = 0): JSONResponse {
-		return $this->answer(function () use ($token, $body, $replyTo, $thread): array {
+	public function message(string $token, string $body = '', int $replyTo = 0, int $thread = 0, bool $quiet = false, string $seal = ''): JSONResponse {
+		return $this->answer(function () use ($token, $body, $replyTo, $thread, $quiet, $seal): array {
 			[$room, $me] = $this->access->enter($token);
-			$body = RoomService::clean($body, 8000);
+			if (mb_strlen($body) > 8000) {
+				throw new Refused('long_message', 413);
+			}
+			$body = $seal !== '' ? (ChatService::SEALS[$seal] ?? '') : RoomService::clean($body, 8000);
 			if ($body === '') {
 				throw new Refused('empty', 400);
 			}
 			if ($replyTo > 0) {
 				$this->access->owned('rtv_messages', $replyTo, $room);
 			}
-			$id = $this->chat->say($room, $me, 'text', $body, [], $replyTo, $thread);
+			$id = $this->chat->say($room, $me, 'text', $body, ($seal !== '' ? ['seal' => $seal] : []) + ($quiet && $me->isMember() ? ['quiet' => true] : []), $replyTo, $thread);
 			return $this->rooms->views([$this->db->one('rtv_messages', ['id' => $id])])[0];
 		});
 	}
@@ -448,11 +451,22 @@ class RoomController extends Base {
 		return $this->answer(function () use ($token, $id, $body): void {
 			[$room, $me] = $this->access->enter($token);
 			$m = $this->access->owned('rtv_messages', $id, $room);
+			if (mb_strlen($body) > 8000) {
+				throw new Refused('long_message', 413);
+			}
 			$body = RoomService::clean($body, 8000);
-			if ($m['actor'] !== $me->id || $m['kind'] !== 'text' || $m['deleted'] || $body === '' || array_intersect_key(json_decode($m['meta'], true) ?: [], ['ask' => 1, 'well' => 1]) !== []) { // nobody's answer may stand under another question
+			if ($m['actor'] !== $me->id || $m['kind'] !== 'text' || $m['deleted'] || $body === '' || array_intersect_key(json_decode($m['meta'], true) ?: [], ['ask' => 1, 'well' => 1, 'list' => 1, 'seal' => 1]) !== []) { // nobody's answer may stand under another question
 				throw new Refused('not_yours');
 			}
-			$this->db->update('rtv_messages', ['body' => $body, 'edited_at' => time()], ['id' => $id]);
+			if ($body === $m['body']) {
+				return;
+			}
+			// A slip put right within a minute is nobody's business. After that the others may have read it already.
+			$was = json_decode((string)($m['was'] ?? ''), true) ?: [];
+			if ($m['created_at'] < time() - 60) {
+				$was = array_slice([...$was, ['at' => $m['edited_at'] ?: $m['created_at'], 'body' => $m['body']]], -10);
+			}
+			$this->db->update('rtv_messages', ['body' => $body, 'edited_at' => time(), 'was' => $was ? json_encode($was, JSON_THROW_ON_ERROR) : null], ['id' => $id]);
 			$this->db->touch($id);
 			$this->db->bump($room['id']);
 		});
@@ -467,7 +481,7 @@ class RoomController extends Base {
 			if (($m['actor'] !== $me->id && (!$me->isModerator() || $room['kind'] === 'direct')) || $m['kind'] === 'system') {
 				throw new Refused('not_yours');
 			}
-			$this->db->update('rtv_messages', ['body' => '', 'meta' => '', 'deleted' => 1, 'wants' => 0], ['id' => $id]);
+			$this->db->update('rtv_messages', ['body' => '', 'meta' => '', 'was' => null, 'deleted' => 1, 'wants' => 0], ['id' => $id]);
 			$this->db->update('rtv_messages', ['pinned' => 0], ['id' => $id]);
 			$this->db->touch($m['thread_id'] ?: $id);
 			$this->db->delete('rtv_reacts', ['message_id' => $id]);
@@ -476,8 +490,8 @@ class RoomController extends Base {
 			$this->db->delete('rtv_later', ['message_id' => $id]);
 			$this->notifier->withdraw($room, 'nudge', (string)$id);
 			$this->notifier->withdraw($room, 'well', (string)$id);
-			$this->notifier->withdraw($room, 'chat');
-			$this->db->bump($room['id']);
+			$this->chat->revive($room, $m);
+			$this->db->bump($room['id']); // a note about this message vanishes by itself, one about another stays
 		});
 	}
 
@@ -500,13 +514,13 @@ class RoomController extends Base {
 
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 120, period: 60)]
-	public function shareFile(string $token, int $fileId = 0, int $callId = 0, int $from = 0, int $thread = 0, string $album = '', int $n = 0): JSONResponse {
-		return $this->answer(function () use ($token, $fileId, $callId, $from, $thread, $album, $n): void {
+	public function shareFile(string $token, int $fileId = 0, int $callId = 0, int $from = 0, int $thread = 0, string $album = '', int $n = 0, int $replyTo = 0): JSONResponse {
+		return $this->answer(function () use ($token, $fileId, $callId, $from, $thread, $album, $n, $replyTo): void {
 			[$room, $me] = $this->access->member($token);
 			$f = $this->files->find($me->uid, $fileId);
 			// A recording knows its call and its first second, so that words and pictures find each other again.
 			$rec = $callId > 0 && $this->db->one('rtv_calls', ['id' => $callId, 'room_id' => $room['id']]) !== null ? ['call' => $callId, 'from' => $from] : [];
-			$this->chat->say($room, $me, 'file', $f->getName(), $this->files->meta($me->uid, $f) + $rec + self::album($album, $n), 0, $thread);
+			$this->chat->say($room, $me, 'file', $f->getName(), $this->files->meta($me->uid, $f) + $rec + self::album($album, $n), $replyTo > 0 ? $this->access->owned('rtv_messages', $replyTo, $room)['id'] : 0, $thread);
 		});
 	}
 

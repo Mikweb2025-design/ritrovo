@@ -4,7 +4,8 @@ import { hueOf, initials } from './logic'
 import { n, root, t } from './nc'
 
 /** As ref: puts the cursor there when the element appears. The attribute autofocus only works once per page. */
-export const focus = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
+/** Where the cursor belongs when this appears; a window looks for the mark once it is open, before that nothing in it can be focused. */
+export const focus = (el: HTMLElement | null) => { if (el) { el.dataset.first = ''; el.focus({ preventScroll: true }) } }
 
 const paths: Record<string, string> = {
 	mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
@@ -59,9 +60,11 @@ export const Avatar = ({ id, name, size = 32 }: { id: string, name: string, size
 export function Modal({ title, onClose, children, wide }: { title: string, onClose: () => void, children: ComponentChildren, wide?: boolean }) {
 	const ref = useRef<HTMLDialogElement>(null), last = useRef(onClose)
 	last.current = onClose
-	useEffect(() => {
+	// Before anything else: opened a moment later, it would take the cursor out of a field somebody already types in and put it on the cross.
+	useLayoutEffect(() => {
 		const d = ref.current!
 		if (!d.open) d.showModal()
+		d.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true })
 		// Nextcloud listens to Escape as well and keeps the browser from closing the dialog.
 		const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && [...document.querySelectorAll('dialog.rtv-modal[open]')].pop() === d) { e.preventDefault(); last.current() } }
 		window.addEventListener('keydown', esc)
@@ -107,6 +110,9 @@ export function Toasts() {
 const messages: Record<string, () => string> = {
 	signed_out: () => t('You were signed out. Please load the page again.'), offline: () => t('No connection. Trying again …'), bad_password: () => t('That password is not right.'), not_found: () => t('This room does not exist or is closed to you.'),
 	full: () => t('The room is full.'), between_two: () => t('This conversation belongs to two people. Start a group for more.'), bad_time: () => t('This time is already over.'), bad_address: () => t('This is not a web address.'), moderators_only: () => t('Only moderators can do that.'), round_running: () => t('A silent round is already running.'), file_gone: () => t('This file can not be opened any more. It may have been moved or deleted.'),
+	long_message: () => t('This message is too long. Split it, or send it as a file.'), gone_by_then: () => t('This message will have disappeared by then. Choose an earlier time.'), sent_already: () => t('It has just been sent.'),
+	long_line: () => t('One of the lines is too long. 200 characters fit into each.'),
+	undo_late: () => t('It is too late to take this back. You can still delete it.'), list_full: () => t('The list is full.'),
 	audience: () => t('This is only open to the people on stage.'), not_live: () => t('The livestream has not begun yet.'), chairs_full: () => t('There is no room for another video here. Take one back first.'), asks_wait: () => t('Three of your questions are still waiting. Give the hosts a moment.'), groups_running: () => t('First bring the groups back.'), cast_on: () => t('Groups do not work in a livestream.'),
 	no_ai: () => t('The AI gave no answer. Try again in a moment.'), nothing_said: () => t('Nothing was said or written down yet.'), no_translation: () => t('This can not be translated right now.'),
 	raven_what: () => t('Tell your raven what to listen for.'), horn_rest: () => t('The horn has just been blown for them. Give them a minute.'), sealed: () => t('This decision is sealed. Only a moderator can delete it.'), alone: () => t('A seal needs at least two people at the table.'), seal_running: () => t('Another decision is being sealed right now.'),

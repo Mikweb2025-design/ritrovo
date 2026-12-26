@@ -49,6 +49,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if task.startswith("You judge whether an answer"):
             ok = any(w in text.split("Answer:")[1].lower() for w in ("tent", "sponsor", "letter")); t = json.dumps({"holds": ok, "reply": "That takes the weight off." if ok else "That does not say who does it, or by when."})
             if "Garbled" in text.split("Answer:")[1]: t = "hm, well"
+        if task.startswith("ME is"):
+            t = "1. Yes, I bring the ladder.\n- \"Not this week, sorry.\"\nWhich ladder do you mean?"
+            print("suggest", "ME:" in text, len(text), flush=True)
         if task.startswith("You judge how close"):
             said = text.split("Said:")[1].lower(); n = sum(w in said for w in ("date", "place", "budget"))
             t = json.dumps({"fill": round(n * 100 / 3), "left": "" if n > 2 else "The budget is still open." if n else "Date, place and budget are open."})

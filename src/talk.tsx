@@ -1,3 +1,4 @@
+import { ListCard, SEALS, SealCard } from './sealed'
 import { Fragment, type ComponentChildren } from 'preact'
 import { memo } from 'preact/compat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -24,6 +25,8 @@ export const go = (token: string, call = false, chat = false) => window.dispatch
 const ROOM = /\/apps\/roundtable\/r\/([A-Za-z0-9]{8,24})/
 
 /** While the minutes are being set the length changes many times. Only the last of such a run is worth a line. */
+/** Taken back right after it was sent: not even a trace of it is left. */
+const gone = (m: Message) => m.kind === 'system' && m.deleted
 function lengthAgain(all: Message[], i: number) {
 	if (all[i].kind !== 'system' || all[i].body !== 'reshaped') return false
 	for (let k = i + 1; k < all.length && all[k].kind === 'system'; k++) if (all[k].body === 'reshaped') return true
@@ -61,29 +64,31 @@ export function Shown({ m, conn, names, other, album, changed }: { m: Message, c
 	if (m.deleted) return <p class="del">{t('Deleted message')}</p>
 	if (m.kind === 'file') return m.meta?.voice ? <Voice m={m} conn={conn} /> : isPic(m) ? <Pics list={album ?? [m]} conn={conn} /> : <FileCard m={m} conn={conn} />
 	if (m.meta?.well) return <WellCard m={m} conn={conn} names={names} changed={changed} />
+	if (m.meta?.list) return <ListCard m={m} conn={conn} changed={changed} />
+	if (m.meta?.seal) return <SealCard m={m} conn={conn} />
 	if (m.meta?.ask) return <AskCard m={m} conn={conn} names={names} changed={changed} />
 	const link = m.meta?.meet?.token ?? m.body.match(ROOM)?.[1], only = !!link && !/\s/.test(m.body.trim())
-	return <>{!only && <div class={'txt' + (large(m.body) ? ' large' : '')} dir="auto"><Rich text={m.body} names={names} />{m.edited && <small> {t('edited')}</small>}</div>}
+	return <>{!only && <div class={'txt' + (large(m.body) ? ' large' : '')} dir="auto"><Rich text={m.body} names={names} />{m.edited && (m.was && conn.member ? <button class="ed" title={t('What it said before')} onClick={() => dispatchEvent(new CustomEvent('rtv-was', { detail: m }))}>{t('edited')}</button> : <small> {t('edited')}</small>)}</div>}
 		{other && <div class="txt other" dir="auto"><Icon name="lang" /><Rich text={other} names={names} /></div>}
 		{link && <MeetCard token={link} name={m.meta?.meet?.name ?? ''} at={m.meta?.meet?.at ?? 0} />}
 		{conn.member && m.id > 0 && m.body.match(FOREIGN)?.some((x) => !ROOM.test(x)) && <LinkCard key={m.id + m.body} m={m} conn={conn} />}</>
 }
 
 export interface Act { icon: string, label: string, run: () => unknown, bad?: boolean }
-export function Menu({ acts, close }: { acts: (Act | false | null | undefined)[], close: () => void }) {
+export function Menu({ acts, close, tiles }: { acts: (Act | false | null | undefined)[], close: () => void, tiles?: boolean }) {
 	const box = useRef<HTMLDivElement>(null)
 	const [up, setUp] = useState(false)
 	useLayoutEffect(() => { const b = box.current!; setUp(roomFor(b)); b.querySelector('button')?.focus({ preventScroll: true }) }, [])
 	useEffect(() => {
 		const key = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') { e.stopPropagation(); close() }
-			const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]
-			if (d) { e.preventDefault(); const l = [...box.current!.querySelectorAll('button')]; l[(l.indexOf(document.activeElement as HTMLButtonElement) + d + l.length) % l.length].focus() }
+			const d = { ArrowDown: tiles ? 3 : 1, ArrowUp: tiles ? -3 : -1, ArrowRight: tiles ? 1 : 0, ArrowLeft: tiles ? -1 : 0 }[e.key]
+			if (d) { e.preventDefault(); const l = [...box.current!.querySelectorAll('button')]; l[(l.indexOf(document.activeElement as HTMLButtonElement) + d + l.length * 3) % l.length].focus() }
 		}, down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close() }
 		document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', down, true)
 		return () => { document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', down, true) }
 	}, [])
-	return <div class={'rtv-menu' + (up ? ' up' : '')} role="menu" ref={box}>{acts.map((a) => a && <button type="button" role="menuitem" key={a.label} class={a.bad ? 'bad' : ''} onClick={() => { close(); a.run() }}><Icon name={a.icon} />{a.label}</button>)}</div>
+	return <div class={'rtv-menu' + (up ? ' up' : '') + (tiles ? ' tiles' : '')} role="menu" ref={box}>{acts.map((a) => a && <button type="button" role="menuitem" key={a.label} class={a.bad ? 'bad' : ''} onClick={() => { close(); a.run() }}><Icon name={a.icon} />{a.label}</button>)}</div>
 }
 
 /** Passes something on to another conversation. */
@@ -100,6 +105,11 @@ export function Forward({ m, album, conn, close, done = close }: { m: Message, a
 	return <Modal title={t('Forward to')} onClose={close}><div class="rtv-picker"><input type="search" ref={focus as any} value={q} placeholder={t('Find a conversation')} aria-label={t('Find a conversation')} onInput={(e) => setQ(e.currentTarget.value)} />
 		{!list ? <div class="rtv-wait" /> : <ul>{list.filter((c) => c.token !== conn.token && c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 40).map((c) => <li key={c.token}><button onClick={() => go(c)}><Avatar id={c.with} name={c.name} size={30} /><span>{c.name}</span></button></li>)}</ul>}</div></Modal>
 }
+
+/** Only words, which their author may still change. */
+const words = (m: Message) => !m.meta || Object.keys(m.meta).every((k) => k === 'quiet' || k === 'forwarded')
+const phrases = () => api<string[]>('GET', '/phrases')
+const keepPhrases = (what: { add?: string, drop?: string }) => api<string[]>('PUT', '/phrases', what)
 
 /** What everybody answers with one touch. */
 function AskForm({ conn, thread, first, close, done }: { conn: RoomConn, thread: number, first: string, close: () => void, done: () => void }) {
@@ -152,7 +162,7 @@ export const draft = (k: string, v?: string) => { try { const id = 'roundtable.d
 
 function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take }: { take?: { current: (f: Iterable<File> | null | undefined) => void }, conn: RoomConn, s: State, thread?: number, reply?: Message | null, setReply?: (m: Message | null) => void, edit: Message | null, setEdit: (m: Message | null) => void, sent: () => void }) {
 	const key = `${conn.token}.${thread}`
-	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files' | 'ask' | 'well'>(''), [busy, setBusy] = useState(0)
+	const [text, set] = useState(() => draft(key)), [pop, setPop] = useState<'' | 'plus' | 'emoji' | 'voice' | 'later' | 'files' | 'ask' | 'well' | 'list' | 'seal'>(''), [busy, setBusy] = useState(0)
 	const ta = useRef<HTMLTextAreaElement>(null), up = useRef<HTMLInputElement>(null), pics = useRef<HTMLInputElement>(null), snap = useRef<HTMLInputElement>(null)
 	const tray = useTray(), full = tray.items.length > 0, [original, setOriginal] = useState(false), [packing, setPacking] = useState(false)
 	const put = (f: Iterable<File> | null | undefined) => { if (conn.member) { tray.add(f); ta.current?.focus({ preventScroll: true }) } }
@@ -180,70 +190,116 @@ function Write({ conn, s, thread = 0, reply, setReply, edit, setEdit, sent, take
 		if (!e) set(all)
 		if (to && !now.current.reply) setReply?.(to)
 	}
+	/** What was just sent can be taken back for a moment. */
+	const [last, setLast] = useState<{ id: number, body: string, to: Message | null } | null>(null)
+	useEffect(() => { if (!last) return; const i = setTimeout(() => setLast(null), 9000); return () => clearTimeout(i) }, [last])
+	const undo = async () => { const l = last!; setLast(null); if (await attempt(() => conn.act('POST', `/messages/${l.id}/undo`))) { back(l.body, l.to); ta.current?.focus() } }
+	const speak = async (body: string, to: Message | null, more: { quiet?: boolean, seal?: string } = {}) => {
+		setSome(false)
+		setLast(null)
+		let id = 0
+		const ok = await attempt(async () => { id = await conn.say(body, to?.id ?? 0, thread, more) })
+		if (ok && id && conn.member) setLast({ id, body: more.seal ? '' : body, to })
+		if (!ok && !more.seal) back(body, to)
+	}
+	// The field itself only tells when something is selected, not when nothing is any more.
+	useEffect(() => { const f = () => { const e = ta.current; if (e && document.activeElement === e) setSome(e.selectionEnd > e.selectionStart) }; document.addEventListener('selectionchange', f); return () => document.removeEventListener('selectionchange', f) }, [])
+	const [mine, setMine] = useState<string[] | null>(null), [ideas, setIdeas] = useState<string[] | null>(null), [some, setSome] = useState(false)
+	const slash = !edit && conn.member ? text.match(/^\/([^\n]*)$/)?.[1] : undefined, asking = slash !== undefined
+	useEffect(() => { if (asking) phrases().then(setMine, () => setMine([])) }, [asking])
+	const fits = asking ? (mine ?? []).filter((x) => x.toLowerCase().includes(slash!.trim().toLowerCase())).slice(0, 8) : []
+	useEffect(() => setHint(0), [slash])
+	const phrase = (x: string) => { setText(x); requestAnimationFrame(() => { ta.current?.focus(); ta.current?.setSelectionRange(x.length, x.length) }) }
+	const keepAll = (what: { add?: string, drop?: string }, say = '') => attempt(async () => { setMine(await keepPhrases(what)); if (say) toast(say) })
+	const heard = s.messages.length ? s.messages[s.messages.length - 1].id : 0
+	useEffect(() => setIdeas(null), [heard])
+	const suggest = () => { setIdeas([]); void attempt(async () => { try { setIdeas((await conn.api('POST', '/suggest', { thread })).answers) } catch (e) { setIdeas(null); throw e } }) }
+	const quietly = () => { const body = text.trim(), to = reply ?? null; if (!body || packing) return; conn.typing(0); setText(''); setReply?.(null); sent(); void speak(body, to, { quiet: true }) }
 	const send = async () => {
 		const body = text.trim()
 		if (packing || (!body && !full)) return
+		if (body.length > 8000) return toast(t('This message is too long. Split it, or send it as a file.'))
 		conn.typing(0)
 		if (edit) { if (await attempt(() => conn.act('PUT', `/messages/${edit.id}`, { body }))) { conn.touch(edit.id, (m) => ({ ...m, body, edited: true })); leaveEdit() } return }
 		const to = reply ?? null
 		if (full && !edit) {
 			// What is written or added while the photos are made ready belongs to the next message.
 			const items = tray.items
+			setLast(null)
 			setPacking(true); setText(''); setReply?.(null)
 			try {
 				const all = await pack(items, original)
 				sent(); tray.gone(items, all); setOriginal(false)
-				if (body) attempt(() => conn.say(body, to?.id ?? 0, thread)).then((ok) => { if (!ok) back(body, to) })
+				if (body) void speak(body, to)
 				conn.send(all, body ? 0 : to?.id ?? 0, thread)
 			} catch { toast(t('The photos could not be made ready. Please try with fewer, or in their original size.')); back(body, to) } finally { setPacking(false) }
 			return
 		}
 		setText(''); setReply?.(null); sent()
-		if (!await attempt(() => conn.say(body, to?.id ?? 0, thread))) back(body, to)
+		await speak(body, to)
 	}
+	/** Puts a sign before each line that is touched, or takes it away again. */
+	const lines = (a: string) => { const e = ta.current!, i = text.lastIndexOf('\n', e.selectionStart - 1) + 1, n = text.indexOf('\n', e.selectionEnd), j = n < 0 ? text.length : n, l = text.slice(i, j).split('\n'), on = l.every((x) => x.startsWith(a)), x = l.map((y) => (on ? y.slice(a.length) : a + y)).join('\n'); setText(text.slice(0, i) + x + text.slice(j)); requestAnimationFrame(() => { e.focus(); e.setSelectionRange(i, i + x.length) }) }
 	const wrap = (a: string) => { const e = ta.current!, i = e.selectionStart, j = e.selectionEnd; setText(text.slice(0, i) + a + text.slice(i, j) + a + text.slice(j)); requestAnimationFrame(() => { e.focus(); e.setSelectionRange(i + a.length, j + a.length) }) }
 	const insert = (x: string) => { const e = ta.current, i = e?.selectionStart ?? text.length; setText(text.slice(0, i) + x + text.slice(e?.selectionEnd ?? i)); setPop(''); requestAnimationFrame(() => { e?.focus(); e?.setSelectionRange(i + x.length, i + x.length) }) }
 	const waits = useRef(false)
 	const later = (when_: number) => { if (waits.current) return; waits.current = true; void attempt(async () => { await conn.act('POST', '/later', { body: text.trim(), at: when_, thread }); setText(''); setPop(''); toast(t('It will be sent {when}.', { when: when(when_) })) }).then(() => { waits.current = false }) }
 	const waiting = (s.me.later ?? []).filter((l) => l.thread === thread)
 	return <><form onSubmit={(e) => { e.preventDefault(); send() }}>
-		{waiting.map((l) => <p class="ctx" key={l.id}><Icon name="clock" /><span><b>{when(l.at)}</b> {plain(l.body).slice(0, 90)}</span><button type="button" class="rtv-ib" aria-label={t('Do not send')} title={t('Do not send')} onClick={() => attempt(async () => { await conn.act('DELETE', `/later/${l.id}`); if (!text) setText(l.body) })}><Icon name="x" /></button></p>)}
-		{(reply || edit) && <p class="ctx"><Icon name={edit ? 'edit' : 'reply'} /><span><b>{edit ? t('Editing your message') : reply!.name}</b> {plain((edit ?? reply)!.body).slice(0, 90)}</span><button type="button" class="rtv-ib" aria-label={t('Cancel')} onClick={() => { edit ? leaveEdit() : setReply?.(null) }}><Icon name="x" /></button></p>}
+		{last && !some && pop !== 'voice' && !s.messages.some((m) => m.id === last.id && m.deleted) && <div class="undo" role="status"><span>{t('Sent')}</span><button type="button" onClick={undo}><Icon name="again" />{t('Take it back')}</button></div>}
+		{asking && mine && <div class="says" role="listbox" aria-label={t('My phrases')}>{fits.map((x, i) => <span key={x} class={i === hint ? 'on' : ''}><button type="button" role="option" aria-selected={i === hint} dir="auto" onMouseDown={(e) => e.preventDefault()} onClick={() => phrase(x)}>{x}</button><button type="button" class="rtv-ib" aria-label={t('Forget “{text}”', { text: x.slice(0, 40) })} title={t('Forget it')} onMouseDown={(e) => e.preventDefault()} onClick={() => keepAll({ drop: x })}><Icon name="x" /></button></span>)}{!mine.length && <small>{t('No phrases yet. Write a sentence you often need, then press + and “Keep as a phrase”.')}</small>}</div>}
+		{ideas && !text && <div class="ideas" aria-live="polite">{!ideas.length ? <small class="think"><Icon name="spark" />{t('Thinking of an answer …')}</small> : <>{ideas.map((x) => <button type="button" key={x} dir="auto" onClick={() => { setIdeas(null); phrase(x) }}>{x}</button>)}<button type="button" class="rtv-ib" aria-label={t('Close')} onClick={() => setIdeas(null)}><Icon name="x" /></button></>}</div>}
+		{waiting.map((l) => <p class="ctx" key={l.id}><Icon name="clock" /><span><b>{when(l.at)}</b> {plain(l.body).slice(0, 90)}</span><button type="button" class="rtv-ib" aria-label={t('Do not send')} title={t('Do not send')} onClick={() => attempt(async () => { try { await conn.act('DELETE', `/later/${l.id}`) } catch (e) { void conn.refresh(); throw e } if (!text) setText(l.body) })}><Icon name="x" /></button></p>)}
+		{(reply || edit) && <p class="ctx"><Icon name={edit ? 'edit' : 'reply'} /><span><b>{edit ? t('Editing your message') : reply!.name}</b> {edit && conn.now() - edit.at > 60 ? t('The old words stay readable under “edited”.') : plain((edit ?? reply)!.body).slice(0, 90)}</span><button type="button" class="rtv-ib" aria-label={t('Cancel')} onClick={() => { edit ? leaveEdit() : setReply?.(null) }}><Icon name="x" /></button></p>}
 		{full && <Tray tray={tray} original={original} setOriginal={setOriginal} busy={packing} more={() => (tray.items.every((x) => x.pic || x.film) ? pics : up).current?.click()} />}
 		{hints.length > 0 && <ul class="hints" role="listbox">{hints.map((m, i) => <li key={m.id || 'all'} role="option" aria-selected={i === hint}><button type="button" onMouseDown={(e) => { e.preventDefault(); mention(m) }}><Avatar id={m.id} name={m.name} size={24} />{m.name}</button></li>)}</ul>}
-		{pop === 'voice' ? <Recorder close={() => setPop('')} done={(f, voice) => { sent(); conn.send([{ file: f, src: '', w: 0, h: 0, voice }], 0, thread) }} /> : <>
+		{pop === 'voice' ? <Recorder close={() => setPop('')} done={(f, voice) => { const to = reply?.id ?? 0; setReply?.(null); sent(); conn.send([{ file: f, src: '', w: 0, h: 0, voice }], to, thread) }} /> : <>
 			{conn.member && !edit && <div class="anchor"><button type="button" class="rtv-ib" aria-label={t('Add something')} title={t('Add something')} aria-expanded={pop === 'plus'} onClick={() => setPop(pop === 'plus' ? '' : 'plus')}><Icon name="plus" /></button>
-				{pop === 'plus' && <Menu close={() => setPop('')} acts={[
+				{pop === 'plus' && <Menu tiles close={() => setPop('')} acts={[
 					touch() && { icon: 'camera', label: t('Take a photo'), run: () => snap.current?.click() },
 					{ icon: 'photo', label: t('Photos and videos'), run: () => pics.current?.click() },
 					{ icon: 'clip', label: t('File from this device'), run: () => up.current?.click() },
 					{ icon: 'folder', label: t('File from Nextcloud'), run: () => setPop('files') },
 					{ icon: 'poll', label: t('Ask everybody'), run: () => setPop('ask') },
+					{ icon: 'list', label: t('List for everybody'), run: () => setPop('list') },
+					!text.trim() && { icon: 'seal', label: t('Seal of wax'), run: () => setPop('seal') },
 					{ icon: 'well', label: t('Throw a coin into the well'), run: () => setPop('well') },
 					{ icon: 'table', label: t('Link to a video call'), run: () => attempt(() => conn.act('POST', '/meet')) },
 					{ icon: 'cal', label: t('Plan a meeting'), run: () => window.dispatchEvent(new CustomEvent('rtv-plan', { detail: conn.token })) },
-					!!text.trim() && { icon: 'clock', label: t('Send later'), run: () => setPop('later') }]} />}
+					!text.trim() && s.speech.ai && s.messages.some((m) => m.kind === 'text' && !m.deleted) && { icon: 'spark', label: t('Suggest an answer'), run: suggest },
+					!text.trim() && { icon: 'quote', label: t('My phrases'), run: () => { setText('/'); ta.current?.focus() } },
+					!!text.trim() && { icon: 'clock', label: t('Send later'), run: () => setPop('later') },
+					!!text.trim() && !full && { icon: 'mute', label: t('Send without a sound'), run: quietly },
+					!!text.trim() && !asking && { icon: 'quote', label: t('Keep as a phrase'), run: () => keepAll({ add: text.trim() }, t('Kept. Type / to find it again.')) }]} />}
 				<input ref={up} class="any" type="file" multiple hidden onChange={(e) => { put(e.currentTarget.files); e.currentTarget.value = '' }} />
 				<input ref={pics} class="pics" type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { put(e.currentTarget.files); e.currentTarget.value = '' }} />
 				<input ref={snap} class="snap" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { put(e.currentTarget.files); e.currentTarget.value = '' }} /></div>}
 			{conn.member && !edit && !text && !full && <button type="button" class="rtv-ib quick" aria-label={t('Photos and videos')} title={t('Photos and videos')} onClick={() => pics.current?.click()}><Icon name="photo" /></button>}
+			{some && text.trim() && !pop && <div class="fmt" role="toolbar" aria-label={t('How it looks')} onMouseDown={(e) => e.preventDefault()} onFocusOut={(e) => { const to = e.relatedTarget as Element | null; if (to !== ta.current && !to?.closest('.fmt')) setSome(false) }}>{([['*', <b>B</b>, t('Bold')], ['_', <i>I</i>, t('Slanted')], ['~', <s>S</s>, t('Struck out')], ['`', <code>{'<>'}</code>, t('Code')]] as [string, any, string][]).map(([a, x, l]) => <button type="button" key={a} aria-label={l} title={l} onClick={() => wrap(a)}>{x}</button>)}<button type="button" aria-label={t('List')} title={t('List')} onClick={() => lines('- ')}><Icon name="list" /></button><button type="button" aria-label={t('Quotation')} title={t('Quotation')} onClick={() => lines('> ')}><Icon name="quote" /></button></div>}
 			<textarea ref={ta} rows={1} value={text} placeholder={thread ? t('Answer in the thread') : t('Write a message')} aria-label={thread ? t('Answer in the thread') : t('Write a message')} onInput={(e) => { setText(e.currentTarget.value); conn.typing(e.currentTarget.value ? thread || 1 : 0) }}
 				onPaste={(e) => { const f = [...(e.clipboardData?.files ?? [])]; if (f.length && conn.member && !edit) { e.preventDefault(); put(f) } }}
+				onBlur={(e) => { if (!(e.relatedTarget as Element | null)?.closest?.('.fmt')) setSome(false) }}
 				onKeyDown={(e) => {
 					const cmd = e.metaKey || e.ctrlKey
 					if (cmd && !e.altKey && (e.key === 'b' || e.key === 'i')) { e.preventDefault(); e.stopPropagation(); wrap(e.key === 'b' ? '*' : '_') }
 					if (hints.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setHint((hint + (e.key === 'ArrowDown' ? 1 : -1) + hints.length) % hints.length); return }
+					if (fits.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setHint((hint + (e.key === 'ArrowDown' ? 1 : -1) + fits.length) % fits.length); return }
+					if (fits.length && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) { e.preventDefault(); phrase(fits[hint] ?? fits[0]); return }
 					if (e.key === 'Escape' && (reply || edit)) { e.stopPropagation(); edit ? leaveEdit() : setReply?.(null) }
-					if (e.key === 'ArrowUp' && !text && !edit) { const last = s.messages.filter((m) => m.actor === s.me.id && m.kind === 'text' && !m.deleted && !m.meta && m.thread === thread).pop(); if (last) { e.preventDefault(); setEdit(last) } }
-					if ((e.key === 'Enter' || (e.key === 'Tab' && hints.length)) && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (hints.length) mention(hints[hint] ?? hints[0]); else send() }
+					if (e.key === 'ArrowUp' && !text && !edit) { const last = s.messages.filter((m) => m.actor === s.me.id && m.kind === 'text' && !m.deleted && words(m) && m.thread === thread).pop(); if (last) { e.preventDefault(); setEdit(last) } }
+					// Safari says 229 when Enter only confirms a word. And under a thumb Enter is the next line: the arrow sends.
+					if (e.key === 'Enter' && !hints.length && touch() && !e.metaKey && !e.ctrlKey) return
+					if ((e.key === 'Enter' || (e.key === 'Tab' && hints.length)) && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (hints.length) mention(hints[hint] ?? hints[0]); else send() }
 				}} />
 			<div class="anchor"><button type="button" class="rtv-ib" aria-label={t('Emoji')} title={t('Emoji')} aria-expanded={pop === 'emoji'} onClick={() => setPop(pop === 'emoji' ? '' : 'emoji')}><Icon name="smile" /></button>{pop === 'emoji' && <Emoji pick={insert} close={() => setPop('')} />}</div>
 			{!text.trim() && !full && conn.member && !edit && !conn.inCall && 'MediaRecorder' in window ? <button type="button" class="rtv-ib" aria-label={t('Record a voice message')} title={t('Record a voice message')} onClick={() => setPop('voice')}><Icon name="mic" /></button>
 				: <button class="rtv-ib send" aria-label={t('Send')} disabled={packing || (!text.trim() && !full)}><Icon name="send" /></button>}</>}
 	</form>{/* Outside of it: a button in there would send what is being written. */}
-		{pop === 'files' && <FilePicker onClose={() => setPop('')} onPick={(ids) => { setPop(''); sent(); const album = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); attempt(async () => { try { for (let i = 0; i < ids.length; i++) await conn.api('POST', '/files', { fileId: ids[i], thread, album, n: i }) } finally { conn.poke(); await conn.refresh() } }) }} />}
+		{pop === 'files' && <FilePicker onClose={() => setPop('')} onPick={(ids) => { const to = reply?.id ?? 0; setPop(''); setReply?.(null); sent(); const album = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); attempt(async () => { try { for (let i = 0; i < ids.length; i++) await conn.api('POST', '/files', { fileId: ids[i], thread, album, n: i, replyTo: i ? 0 : to }) } finally { conn.poke(); await conn.refresh() } }) }} />}
 		{pop === 'well' && <Later get={() => import('./well').then((x) => x.Dig)} conn={conn} thread={thread} first={text.trim().slice(0, 500)} close={() => setPop('')} done={() => { setPop(''); setText(''); sent() }} />}
 		{pop === 'ask' && <AskForm conn={conn} thread={thread} first={text.trim()} close={() => setPop('')} done={() => { setPop(''); setText(''); sent() }} />}
+		{pop === 'list' && <Later get={() => import('./chatplus').then((x) => x.ListForm)} conn={conn} thread={thread} first={text.trim()} close={() => setPop('')} done={() => { setPop(''); setText(''); sent() }} />}
+		{pop === 'seal' && <Later get={() => import('./chatplus').then((x) => x.SealPicker)} close={() => setPop('')} pick={(k: string) => { const to = reply ?? null; setPop(''); setReply?.(null); sent(); void speak(SEALS.find((x) => x[0] === k)![1], to, { seal: k }) }} />}
 		{pop === 'later' && <SendLater close={() => setPop('')} pick={later} />}
 	</>
 }
@@ -307,14 +363,14 @@ const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, o
 	const live = !m.deleted && !sending, choosing = picked !== undefined
 	const hand = useHand(live && !choosing, () => setPop('sheet'), answer && (() => answer(m)))
 	const acts = (): (Act | false | null | undefined)[] => [
-		mine && m.kind === 'text' && !m.meta?.meet && !m.meta?.ask && !m.meta?.well && { icon: 'edit', label: t('Edit'), run: () => edit(m) },
-		m.kind === 'text' && { icon: 'copy', label: t('Copy text'), run: () => copy(m.body, t('Copied')) },
+		mine && m.kind === 'text' && words(m) && { icon: 'edit', label: t('Edit'), run: () => edit(m) },
+		m.kind === 'text' && !m.meta?.seal && { icon: 'copy', label: t('Copy text'), run: () => copy(m.meta?.list ? [m.body, ...m.meta.list.items.map((i: { id: number, text: string }) => `- [${m.ticks?.[i.id] ? 'x' : ' '}] ${i.text}`)].join('\n') : m.body, t('Copied')) },
 		conn.member && { icon: 'link', label: t('Copy link'), run: () => copy(link, t('Link copied. It works for members.')) },
 		conn.member && (m.kind === 'text' || mine) && { icon: 'forward', label: t('Forward'), run: () => setPop('forward') },
 		!!pick && { icon: 'check', label: t('Select several'), run: () => pick(m) },
 		conn.member && { icon: 'pin', label: m.pinned ? t('Unpin') : t('Pin for everyone'), run: () => act('POST', `/messages/${m.id}/pin`, { on: !m.pinned }) },
 		conn.member && { icon: 'star', label: star ? t('Remove the star') : t('Star for me'), run: () => act('POST', `/messages/${m.id}/star`, { on: !star }) },
-		m.kind === 'text' && !mine && conn.member && s.speech.ai && { icon: 'lang', label: other ? t('Hide the translation') : t('Translate'), run: () => (other ? setOther('') : attempt(async () => setOther((await conn.api('POST', `/messages/${m.id}/translate`, { to: tongues.read || home() })).text))) },
+		m.kind === 'text' && !m.meta?.list && !m.meta?.seal && !mine && conn.member && s.speech.ai && { icon: 'lang', label: other ? t('Hide the translation') : t('Translate'), run: () => (other ? setOther('') : attempt(async () => setOther((await conn.api('POST', `/messages/${m.id}/translate`, { to: tongues.read || home() })).text))) },
 		conn.member && { icon: 'bell', label: bell ? t('Do not remind me') : t('Remind me of this'), run: () => (bell ? act('POST', `/messages/${m.id}/remind`, { at: 0 }) : setPop('remind')) },
 		conn.member && room && m.kind === 'text' && { icon: 'decide', label: t('Keep it as a decision'), run: () => attempt(async () => { await conn.act('POST', '/moments', { kind: 'decision', body: plain(m.body).slice(0, 1900) }); toast(t('Kept with the decisions. Merlin remembers it too.')) }) },
 		conn.member && room && m.kind === 'text' && { icon: 'table', label: t('Put it on the round table'), run: () => attempt(async () => { await conn.act('POST', '/points', { title: plain(m.body).slice(0, 240), minutes: 5 }); toast(t('It is a topic now. It has 5 minutes.')) }) },
@@ -329,7 +385,7 @@ const Row = memo(function Row({ m, first, conn, s, names, quote, jump, answer, o
 			{m.meta?.forwarded && !m.deleted && <small class="fw"><Icon name="reply" />{t('Forwarded from {name}', { name: m.meta.forwarded })}</small>}
 			{quote && <a class="q" href={'#m' + quote.id} onClick={(e) => { e.preventDefault(); jump(quote.id) }}><b>{quote.name}</b> {quote.deleted ? t('Deleted message') : plain(quote.body).slice(0, 120)}</a>}
 			<Shown m={m} conn={conn} names={names} other={other} album={album} changed={changed} />
-			{(m.pinned || star || bell > 0 || m.ends > 0) && !m.deleted && <span class="signs">{m.pinned && <span title={t('Pinned')}><Icon name="pin" /></span>}{star && <span title={t('Starred')}><Icon name="star" /></span>}{bell > 0 && <span title={t('Comes back {when}', { when: when(bell) })}><Icon name="bell" /></span>}{m.ends > 0 && <span title={t('Disappears {when}', { when: when(m.ends) })}><Icon name="clock" /></span>}</span>}
+			{(m.pinned || star || bell > 0 || m.ends > 0 || m.meta?.quiet) && !m.deleted && <span class="signs">{m.meta?.quiet && <span title={t('Sent without a sound')}><Icon name="mute" /></span>}{m.pinned && <span title={t('Pinned')}><Icon name="pin" /></span>}{star && <span title={t('Starred')}><Icon name="star" /></span>}{bell > 0 && <span title={t('Comes back {when}', { when: when(bell) })}><Icon name="bell" /></span>}{m.ends > 0 && <span title={t('Disappears {when}', { when: when(m.ends) })}><Icon name="clock" /></span>}</span>}
 		</div>
 			{m.reacts.length > 0 && <div class="reacts">{m.reacts.map((r) => <button key={r.e} class={r.by.includes(s.me.id) ? 'on' : ''} aria-pressed={r.by.includes(s.me.id)} title={r.by.map((id) => s.members.find((x) => x.id === id)?.name ?? t('Guest')).join(', ')} onClick={() => react(r.e)}>{r.e} {r.by.length}</button>)}</div>}
 			{m.replies && open && <button class="thr" onClick={() => open(m)}>{m.replies.who.slice(0, 3).map((id) => <Avatar key={id} id={id} name={s.members.find((x) => x.id === id)?.name ?? '?'} size={20} />)}<b>{n('%n answer', '%n answers', m.replies.n)}</b><small>{time(m.replies.at)}</small></button>}
@@ -359,20 +415,23 @@ function Typing({ conn, s, where }: { conn: RoomConn, s: State, where: number })
 
 function Thread({ root, conn, s, names, close }: { root: Message, conn: RoomConn, s: State, names: string[], close: () => void }) {
 	const [all, setAll] = useState<{ root: Message, messages: Message[] } | null>(null), [edit, setEdit] = useState<Message | null>(null)
-	const log = useRef<HTMLDivElement>(null)
+	const log = useRef<HTMLDivElement>(null), stick = useRef(true)
 	const news = s.messages.filter((m) => m.thread === root.id), last = news[news.length - 1]?.id ?? 0
 	const load = () => conn.api('GET', `/messages?thread=${root.id}`).then(setAll).catch(() => {})
 	useEffect(() => { load() }, [root.id, s.room.rev, last])
-	const list = useMemo(() => { const known = new Set(all?.messages.map((m) => m.id)); return [...(all?.messages ?? []), ...news.filter((m) => !known.has(m.id)), ...conn.pending.filter((m) => m.thread === root.id)] }, [all, last, conn.pending])
-	useLayoutEffect(() => { const l = log.current; if (l) l.scrollTop = l.scrollHeight }, [list.length])
+	const list = useMemo(() => { const known = new Set(all?.messages.map((m) => m.id)); return [...(all?.messages ?? []), ...news.filter((m) => !known.has(m.id)), ...conn.pending.filter((m) => m.thread === root.id)].filter((m) => !gone(m)) }, [all, last, conn.pending])
+	useLayoutEffect(() => { const l = log.current; if (l && stick.current) l.scrollTop = l.scrollHeight }, [list.length])
+	useEffect(() => { const l = log.current!, o = new ResizeObserver(() => { if (stick.current) l.scrollTop = l.scrollHeight }); o.observe(l); for (const c of l.children) o.observe(c); return () => o.disconnect() }, [list.length])
 	const { lead, rest } = useMemo(() => albums(list), [list])
 	const row = (m: Message, first: boolean) => rest.has(m.id) ? null : <Row album={lead.get(m.id)} key={conn.keys.get(m.id) ?? m.id} m={m} first={first} conn={conn} s={s} names={names} jump={() => {}} edit={setEdit} changed={load} inThread />
 	return <aside class="rtv-thread" aria-label={t('Thread')}><header><h3>{t('Thread')}</h3><button class="rtv-ib" aria-label={t('Close the thread')} title={t('Close the thread')} onClick={close}><Icon name="x" /></button></header>
-		<div class="log" ref={log}>{row(all?.root ?? root, true)}{list.length > 0 && <p class="day">{n('%n answer', '%n answers', list.length)}</p>}{list.map((m, i) => row(m, !i || list[i - 1].actor !== m.actor || m.at - list[i - 1].at > 420))}</div>
-		<Typing conn={conn} s={s} where={root.id} /><Write conn={conn} s={s} thread={root.id} edit={edit} setEdit={setEdit} sent={() => {}} /></aside>
+		<div class="log" ref={log} onScroll={(e) => { const l = e.currentTarget; stick.current = l.scrollHeight - l.scrollTop - l.clientHeight < 60 }}>{row(all?.root ?? root, true)}{list.length > 0 && <p class="day">{n('%n answer', '%n answers', list.length)}</p>}{list.map((m, i) => row(m, !i || list[i - 1].actor !== m.actor || m.at - list[i - 1].at > 420))}</div>
+		<Typing conn={conn} s={s} where={root.id} /><Write conn={conn} s={s} thread={root.id} edit={edit} setEdit={setEdit} sent={() => { stick.current = true }} /></aside>
 }
 
 const SOME = 40
+/** What is different in an older message comes with the next look at the room. */
+const still_ = () => {}
 /** The conversation of a room, wherever it is shown: on its own, beside the table or during a call. */
 export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: ComponentChildren }) {
 	const [reply, setReply] = useState<Message | null>(null), [edit, setEdit] = useState<Message | null>(null), [thread, setThread] = useState<Message | null>(null)
@@ -383,7 +442,7 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	// What comes from the last visit knows nothing about what is new; the server's first answer does.
 	const since = useRef(conn.stale ? Infinity : s.me.lastRead ?? 0), old = useRef(conn.stale), names = useMemo(() => s.members.map((m) => m.name), [s.members])
 	if (old.current && !conn.stale) { old.current = false; if (since.current === Infinity) since.current = s.me.lastRead ?? 0 }
-	const all = useMemo(() => { const low = s.messages[0]?.id ?? Infinity; return [...conn.older.filter((m) => m.id < low), ...s.messages, ...conn.pending].filter((m) => !m.thread) }, [s.messages, conn.older, conn.pending])
+	const all = useMemo(() => { const low = s.messages[0]?.id ?? Infinity; return [...conn.older.filter((m) => m.id < low), ...s.messages, ...conn.pending].filter((m) => !m.thread && !gone(m)) }, [s.messages, conn.older, conn.pending])
 	const lastId = all[all.length - 1]?.id ?? 0
 	// Of a long conversation only the end is drawn at first. The rest is there as soon as somebody goes up, before they arrive.
 	const [from, setFrom] = useState(() => (all.length > SOME * 1.5 ? all[all.length - SOME].id : 0)), held = useRef<[number, number] | null>(null)
@@ -403,7 +462,9 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 	const jump = async (id: number) => {
 		stick.current = false
 		if (!document.getElementById('m' + id) && from) { setFrom(0); await new Promise((ok) => setTimeout(ok, 60)) }
-		if (!document.getElementById('m' + id)) { try { await conn.back(id) } catch { /* it is gone */ } await new Promise((ok) => setTimeout(ok, 60)) }
+		// Found in the list before it has arrived here.
+		if (id > Math.max(0, ...(conn.state?.messages ?? []).map((m) => m.id))) { await conn.refresh().catch(() => {}); await new Promise((ok) => setTimeout(ok, 60)) }
+		if (!document.getElementById('m' + id)) { try { for (let i = 0; i < 60 && await conn.back(id) && !conn.older.some((m) => m.id === id) && conn.older[0]?.id > id; i++); } catch { /* it is gone */ } await new Promise((ok) => setTimeout(ok, 60)) }
 		let el = document.getElementById('m' + id)
 		if (!el) {
 			// Behind the "+3" of a wall: then the wall is the place.
@@ -414,6 +475,8 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 		el.scrollIntoView({ block: 'center' }); el.classList.remove('lit'); void el.offsetWidth; el.classList.add('lit')
 	}
 	useEffect(() => { if (conn.stale) return; const h = () => { const s = conn.state!; const m = location.hash.match(/^#m(\d+)(?:\.(\d+))?$/); if (m) history.replaceState(history.state, '', location.pathname + location.search); if (m?.[2]) seek({ id: +m[2], thread: +m[1] } as Message); else if (m) jump(+m[1]).then(() => { const x = s.messages.find((y) => y.id === +m[1]); if (x?.thread) setThread(s.messages.find((y) => y.id === x.thread) ?? null) }) }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [conn.stale])
+	const [was, setWas] = useState<Message | null>(null)
+	useEffect(() => { const f = (e: Event) => { if (list.current?.isConnected) setWas((e as CustomEvent).detail) }; addEventListener('rtv-was', f); return () => removeEventListener('rtv-was', f) }, [])
 	const take = useRef<(f: Iterable<File> | null | undefined) => void>(() => {})
 	/** Where each of the others has got to. */
 	const seen = useMemo(() => {
@@ -453,15 +516,16 @@ export function Chat({ conn, s, top }: { conn: RoomConn, s: State, top?: Compone
 			if (rest.has(m.id)) return <Fragment key={key}>{head}</Fragment>
 			const album = lead.get(m.id), first = newDay || m.id === fresh || m.actor !== lastWho || m.at - lastAt > 420
 			lastWho = m.actor; lastAt = m.at
-			return <Fragment key={key}>{head}<Row album={album} today={today} m={m} first={first} conn={conn} s={s} names={names} quote={m.replyTo ? byId.get(m.replyTo) : null} jump={(id) => run.current.jump(id)} answer={setReply} open={setThread} edit={setEdit} picked={picked ? picked.includes(m.id) : undefined} pick={conn.member ? choose.current : undefined} seen={album ? album.flatMap((x) => seen[x.id] ?? []) : seen[m.id]} changed={() => { if (conn.older.some((x) => x.id === m.id)) { const from = conn.older[0].id; conn.older = []; conn.back(from + 40).catch(() => {}) } }} /></Fragment>
+			return <Fragment key={key}>{head}<Row album={album} today={today} m={m} first={first} conn={conn} s={s} names={names} quote={m.replyTo ? byId.get(m.replyTo) : null} jump={(id) => run.current.jump(id)} answer={setReply} open={setThread} edit={setEdit} picked={picked ? picked.includes(m.id) : undefined} pick={conn.member ? choose.current : undefined} seen={album ? album.flatMap((x) => seen[x.id] ?? []) : seen[m.id]} changed={still_} /></Fragment>
 		})
 	}, [all, from, picked, names, fresh, count, missed, seen, s.members, s.me.stars, JSON.stringify(s.me.recalls), s.speech.ai, today])
 	return <div class={'rtv-chat' + (drag ? ' drag' : '') + (thread ? ' two' : '') + (back ? ' wall' : '') + (picked ? ' picking' : '')} onDragOver={(e) => { if (conn.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={() => setDrag(false)} onDrop={(e) => { setDrag(false); if (!e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); take.current(e.dataTransfer.files) }}>
+		{was && <Later get={() => import('./chatplus').then((x) => x.Was)} m={all.find((x) => x.id === was.id) ?? was} conn={conn} names={names} close={() => setWas(null)} />}
 		<section class="main" style={back ? { '--wall': `url("${picture(back)}")` } as any : undefined}>
 			{top}
 			{find && <Later get={() => extra().then((x) => x.Find)} conn={conn} go={seek} close={() => setFind(false)} />}
-			{s.pins?.length > 0 && <div class={'pins' + (pins ? ' open' : '')}><button onClick={() => (s.pins.length === 1 ? jump(s.pins[0].thread || s.pins[0].id) : setPins(!pins))} aria-expanded={pins}><Icon name="pin" /><span><b>{s.pins[0].name}</b> {plain(s.pins[0].body).slice(0, 110)}</span>{s.pins.length > 1 && <em>{s.pins.length}</em>}</button>
-				{pins && <ul>{s.pins.map((p) => <li key={p.id}><button onClick={() => { setPins(false); jump(p.thread || p.id) }}><b>{p.name}</b> {plain(p.body).slice(0, 160)}</button></li>)}</ul>}</div>}
+			{s.pins?.length > 0 && <div class={'pins' + (pins ? ' open' : '')}><button onClick={() => (s.pins.length === 1 ? seek(s.pins[0]) : setPins(!pins))} aria-expanded={pins}><Icon name="pin" /><span><b>{s.pins[0].name}</b> {plain(s.pins[0].body).slice(0, 110)}</span>{s.pins.length > 1 && <em>{s.pins.length}</em>}</button>
+				{pins && <ul>{s.pins.map((p) => <li key={p.id}><button onClick={() => { setPins(false); void seek(p) }}><b>{p.name}</b> {plain(p.body).slice(0, 160)}</button></li>)}</ul>}</div>}
 			<div class="log" ref={list} role="log" aria-label={t('Messages')} onScroll={(e) => { const l = e.currentTarget, d = l.scrollHeight - l.scrollTop - l.clientHeight; stick.current = d < 60; if ((d > 500) !== away) setAway(d > 500); if (l.scrollTop < (from ? 900 : 240) && all.length >= 60) more() }}>
 				{rows}
 			</div>

@@ -87,7 +87,7 @@ class PageController extends Controller {
 			'icons' => [$icon(192, 'any'), $icon(512, 'any'), $icon(512, 'maskable')],
 			// Photos from the gallery of a phone, straight into a conversation. The worker takes them in.
 			'share_target' => ['action' => $home . '/shared', 'method' => 'POST', 'enctype' => 'multipart/form-data', 'params' => ['title' => 'title', 'text' => 'text', 'url' => 'url', 'files' => [['name' => 'files', 'accept' => ['*/*']]]]],
-			'shortcuts' => [['name' => 'Round Table', 'url' => $this->urls->linkToRoute('roundtable.page.index')]],
+			'shortcuts' => [['name' => 'Round Table', 'url' => $this->urls->linkToRoute('roundtable.page.index') . '#tables']],
 		], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), 200, ['Content-Type' => 'application/manifest+json']);
 		$r->cacheFor(3600);
 		return $r;

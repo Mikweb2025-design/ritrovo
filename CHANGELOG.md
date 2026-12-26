@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.30.0
+- New: a list for everybody in the chat. Tick things off together, see who did what, add what is missing
+- New: twelve seals of wax that say what one often says with one touch
+- New: take a message back right after sending it, without a trace, and the text is back in the field
+- New: send without a sound, for messages that can wait until morning
+- New: your own phrases; type / to find them
+- New: three suggested answers from the AI, only when you ask for them
+- New: folders for conversations, each person their own
+- New: a click on “edited” shows what a message said before; deleting the message deletes that too
+- New: select text while writing and a small bar makes it bold, slanted, struck out, code, a list or a quotation
+- The app on your phone begins with the chat, and goes on in the conversation you had open a moment ago
+- On a phone Enter makes a new line, the arrow sends
+- Fixed: whoever locked the phone or changed the tab right after writing was not told of the answer
+- Fixed: messages of more than 8000 characters were cut without a word; now the app says so and keeps the text
+- Fixed: a voice message or a file from Nextcloud sent as a reply lost what it replied to
+- Fixed: a scheduled message went on waiting above the field after it had been sent, and could be sent twice
+- Fixed: old search results and links in long conversations were said to be gone
+- Fixed: deleting a message took everybody’s notification of that conversation away
+- Fixed: results, mentions, stars and pins inside a thread now open the thread; an open thread stays where you read
+- Fixed: “@Max Miller” also called Max, and so did a mail address
+- Fixed: reminders for messages that will have disappeared by then are refused instead of forgotten
+- Fixed: windows put the cursor on the cross instead of the first field, where Enter closed them
+- Faster: a reaction far up in a conversation no longer loads its whole past again
+
 ## 0.29.3
 - Fixed: a damaged or hostile Excel file could freeze the chat of everybody who saw it
 - Fixed: calling off a meeting that is in no calendar told people invited by mail nothing; now they get a mail. Members hear of it even when the room is deleted with it

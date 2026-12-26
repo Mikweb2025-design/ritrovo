@@ -8,7 +8,7 @@ import type { Call } from './media/call'
 import { asset, boot, t, url, when } from './nc'
 import { ApiError, RoomConn, brought, call as api, keep } from './room'
 import { portrait } from './token'
-import { badge, listen, pushed, ready } from './pwa'
+import { badge, lastOpen, launch, listen, pushed, ready } from './pwa'
 import type { HomeRoom, Person, Talk } from './types'
 import { Icon, Later, Toasts, attempt, explain, focus, stale, toast } from './ui'
 
@@ -31,7 +31,7 @@ const dress = () => new Promise<void>((ok, no) => {
 /** Fetched once, tried again if the line was down. */
 const fetchKit = () => coming ??= Promise.all([import('./incall'), dress()]).then(([k]) => (kit = k), (e) => { coming = null; throw e })
 // The call covers the whole page, so it lives outside the content area of Nextcloud.
-if (start.uid) ready()
+if (start.uid) { ready(); const at = launch(start.uid); if (at !== null) { start.chat = true; start.token = at } }
 const layer = document.createElement('div')
 layer.className = 'rtv rtv-top'
 
@@ -87,6 +87,7 @@ function App() {
 	const [fail, setFail] = useState('')
 	const [, draw] = useState(0)
 	const here = !!conn?.state
+	useEffect(() => { if (!start.uid) return; const f = () => lastOpen(start.uid!, chat ? token : ''); f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [token, chat])
 	// Beside the chat the call can wait until the browser has nothing better to do.
 	const [calm, setCalm] = useState(false)
 	useEffect(() => { if (!here || !chat) return; const i = setTimeout(() => { setCalm(true); fetchRooms().catch(() => {}) }, 4000); return () => clearTimeout(i) }, [here, chat])

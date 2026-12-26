@@ -15,7 +15,7 @@ export interface Place { id: string, name: string, kind: 'idea' | 'agreed' | 'op
 export interface Round { id: number, callId: number, question: string, sky: boolean, state: 'open' | 'revealed', at: number, count: number, mine: string | null, answers: { name: string, body: string }[] }
 /** `pct` and `why` only once the well has been told. */
 export interface Coin { id: string, name: string, pct?: number, why?: string }
-export interface Message { coins?: Coin[], id: number, actor: string, name: string, kind: 'text' | 'file' | 'system', body: string, meta: any, replyTo: number, at: number, edited: boolean, deleted: boolean, reacts: { e: string, by: string[] }[], thread: number, pinned: boolean, ends: number, wants?: boolean, votes?: Record<number, string[]>, replies: { n: number, at: number, who: string[] } | null }
+export interface Message { ticks?: Record<number, string>, was?: boolean, coins?: Coin[], id: number, actor: string, name: string, kind: 'text' | 'file' | 'system', body: string, meta: any, replyTo: number, at: number, edited: boolean, deleted: boolean, reacts: { e: string, by: string[] }[], thread: number, pinned: boolean, ends: number, wants?: boolean, votes?: Record<number, string[]>, replies: { n: number, at: number, who: string[] } | null }
 export interface Member { id: string, name: string, role: 'owner' | 'moderator' | 'member' }
 export interface Room { token: string, name: string, about: string, expire: number, kind: 'space' | 'meeting' | 'direct', hue: number, picture?: string, guests: boolean, lobby: boolean, hasPassword: boolean, startsAt: number, endsAt: number, plannedEnd: number, autoShrink: boolean, state: 'open' | 'cancelled', savedMin: number, hasCalendar: boolean, rev: number, link: string, owner: string }
 export interface Line { id: number, actor: string, name: string, at: number, body: string, lang?: string, seconds?: number }
@@ -42,5 +42,5 @@ export type Level = 'all' | 'mention' | 'none'
 export interface Waiting { id: number, body: string, at: number, thread: number }
 export interface Presence { s: string, icon: string, text: string }
 /** A conversation in the list of the chat. */
-export interface Talk { token: string, kind: 'space' | 'meeting' | 'direct', hue: number, picture?: string, name: string, with: string, self: boolean, status: Presence | null, unread: number, notify: Level, fav: boolean, may?: boolean, live: boolean, at: number, last: { id: number, mine: boolean, name: string, kind: string, body: string, voice: boolean } | null }
+export interface Talk { token: string, kind: 'space' | 'meeting' | 'direct', hue: number, picture?: string, name: string, with: string, self: boolean, status: Presence | null, unread: number, notify: Level, fav: boolean, folder?: string, may?: boolean, live: boolean, at: number, last: { id: number, mine: boolean, name: string, kind: string, body: string, voice: boolean } | null }
 export interface Found extends Message { room: string, token: string }

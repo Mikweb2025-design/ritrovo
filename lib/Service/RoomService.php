@@ -282,7 +282,7 @@ class RoomService {
 		return ['id' => $m['id'], 'actor' => $m['actor'], 'name' => str_starts_with($m['actor'], 'guest:') ? $m['actor_name'] : $this->name($m['actor']),
 			'kind' => $m['kind'], 'body' => $m['deleted'] ? '' : $m['body'], 'meta' => $m['meta'] !== '' && !$m['deleted'] ? $this->publicMeta($m) : null,
 			'replyTo' => $m['reply_to'], 'at' => $m['created_at'], 'edited' => $m['edited_at'] > 0, 'deleted' => $m['deleted'] === 1, 'reacts' => $reacts,
-			'thread' => $m['thread_id'], 'pinned' => $m['pinned'] > 0, 'ends' => $m['expires_at']] + ($m['wants'] > 0 ? ['wants' => true] : []);
+			'thread' => $m['thread_id'], 'pinned' => $m['pinned'] > 0, 'ends' => $m['expires_at']] + ($m['wants'] > 0 ? ['wants' => true] : []) + (!$m['deleted'] && ($m['was'] ?? '') !== '' ? ['was' => true] : []);
 	}
 
 	private function publicMeta(array $m): array {
@@ -316,16 +316,21 @@ class RoomService {
 		$ids = array_column($rows, 'id');
 		$by = [];
 		$votes = [];
+		$ticks = [];
 		foreach ($this->db->all('rtv_reacts', ['message_id' => $ids]) as $r) {
 			if (str_starts_with($r['emoji'], 'ask:')) {
 				$votes[$r['message_id']][(int)substr($r['emoji'], 4)][] = $r['actor'];
+				continue;
+			}
+			if (str_starts_with($r['emoji'], 'do:')) {
+				$ticks[$r['message_id']][(int)substr($r['emoji'], 3)] = $r['actor'];
 				continue;
 			}
 			$by[$r['message_id']][$r['emoji']][] = $r['actor'];
 		}
 		$wells = $this->wells($rows);
 		$threads = $this->db->threads($ids);
-		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])) + ['replies' => $threads[$m['id']] ?? null] + ($m['wants'] === 1 || isset($votes[$m['id']]) ? ['votes' => (object)($votes[$m['id']] ?? [])] : []) + (isset($wells[$m['id']]) ? ['coins' => $wells[$m['id']]] : []), $rows);
+		return array_map(fn ($m) => $this->messageView($m, array_map(fn ($e, $a) => ['e' => $e, 'by' => $a], array_keys($by[$m['id']] ?? []), $by[$m['id']] ?? [])) + ['replies' => $threads[$m['id']] ?? null] + ($m['wants'] === 1 || isset($votes[$m['id']]) ? ['votes' => (object)($votes[$m['id']] ?? [])] : []) + (isset($ticks[$m['id']]) ? ['ticks' => (object)$ticks[$m['id']]] : []) + (isset($wells[$m['id']]) ? ['coins' => $wells[$m['id']]] : []), $rows);
 	}
 
 	/** Who has thrown a coin into which well. What they think stays down there until it has shown. @return array<int,list<array>> */

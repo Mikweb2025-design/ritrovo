@@ -1,6 +1,6 @@
 # Round Table: die Anleitung
 
-Round Table bringt euch in Nextcloud an einen Tisch: mit Videoanrufen, Chat und kleinen Ritualen, die ein Treffen leichter machen. Diese Anleitung erklärt jede Funktion Schritt für Schritt. Du musst nicht alles lesen: Such dir heraus, was du gerade brauchst. Sie gilt für Version 0.29.0.
+Round Table bringt euch in Nextcloud an einen Tisch: mit Videoanrufen, Chat und kleinen Ritualen, die ein Treffen leichter machen. Diese Anleitung erklärt jede Funktion Schritt für Schritt. Du musst nicht alles lesen: Such dir heraus, was du gerade brauchst. Sie gilt für Version 0.30.0.
 
 ## Inhalt
 
@@ -10,7 +10,7 @@ Round Table bringt euch in Nextcloud an einen Tisch: mit Videoanrufen, Chat und 
 - **Diese Besprechung**: [Das Menü „Diese Besprechung“](#menu_meeting) · [Festhalten](#note) · [Karte des Reichs](#realm) · [Themen und Zeit](#topics) · [Ziel der Besprechung](#grail) · [Gemeinsam besiegeln](#seal) · [Aufnehmen](#record) · [Mitschrift](#transcript) · [Laternen](#lanterns) · [Gehen und beenden](#end)
 - **Nach dem Treffen**: [Protokoll](#notes) · [Der Herold](#herald) · [Noch einmal ansehen](#replay) · [Poster](#poster)
 - **Wenn du nicht dabei sein kannst**: [Der Stuhl, der spricht](#chair) · [Ruf mich, wenn es so weit ist](#callme) · [Themen vorher klären](#early)
-- **Chat**: [Der Chat](#chat) · [Neue Unterhaltung oder Gruppe](#newgroup) · [Alle fragen](#ask) · [Sprachnachrichten](#voice) · [Fotos und Dateien schicken](#files) · [Dokumente lesen](#documents) · [Mit Nachrichten arbeiten](#messages) · [Der Chat auf dem Handy](#chatphone)
+- **Chat**: [Der Chat](#chat) · [Neue Unterhaltung oder Gruppe](#newgroup) · [Alle fragen](#ask) · [Liste für alle](#tick) · [Wachssiegel](#seals) · [Schneller und schöner schreiben](#writing) · [Sprachnachrichten](#voice) · [Fotos und Dateien schicken](#files) · [Dokumente lesen](#documents) · [Mit Nachrichten arbeiten](#messages) · [Der Chat auf dem Handy](#chatphone)
 - **Livestream**: [Livestream](#stream)
 - **Kalender**: [Videoanruf im Kalender](#calendar)
 - **Für die Verwaltung**: [Verbindungen](#connections) · [KI-Dienste](#ai) · [Auf Android und iPhone installieren](#phones)
@@ -1105,6 +1105,7 @@ Hier schreibt ihr zwischen den Treffen: zu zweit, in Gruppen oder in jedem Raum.
 - Hinter dem Plus liegt auch **Später senden**, sobald du etwas geschrieben hast.
 - Unter **Details** stellst du ein, worüber du benachrichtigt wirst, und wählst einen Hintergrund für dich.
 - Moderatoren können dort Nachrichten nach einem Tag, einer Woche oder einem Monat verschwinden lassen.
+- Viele Unterhaltungen? Mit den drei Punkten daneben legst du sie **In einen Ordner**, nur für dich.
 
 <a id="newgroup"></a>
 
@@ -1149,6 +1150,69 @@ Eine Frage mit fertigen Antworten, mitten im Chat. Alle antworten mit einem Klic
 - Alle sehen, wer was geantwortet hat.
 - Fragen, die auf dich warten, stehen gesammelt unter **Zu beantworten**.
 - Antworten können nur Mitglieder.
+
+<a id="tick"></a>
+
+### Liste für alle
+
+Was ist noch zu tun? Eine Liste mitten im Chat, die alle gemeinsam abhaken.
+
+![Liste für alle](de/tick.jpg)
+
+**So geht’s**
+
+1. Klicke im Chat auf das Plus und dann auf **Liste für alle**.
+2. Schreib, wofür sie ist, und was darauf steht. **Enter** macht die nächste Zeile.
+3. Klicke auf **Liste senden**.
+4. Wer etwas erledigt hat, hakt es ab. Alle sehen sofort, wer es war.
+5. Fehlt etwas? Schreib es unten in die Liste.
+
+**Gut zu wissen**
+
+- Mehrere eingefügte Zeilen werden zu mehreren Punkten.
+- Hast du die Liste schon als Nachricht getippt, übernimmt **Liste für alle** sie.
+- Abhaken und ergänzen können nur Mitglieder.
+
+<a id="seals"></a>
+
+### Wachssiegel
+
+Abgemacht, danke, bin unterwegs: zwölf Siegel sagen mit einem Klick, was du oft sagst.
+
+![Wachssiegel](de/seals.jpg)
+
+**So geht’s**
+
+1. Klicke im Chat auf das Plus und dann auf **Wachssiegel**.
+2. Wähle ein Siegel. Es wird gleich in die Unterhaltung gedrückt.
+
+**Gut zu wissen**
+
+- Mit **Antworten** vorher wird das Siegel zur Antwort auf eine Nachricht.
+- Das Plus zeigt die Siegel, solange du noch nichts geschrieben hast.
+
+<a id="writing"></a>
+
+### Schneller und schöner schreiben
+
+Zurücknehmen, lautlos senden, fertige Sätze und Antworten von der KI.
+
+![Schneller und schöner schreiben](de/writing.jpg)
+
+**So geht’s**
+
+1. Falsch gesendet? Klicke gleich danach auf **Zurücknehmen**. Die Nachricht verschwindet spurlos, und der Text steht wieder im Feld.
+2. Es ist spät? Schreib, klicke auf das Plus und dann auf **Lautlos senden**. Niemandes Handy klingelt.
+3. Einen Satz, den du oft brauchst, hebst du über das Plus mit **Als Satz merken** auf. Mit **/** am Anfang findest du ihn wieder.
+4. Ist das Feld leer, macht **Antwort vorschlagen** im Plus drei Vorschläge. Einer landet im Feld, senden musst du selbst.
+5. Markiere Text im Feld, und eine kleine Leiste macht ihn fett, kursiv oder zur Liste.
+
+**Gut zu wissen**
+
+- Zurücknehmen geht nur direkt nach dem Senden. Danach kannst du die Nachricht löschen.
+- Der Vorschlag braucht einen KI-Dienst. Die letzten Nachrichten gehen nur dann dorthin, wenn du darauf klickst.
+- Deine Sätze siehst nur du.
+- Auf dem Handy macht **Enter** eine neue Zeile; gesendet wird mit dem Pfeil.
 
 <a id="voice"></a>
 
@@ -1237,6 +1301,7 @@ Antworten, reagieren, übersetzen, merken: Jede Nachricht hat ihre eigenen klein
 - Übersetzen braucht einen KI-Dienst.
 - Im Gespräch zu zweit gibt es **Als Entscheidung festhalten** nicht.
 - Hast du viel verpasst, fasst **Was habe ich verpasst?** die neuen Nachrichten zusammen. Auch das braucht einen KI-Dienst.
+- Wurde eine Nachricht geändert, zeigt ein Klick auf **bearbeitet**, was vorher dort stand. Wer sie löscht, löscht auch das.
 
 <a id="chatphone"></a>
 
@@ -1257,6 +1322,7 @@ Auf dem Handy bedienst du den Chat mit dem Finger, so wie du es von anderen Mess
 
 - Auf Android taucht die installierte App auch auf, wenn du in einer anderen App etwas teilst.
 - Wie du die App installierst, steht unter „Auf Android und iPhone installieren“.
+- Die installierte App beginnt mit dem Chat. Hattest du gerade noch eine Unterhaltung offen, macht sie dort weiter.
 
 ## Livestream
 
