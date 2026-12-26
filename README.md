@@ -2,7 +2,7 @@
 
 Rooms, chat and video calls for Nextcloud, built around one idea: **the best meeting is the shorter one.**
 
-![They hold meetings. We make them shorter: Round Table beside Talk, Meet and Teams](docs/screenshots/store-hero.png)
+![Talk less. Decide more. Group chat and video calls in one app, beside Talk, Meet and Teams](docs/screenshots/store-hero.png)
 
 **The guide**, every function explained with pictures: [Deutsch](docs/guide/de.md) · [English](docs/guide/en.md). As PDF beside every [release](https://github.com/Mikweb2025-design/roundtable/releases/latest), and inside the app behind the question mark on the start page.
 
